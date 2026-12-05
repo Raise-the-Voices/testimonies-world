@@ -13,6 +13,8 @@ Permission matrix for Report:
 - Advocate / staff:    full create + full update/delete on any report.
 """
 
+from datetime import date
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -2326,6 +2328,165 @@ class PersonFilterTests(BaseTestCase):
         names = [p['name'] for p in self.client.get(self.URL, {'ordering': '-updated_at'}).json()['results']]
         self.assertEqual(names[0], 'Fresh')
         self.assertEqual(names[-1], 'YearOld')
+
+
+class PersonLastKnownTests(BaseTestCase):
+    """Coverage for the last-known sort and the last-known date window.
+
+    Two things are pinned here:
+
+    1. `?ordering=last_known_date` / `?ordering=-last_known_date` sort
+       on the date the person was last known to be alive — the field
+       the case page shows as "Oct 2025" / "Mar 2026".
+    2. The cases whose last-known date was never recorded sort LAST in
+       both directions. Without an explicit `NULLS LAST`, PostgreSQL
+       puts NULL first on a descending sort and SQLite puts it first on
+       an ascending sort — so the naive implementation shows a
+       different list on the test engine than on production.
+    """
+
+    URL = '/api/persons/'
+
+    def setUp(self):
+        self.client = APIClient()
+        # Oldest → newest, plus one case whose last-known date was
+        # never recorded.
+        self.oldest = Person.objects.create(
+            name='Oldest', country='X', is_published=True,
+            last_known_date=date(2024, 3, 1),
+        )
+        self.middle = Person.objects.create(
+            name='Middle', country='X', is_published=True,
+            last_known_date=date(2025, 10, 15),
+        )
+        self.newest = Person.objects.create(
+            name='Newest', country='X', is_published=True,
+            last_known_date=date(2026, 3, 20),
+        )
+        self.unknown = Person.objects.create(
+            name='Unknown', country='X', is_published=True,
+            last_known_date=None,
+        )
+
+    def _names(self, **params):
+        res = self.client.get(self.URL, params)
+        self.assertEqual(res.status_code, 200, res.content)
+        return [p['name'] for p in res.json()['results']]
+
+    # --- sorting ---------------------------------------------------------
+
+    def test_ordering_last_known_desc(self):
+        """?ordering=-last_known_date → newest last-known first."""
+        names = self._names(ordering='-last_known_date')
+        self.assertEqual(names[:3], ['Newest', 'Middle', 'Oldest'])
+
+    def test_ordering_last_known_asc(self):
+        """?ordering=last_known_date → oldest last-known first."""
+        names = self._names(ordering='last_known_date')
+        self.assertEqual(names[:3], ['Oldest', 'Middle', 'Newest'])
+
+    def test_null_last_known_sorts_last_desc(self):
+        """Descending: the case with no last-known date goes last.
+
+        This is the PostgreSQL case — a bare `order_by('-last_known_date')`
+        puts NULL first there, which would open the "most recently
+        disappeared" list with the cases whose date was never recorded.
+        """
+        names = self._names(ordering='-last_known_date')
+        self.assertEqual(names[-1], 'Unknown')
+
+    def test_null_last_known_sorts_last_asc(self):
+        """Ascending: the case with no last-known date goes last.
+
+        This is the SQLite case — a bare `order_by('last_known_date')`
+        puts NULL first there, so the test engine and production would
+        disagree without the explicit NULLS LAST.
+        """
+        names = self._names(ordering='last_known_date')
+        self.assertEqual(names[-1], 'Unknown')
+
+    def test_ordering_last_known_is_not_the_default(self):
+        """No ?ordering= → still newest-submitted first.
+
+        The catalog opens with the newest *submitted* case; the
+        last-known sort is opt-in.
+        """
+        names = self._names()
+        self.assertEqual(names[0], 'Unknown')  # created last in setUp
+        self.assertEqual(names[-1], 'Oldest')  # created first in setUp
+
+    def test_unknown_ordering_key_falls_back_to_default(self):
+        """A key that isn't in the allow-list is ignored, not an error."""
+        names = self._names(ordering='not_a_column')
+        self.assertEqual(names[0], 'Unknown')
+        self.assertEqual(names[-1], 'Oldest')
+
+    def test_equal_last_known_dates_break_ties_deterministically(self):
+        """Two cases with the same last-known date keep a stable order.
+
+        The date is entered at month precision and stored on the 1st, so
+        ties are the norm. Without a tiebreak the order among equals is
+        whatever the database returns, and LIMIT/OFFSET paging can then
+        repeat or skip rows. Newest submitted wins inside a tie group.
+        """
+        Person.objects.create(
+            name='TieOld', country='X', is_published=True,
+            last_known_date=date(2025, 10, 15),
+        )
+        tie_newer = Person.objects.create(
+            name='TieNew', country='X', is_published=True,
+            last_known_date=date(2025, 10, 15),
+        )
+        names = self._names(ordering='-last_known_date')
+        self.assertEqual(names.index('TieNew'), names.index('TieOld') - 1)
+        # Repeated calls return the same order — the point of the tiebreak.
+        self.assertEqual(self._names(ordering='-last_known_date'), names)
+        self.assertNotEqual(tie_newer.pk, self.middle.pk)
+
+    def test_deceased_cases_are_not_pushed_last_by_the_last_known_sort(self):
+        """An explicit sort replaces the default ordering entirely.
+
+        The default (`deceased_rank, -created_at`) sinks confirmed-dead
+        cases so they don't occupy the first page of a call to action.
+        An explicit `?ordering=` replaces both keys — the same
+        convention `?ordering=name` already follows.
+        """
+        Person.objects.create(
+            name='Deceased', country='X', is_published=True,
+            current_status='deceased', last_known_date=date(2026, 5, 1),
+        )
+        names = self._names(ordering='-last_known_date')
+        self.assertEqual(names[0], 'Deceased')
+        # …but the default ordering still sinks it.
+        self.assertEqual(self._names()[-1], 'Deceased')
+
+    # --- last-known window ----------------------------------------------
+
+    def test_last_known_after(self):
+        """?last_known_after= → people last heard of on or after the date."""
+        names = self._names(last_known_after='2025-10-15')
+        self.assertEqual(sorted(names), ['Middle', 'Newest'])
+
+    def test_last_known_before(self):
+        """?last_known_before= → people last heard of on or before the date."""
+        names = self._names(last_known_before='2025-10-15')
+        self.assertEqual(sorted(names), ['Middle', 'Oldest'])
+
+    def test_last_known_window_between_two_dates(self):
+        """Both bounds together → the cases inside the window."""
+        names = self._names(last_known_after='2025-01-01', last_known_before='2025-12-31')
+        self.assertEqual(names, ['Middle'])
+
+    def test_last_known_window_excludes_cases_with_no_date(self):
+        """A case with no last-known date is not "on or after" a date."""
+        names = self._names(last_known_after='2000-01-01')
+        self.assertNotIn('Unknown', names)
+        self.assertEqual(sorted(names), ['Middle', 'Newest', 'Oldest'])
+
+    def test_last_known_filter_combines_with_the_sort(self):
+        """The window narrows the rows; the sort orders them."""
+        names = self._names(last_known_after='2024-01-01', ordering='-last_known_date')
+        self.assertEqual(names, ['Newest', 'Middle', 'Oldest'])
 
 
 def _make_png_bytes(color='red', size=(10, 10)):

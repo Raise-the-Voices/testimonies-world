@@ -15,10 +15,10 @@ from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_seriali
 from rest_framework import generics, permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.filters import OrderingFilter
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
+from .ordering import PersonOrderingFilter
 from .search import PersonSearchFilter
 
 from .models import AuditLog, CaseCategory, CaseEvent, FamilyRelationship, Media, Person, Report, Source
@@ -117,6 +117,17 @@ class PersonFilter(filters.FilterSet):
     updated_after = filters.DateFilter(field_name='updated_at', lookup_expr='gte')
     updated_before = filters.DateFilter(field_name='updated_at', lookup_expr='lte')
 
+    # --- Last-known window ----------------------------------------------
+    # A window on `last_known_date` — "people we last had word of
+    # after March 2026". Unlike `updated_after` / `updated_before`,
+    # which date our *record-keeping*, these date the *situation*:
+    # the last time the person was known to be alive.
+    #
+    # Both bounds are inclusive and both exclude rows with no
+    # last-known date at all (a NULL is not "on or after March 2026").
+    last_known_after = filters.DateFilter(field_name='last_known_date', lookup_expr='gte')
+    last_known_before = filters.DateFilter(field_name='last_known_date', lookup_expr='lte')
+
     class Meta:
         model = Person
         fields = ['country', 'current_status', 'medical_status',
@@ -130,7 +141,8 @@ class PersonFilter(filters.FilterSet):
         former tells you whether the record has been touched recently,
         which is what "abandoned case" means in advocate workflows.
         `last_known_date` is a property of the situation, not of our
-        record-keeping.
+        record-keeping; the `last_known_after` / `last_known_before`
+        filters are the ones that window on it.
         """
         if value is None or value == '':
             return queryset
@@ -207,25 +219,38 @@ class PersonViewSet(viewsets.ModelViewSet):
                           abandoned cases)
       ?updated_after=    updated_at >= YYYY-MM-DD
       ?updated_before=   updated_at <= YYYY-MM-DD
+      ?last_known_after= last_known_date >= YYYY-MM-DD — people we
+                          last had word of on or after that date
+      ?last_known_before= last_known_date <= YYYY-MM-DD
       ?ordering=         any of: name, country, current_status,
-                          updated_at, created_at (prefix with '-' for
-                          descending). Default: deceased cases last,
-                          then newest-submitted first. An explicit
-                          ?ordering= replaces both keys — a caller who
-                          asks for `name` gets a pure A-Z list with
-                          deceased cases interleaved. NOTE: when
-                          ?search= is set, the viewset overrides the
-                          ordering with `search_score, deceased_rank,
-                          -created_at` (see PersonSearchFilter).
+                          updated_at, created_at, last_known_date
+                          (prefix with '-' for descending). Default:
+                          deceased cases last, then newest-submitted
+                          first. An explicit ?ordering= replaces both
+                          keys — a caller who asks for `name` gets a
+                          pure A-Z list with deceased cases
+                          interleaved. `last_known_date` sorts the
+                          cases with no last-known date last in both
+                          directions, so the list never opens with
+                          the cases whose date was never recorded.
+                          NOTE: this ordering decides the final order
+                          even when ?search= is present — an explicit
+                          ?ordering= wins, and without one the default
+                          applies. The relevance score ?search= computes
+                          (see PersonSearchFilter) narrows the result
+                          set but does not order it.
       ?page=N            paginated, PAGE_SIZE=10
     """
 
     filterset_class = PersonFilter
     # Override the project-default `SearchFilter` (which would search
     # country + summary_narrative too) with our field-weighted filter
-    # that only scores identity fields. OrderingFilter is preserved
-    # for non-search calls; PersonSearchFilter takes over ordering
-    # when `?search=` is present.
+    # that only scores identity fields. The ordering backend is
+    # `PersonOrderingFilter` (not DRF's plain `OrderingFilter`) so that
+    # `?ordering=last_known_date` sorts the cases whose last-known
+    # date was never recorded to the end instead of the top — see
+    # cases/ordering.py for why the two database backends disagree on
+    # a bare `order_by`.
     #
     # Class references, not dotted-path strings: DRF auto-resolves
     # strings only on `api_settings.DEFAULT_FILTER_BACKENDS`. A string
@@ -233,9 +258,9 @@ class PersonViewSet(viewsets.ModelViewSet):
     # subsequent `backend()` call raises `TypeError: 'str' object is
     # not callable` — which is exactly the failure mode on 2026-09-28
     # where every `/api/persons/` request 500'd.
-    filter_backends = [DjangoFilterBackend, PersonSearchFilter, OrderingFilter]
+    filter_backends = [DjangoFilterBackend, PersonSearchFilter, PersonOrderingFilter]
     ordering_fields = ['name', 'country', 'current_status',
-                       'updated_at', 'created_at']
+                       'updated_at', 'created_at', 'last_known_date']
     # Default ordering for the catalog. `deceased_rank` (annotated in
     # get_queryset for the list action) sorts deceased cases to the end:
     # the catalog is a call to action, and there is nothing a volunteer

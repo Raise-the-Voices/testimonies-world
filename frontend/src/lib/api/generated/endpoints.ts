@@ -1322,16 +1322,26 @@ Filtering (django-filter):
                       abandoned cases)
   ?updated_after=    updated_at >= YYYY-MM-DD
   ?updated_before=   updated_at <= YYYY-MM-DD
+  ?last_known_after= last_known_date >= YYYY-MM-DD — people we
+                      last had word of on or after that date
+  ?last_known_before= last_known_date <= YYYY-MM-DD
   ?ordering=         any of: name, country, current_status,
-                      updated_at, created_at (prefix with '-' for
-                      descending). Default: deceased cases last,
-                      then newest-submitted first. An explicit
-                      ?ordering= replaces both keys — a caller who
-                      asks for `name` gets a pure A-Z list with
-                      deceased cases interleaved. NOTE: when
-                      ?search= is set, the viewset overrides the
-                      ordering with `search_score, deceased_rank,
-                      -created_at` (see PersonSearchFilter).
+                      updated_at, created_at, last_known_date
+                      (prefix with '-' for descending). Default:
+                      deceased cases last, then newest-submitted
+                      first. An explicit ?ordering= replaces both
+                      keys — a caller who asks for `name` gets a
+                      pure A-Z list with deceased cases
+                      interleaved. `last_known_date` sorts the
+                      cases with no last-known date last in both
+                      directions, so the list never opens with
+                      the cases whose date was never recorded.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsListResponse200 = {
@@ -1429,16 +1439,26 @@ Filtering (django-filter):
                       abandoned cases)
   ?updated_after=    updated_at >= YYYY-MM-DD
   ?updated_before=   updated_at <= YYYY-MM-DD
+  ?last_known_after= last_known_date >= YYYY-MM-DD — people we
+                      last had word of on or after that date
+  ?last_known_before= last_known_date <= YYYY-MM-DD
   ?ordering=         any of: name, country, current_status,
-                      updated_at, created_at (prefix with '-' for
-                      descending). Default: deceased cases last,
-                      then newest-submitted first. An explicit
-                      ?ordering= replaces both keys — a caller who
-                      asks for `name` gets a pure A-Z list with
-                      deceased cases interleaved. NOTE: when
-                      ?search= is set, the viewset overrides the
-                      ordering with `search_score, deceased_rank,
-                      -created_at` (see PersonSearchFilter).
+                      updated_at, created_at, last_known_date
+                      (prefix with '-' for descending). Default:
+                      deceased cases last, then newest-submitted
+                      first. An explicit ?ordering= replaces both
+                      keys — a caller who asks for `name` gets a
+                      pure A-Z list with deceased cases
+                      interleaved. `last_known_date` sorts the
+                      cases with no last-known date last in both
+                      directions, so the list never opens with
+                      the cases whose date was never recorded.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsCreateResponse201 = {
@@ -1522,16 +1542,26 @@ Filtering (django-filter):
                       abandoned cases)
   ?updated_after=    updated_at >= YYYY-MM-DD
   ?updated_before=   updated_at <= YYYY-MM-DD
+  ?last_known_after= last_known_date >= YYYY-MM-DD — people we
+                      last had word of on or after that date
+  ?last_known_before= last_known_date <= YYYY-MM-DD
   ?ordering=         any of: name, country, current_status,
-                      updated_at, created_at (prefix with '-' for
-                      descending). Default: deceased cases last,
-                      then newest-submitted first. An explicit
-                      ?ordering= replaces both keys — a caller who
-                      asks for `name` gets a pure A-Z list with
-                      deceased cases interleaved. NOTE: when
-                      ?search= is set, the viewset overrides the
-                      ordering with `search_score, deceased_rank,
-                      -created_at` (see PersonSearchFilter).
+                      updated_at, created_at, last_known_date
+                      (prefix with '-' for descending). Default:
+                      deceased cases last, then newest-submitted
+                      first. An explicit ?ordering= replaces both
+                      keys — a caller who asks for `name` gets a
+                      pure A-Z list with deceased cases
+                      interleaved. `last_known_date` sorts the
+                      cases with no last-known date last in both
+                      directions, so the list never opens with
+                      the cases whose date was never recorded.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsRetrieveResponse200 = {
@@ -1614,16 +1644,26 @@ Filtering (django-filter):
                       abandoned cases)
   ?updated_after=    updated_at >= YYYY-MM-DD
   ?updated_before=   updated_at <= YYYY-MM-DD
+  ?last_known_after= last_known_date >= YYYY-MM-DD — people we
+                      last had word of on or after that date
+  ?last_known_before= last_known_date <= YYYY-MM-DD
   ?ordering=         any of: name, country, current_status,
-                      updated_at, created_at (prefix with '-' for
-                      descending). Default: deceased cases last,
-                      then newest-submitted first. An explicit
-                      ?ordering= replaces both keys — a caller who
-                      asks for `name` gets a pure A-Z list with
-                      deceased cases interleaved. NOTE: when
-                      ?search= is set, the viewset overrides the
-                      ordering with `search_score, deceased_rank,
-                      -created_at` (see PersonSearchFilter).
+                      updated_at, created_at, last_known_date
+                      (prefix with '-' for descending). Default:
+                      deceased cases last, then newest-submitted
+                      first. An explicit ?ordering= replaces both
+                      keys — a caller who asks for `name` gets a
+                      pure A-Z list with deceased cases
+                      interleaved. `last_known_date` sorts the
+                      cases with no last-known date last in both
+                      directions, so the list never opens with
+                      the cases whose date was never recorded.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsUpdateResponse200 = {
@@ -1708,16 +1748,26 @@ Filtering (django-filter):
                       abandoned cases)
   ?updated_after=    updated_at >= YYYY-MM-DD
   ?updated_before=   updated_at <= YYYY-MM-DD
+  ?last_known_after= last_known_date >= YYYY-MM-DD — people we
+                      last had word of on or after that date
+  ?last_known_before= last_known_date <= YYYY-MM-DD
   ?ordering=         any of: name, country, current_status,
-                      updated_at, created_at (prefix with '-' for
-                      descending). Default: deceased cases last,
-                      then newest-submitted first. An explicit
-                      ?ordering= replaces both keys — a caller who
-                      asks for `name` gets a pure A-Z list with
-                      deceased cases interleaved. NOTE: when
-                      ?search= is set, the viewset overrides the
-                      ordering with `search_score, deceased_rank,
-                      -created_at` (see PersonSearchFilter).
+                      updated_at, created_at, last_known_date
+                      (prefix with '-' for descending). Default:
+                      deceased cases last, then newest-submitted
+                      first. An explicit ?ordering= replaces both
+                      keys — a caller who asks for `name` gets a
+                      pure A-Z list with deceased cases
+                      interleaved. `last_known_date` sorts the
+                      cases with no last-known date last in both
+                      directions, so the list never opens with
+                      the cases whose date was never recorded.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsPartialUpdateResponse200 = {
@@ -1802,16 +1852,26 @@ Filtering (django-filter):
                       abandoned cases)
   ?updated_after=    updated_at >= YYYY-MM-DD
   ?updated_before=   updated_at <= YYYY-MM-DD
+  ?last_known_after= last_known_date >= YYYY-MM-DD — people we
+                      last had word of on or after that date
+  ?last_known_before= last_known_date <= YYYY-MM-DD
   ?ordering=         any of: name, country, current_status,
-                      updated_at, created_at (prefix with '-' for
-                      descending). Default: deceased cases last,
-                      then newest-submitted first. An explicit
-                      ?ordering= replaces both keys — a caller who
-                      asks for `name` gets a pure A-Z list with
-                      deceased cases interleaved. NOTE: when
-                      ?search= is set, the viewset overrides the
-                      ordering with `search_score, deceased_rank,
-                      -created_at` (see PersonSearchFilter).
+                      updated_at, created_at, last_known_date
+                      (prefix with '-' for descending). Default:
+                      deceased cases last, then newest-submitted
+                      first. An explicit ?ordering= replaces both
+                      keys — a caller who asks for `name` gets a
+                      pure A-Z list with deceased cases
+                      interleaved. `last_known_date` sorts the
+                      cases with no last-known date last in both
+                      directions, so the list never opens with
+                      the cases whose date was never recorded.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsDestroyResponse204 = {

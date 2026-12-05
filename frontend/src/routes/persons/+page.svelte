@@ -51,6 +51,13 @@
 		{ value: '-created_at', label: 'Newest submitted' },
 		{ value: 'created_at', label: 'Oldest submitted' },
 		{ value: '-updated_at', label: 'Recently updated' },
+		// `last_known_date` is the date the person was last known to be
+		// alive — the field the case page shows as "Oct 2025". Sorting
+		// on it surfaces the most recent disappearances first, for
+		// outreach triage. The cases whose date was never recorded
+		// sort last in both directions (server-side NULLS LAST).
+		{ value: '-last_known_date', label: 'Last known (newest first)' },
+		{ value: 'last_known_date', label: 'Last known (oldest first)' },
 		{ value: 'name', label: 'Name (A–Z)' },
 		{ value: 'country', label: 'Country' },
 		{ value: 'current_status', label: 'Status' },

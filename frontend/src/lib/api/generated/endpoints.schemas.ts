@@ -4488,6 +4488,8 @@ current_status?: PersonsListCurrentStatus;
  */
 gender?: PersonsListGender;
 is_published?: boolean;
+last_known_after?: string;
+last_known_before?: string;
 /**
  * * `unknown` - Unknown
 * `healthy` - Healthy
@@ -4562,6 +4564,8 @@ current_status?: PersonsCountriesListCurrentStatus;
  */
 gender?: PersonsCountriesListGender;
 is_published?: boolean;
+last_known_after?: string;
+last_known_before?: string;
 /**
  * * `unknown` - Unknown
 * `healthy` - Healthy
@@ -4636,6 +4640,8 @@ current_status?: PersonsWatchdogListCurrentStatus;
  */
 gender?: PersonsWatchdogListGender;
 is_published?: boolean;
+last_known_after?: string;
+last_known_before?: string;
 /**
  * * `unknown` - Unknown
 * `healthy` - Healthy
