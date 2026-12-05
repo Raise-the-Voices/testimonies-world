@@ -39,8 +39,15 @@
 	// the previous results + URL on screen until the user crosses the
 	// threshold or clears the input.
 	const MIN_SEARCH_LENGTH = 3;
-	const PAGE_SIZE = 12;
-	const SKELETON_CARD_COUNT = 12;
+	// Must match the API's page size (settings.py REST_FRAMEWORK
+	// PAGE_SIZE = 10). This endpoint has no `page_size` parameter, so
+	// the page size is the server's — assuming a different one here
+	// makes the pager count pages the API never serves, mislabels the
+	// "showing X–Y" range, and leaves the tail of the catalog
+	// unreachable. The audit-logs page does the same thing (see its
+	// PAGE_SIZE_OPTIONS, which sends the size explicitly).
+	const PAGE_SIZE = 10;
+	const SKELETON_CARD_COUNT = 10;
 
 	// The API's default ordering, which the catalog sends as "no
 	// ?ordering= at all" rather than spelling it out — see

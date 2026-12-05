@@ -18,6 +18,7 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db.models import F
 from django.test import TestCase
 from PIL import Image as PILImage
 from rest_framework.test import APIClient
@@ -2487,6 +2488,134 @@ class PersonLastKnownTests(BaseTestCase):
         """The window narrows the rows; the sort orders them."""
         names = self._names(last_known_after='2024-01-01', ordering='-last_known_date')
         self.assertEqual(names, ['Newest', 'Middle', 'Oldest'])
+
+
+class PersonLastKnownPaginationTests(BaseTestCase):
+    """The last-known sort must page without dropping or repeating cases.
+
+    The last-known date is entered at month precision, so many cases
+    share one date and the tiebreak (`-created_at`, `id`) decides their
+    order. Without a total order, LIMIT/OFFSET paging can show a case
+    twice and skip another — and on the catalog the tail pages are
+    exactly where the oldest and the undated cases sit.
+
+    Also pins the page size the frontend's pager counts against.
+    """
+
+    URL = '/api/persons/'
+
+    def setUp(self):
+        self.client = APIClient()
+        # Two tie groups (12 + 12) plus one undated case — 25 rows,
+        # three pages of ten.
+        for i in range(12):
+            Person.objects.create(
+                name=f'Tie{i:02d}', country='X', is_published=True,
+                last_known_date=date(2025, 10, 1),
+            )
+        for i in range(12):
+            Person.objects.create(
+                name=f'Solo{i:02d}', country='X', is_published=True,
+                last_known_date=date(2026, 2, 1),
+            )
+        self.undated = Person.objects.create(
+            name='Undated', country='X', is_published=True, last_known_date=None,
+        )
+
+    def _page(self, page, **params):
+        res = self.client.get(self.URL, {**params, 'page': page})
+        self.assertEqual(res.status_code, 200, res.content)
+        return res.json()
+
+    def _walk_pages(self, **params):
+        """Every row, walked page by page, in the order the API returns."""
+        names = []
+        page = 1
+        while True:
+            data = self._page(page, **params)
+            names.extend(p['name'] for p in data['results'])
+            if not data['next']:
+                return names
+            page += 1
+
+    def test_page_size_is_ten(self):
+        """The catalog serves ten rows a page.
+
+        This endpoint has no `page_size` parameter, so the frontend
+        hard-codes the same number (see
+        frontend/src/routes/persons/+page.svelte). The two must not
+        drift, or the tail of the catalog becomes unreachable.
+        """
+        data = self._page(1, ordering='-last_known_date')
+        self.assertEqual(len(data['results']), 10)
+        self.assertEqual(data['count'], 25)
+
+    def test_walking_the_pages_returns_every_case_exactly_once(self):
+        names = self._walk_pages(ordering='-last_known_date')
+        self.assertEqual(len(names), 25)
+        self.assertEqual(len(set(names)), 25)
+
+    def test_pages_are_slices_of_one_total_order(self):
+        """Page 1 + page 2 are the first twenty rows of the whole order."""
+        expected = list(
+            Person.objects.filter(is_published=True)
+            .order_by(F('last_known_date').desc(nulls_last=True), '-created_at', 'id')
+            .values_list('name', flat=True)
+        )
+        first = [p['name'] for p in self._page(1, ordering='-last_known_date')['results']]
+        second = [p['name'] for p in self._page(2, ordering='-last_known_date')['results']]
+        self.assertEqual(first + second, expected[:20])
+
+    def test_the_undated_case_lands_on_the_last_page_in_both_directions(self):
+        self.assertEqual(self._walk_pages(ordering='-last_known_date')[-1], 'Undated')
+        self.assertEqual(self._walk_pages(ordering='last_known_date')[-1], 'Undated')
+
+    def test_the_order_is_the_same_on_two_consecutive_walks(self):
+        """Two walks of the same sort return the same sequence.
+
+        This is the property the tiebreak buys: a row that moves
+        between pages would show up twice in one walk and be missing
+        from another.
+        """
+        self.assertEqual(
+            self._walk_pages(ordering='-last_known_date'),
+            self._walk_pages(ordering='-last_known_date'),
+        )
+
+    def test_every_case_still_pages_when_no_date_was_ever_recorded(self):
+        """A catalog with no recorded date at all still pages in full."""
+        Person.objects.exclude(name='Undated').update(last_known_date=None)
+        names = self._walk_pages(ordering='-last_known_date')
+        self.assertEqual(len(names), 25)
+        self.assertEqual(len(set(names)), 25)
+
+    def test_search_narrows_the_set_and_the_explicit_sort_orders_it(self):
+        """`?search=` + `?ordering=-last_known_date` → both apply.
+
+        The search filter picks the matches; the ordering filter runs
+        after it and decides the final order. So the result set is the
+        matches, ordered by last-known date.
+        """
+        res = self.client.get(self.URL, {
+            'search': 'Solo', 'ordering': '-last_known_date',
+        })
+        self.assertEqual(res.status_code, 200, res.content)
+        data = res.json()
+        self.assertEqual(data['count'], 12)
+        names = [p['name'] for p in data['results']]
+        self.assertTrue(all(n.startswith('Solo') for n in names))
+
+    def test_search_and_the_sort_agree_on_the_same_rows(self):
+        """The row set is identical with and without the sort."""
+        with_sort = self.client.get(
+            self.URL, {'search': 'Solo', 'ordering': '-last_known_date'}
+        ).json()
+        without_sort = self.client.get(self.URL, {'search': 'Solo'}).json()
+        self.assertEqual(with_sort['count'], without_sort['count'])
+        self.assertEqual(
+            {p['id'] for p in with_sort['results']},
+            {p['id'] for p in without_sort['results']},
+        )
 
 
 def _make_png_bytes(color='red', size=(10, 10)):
