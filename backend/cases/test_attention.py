@@ -3,8 +3,10 @@
 `GET /api/persons/attention/` — the stale, open cases, masked.
 
 The rules this suite holds:
-  - the payload is the MASKED projection, never the advocate's record
-    (no full name, no aliases, no date of birth, no rough location);
+  - the payload is the card's projection, never the advocate's record
+    (no aliases, no date of birth, no legal name, no private fields); the
+    name and the location follow the case's public levels, and a blank
+    level publishes what the public case page does;
   - the staleness counts from the last PUBLIC report's `date_start`;
   - a private report does not keep a case looking fresh;
   - released, deceased and unpublished cases are not in the list.
@@ -184,14 +186,131 @@ class AttentionEndpointTests(BaseTestCase):
         entry = next(e for e in self._entries() if e['id'] == person.pk)
         self.assertIsNone(entry['location'])
 
+    # --- The name and the location when the level is blank ----------------
+
+    def test_a_blank_identity_level_publishes_the_full_name(self):
+        # The public case page shows the full name, and a blank level is
+        # the absence of a decision (cases/card/serializers.py).
+        person = make_person(public_identity_level='')
+        entry = next(e for e in self._entries() if e['id'] == person.pk)
+        self.assertEqual(entry['display_name'], 'Ahmed Al-Hassan')
+
+    def test_a_partial_identity_level_publishes_a_first_name_and_an_initial(self):
+        person = make_person(public_identity_level='partial')
+        entry = next(e for e in self._entries() if e['id'] == person.pk)
+        self.assertEqual(entry['display_name'], 'Ahmed A.')
+
+    def test_a_blank_location_level_publishes_the_district_and_the_place(self):
+        person = make_person(
+            public_location_level='', district='Giza', rough_location='Old Town',
+        )
+        entry = next(e for e in self._entries() if e['id'] == person.pk)
+        self.assertEqual(entry['location']['display'], 'Giza, Old Town')
+        self.assertEqual(entry['location']['country'], 'Egypt')
+
+    def test_the_precise_location_is_never_in_the_payload(self):
+        person = make_person(
+            public_location_level='', precise_location='Behind the old mill',
+        )
+        entry = next(e for e in self._entries() if e['id'] == person.pk)
+        self.assertNotIn('Behind the old mill', repr(entry))
+
+    # --- Every qualifying case ---------------------------------------------
+
+    def test_with_no_limit_every_qualifying_case_is_returned(self):
+        # More than the old cap of 50: nothing is cut off.
+        for i in range(52):
+            make_person(name=f'Person {i}')
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data['entries']), 52)
+        self.assertEqual(response.data['count'], 52)
+
+    def test_the_count_is_the_number_of_qualifying_cases_only(self):
+        make_person(name='Open One')
+        make_person(name='Open Two')
+        make_person(name='Gone', current_status=Person.Status.RELEASED)
+        make_person(name='Hidden', is_published=False)
+        response = self.client.get(self.url)
+        self.assertEqual(response.data['count'], 2)
+        self.assertEqual(len(response.data['entries']), 2)
+
+    def test_the_response_has_count_and_entries_and_nothing_else_at_the_top(self):
+        make_person()
+        response = self.client.get(self.url)
+        self.assertEqual(set(response.data), {'count', 'entries'})
+
+    def test_an_entry_keeps_its_keys(self):
+        make_person()
+        entry = self._entries()[0]
+        self.assertEqual(set(entry), {
+            'id', 'display_name', 'status', 'status_label', 'location',
+            'days_since_last_report', 'severity', 'withheld',
+        })
+
     # --- The limit ---------------------------------------------------------
 
-    def test_the_limit_caps_the_list(self):
+    def test_the_limit_caps_the_entries(self):
         for i in range(5):
             make_person(name=f'Person {i}')
         entries = self._entries(limit=2)
-        self.assertLessEqual(len(entries), 2)
+        self.assertEqual(len(entries), 2)
 
-    def test_a_bad_limit_does_not_break_the_list(self):
-        response = self.client.get(self.url, {'limit': 'not-a-number'})
+    def test_the_count_does_not_follow_the_limit(self):
+        for i in range(5):
+            make_person(name=f'Person {i}')
+        response = self.client.get(self.url, {'limit': 2})
+        self.assertEqual(len(response.data['entries']), 2)
+        self.assertEqual(response.data['count'], 5)
+
+    def test_a_limit_above_the_total_returns_all_of_them(self):
+        for i in range(3):
+            make_person(name=f'Person {i}')
+        self.assertEqual(len(self._entries(limit=500)), 3)
+
+    def test_a_limit_below_one_or_not_a_number_means_no_limit(self):
+        for i in range(3):
+            make_person(name=f'Person {i}')
+        for bad in ('0', '-4', 'not-a-number', ''):
+            response = self.client.get(self.url, {'limit': bad})
+            self.assertEqual(response.status_code, 200, bad)
+            self.assertEqual(len(response.data['entries']), 3, bad)
+
+
+class AttentionAnonymousTests(BaseTestCase):
+    """The route reads without a sign-in, as /api/persons/ does."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = APIClient()
+        self.url = '/api/persons/attention/'
+
+    def test_an_anonymous_reader_is_allowed(self):
+        make_person()
+        response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['count'], 1)
+
+    def test_an_anonymous_reader_does_not_see_an_unpublished_case(self):
+        make_person(name='Hidden', is_published=False)
+        shown = make_person(name='Shown')
+        response = self.client.get(self.url)
+        self.assertEqual([e['id'] for e in response.data['entries']], [shown.pk])
+        self.assertEqual(response.data['count'], 1)
+
+    def test_an_anonymous_reader_does_not_see_released_or_deceased_cases(self):
+        make_person(name='Released', current_status=Person.Status.RELEASED)
+        make_person(name='Deceased', current_status=Person.Status.DECEASED)
+        response = self.client.get(self.url)
+        self.assertEqual(response.data, {'count': 0, 'entries': []})
+
+    def test_an_anonymous_reader_cannot_write_to_the_route(self):
+        response = self.client.post(self.url, {})
+        self.assertIn(response.status_code, (401, 403, 405))
+
+    def test_an_anonymous_reader_gets_the_public_staleness_only(self):
+        person = make_person()
+        make_report(person, days_ago=100)
+        make_report(person, days_ago=1, is_private=True)
+        entry = self.client.get(self.url).data['entries'][0]
+        self.assertEqual(entry['days_since_last_report'], 100)

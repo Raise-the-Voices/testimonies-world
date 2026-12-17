@@ -2,7 +2,10 @@
 The cases that need a voice — the stale, open cases, masked for a dashboard.
 
 Mounted at GET /api/persons/attention/ via an @action on PersonViewSet in
-backend/cases/views.py. It is the list shape of the Case Information Card:
+backend/cases/views.py. It answers {"count": N, "entries": [...]}: every
+qualifying case (or the first `?limit=N` of them), most urgent first, and
+`count` is the total whatever the limit. It is the list shape of the Case
+Information Card:
 the same masked projection the public case page publishes, one entry per
 case, with how long the case has been without a report.
 
@@ -51,11 +54,6 @@ from rest_framework import serializers
 from .card.serializers import build_card_payload
 from .models import Person
 
-
-# How many cases the list holds. The dashboard shows a handful and a
-# "See everything" page asks for more.
-DEFAULT_LIMIT = 10
-MAX_LIMIT = 50
 
 # How long a case may go without a report before it is shown as stale,
 # and before it is shown as seriously stale. These are the two words the
@@ -143,7 +141,7 @@ def build_attention_entry(person, request=None):
     }
 
 
-def attention_queryset(queryset, limit):
+def attention_queryset(queryset):
     """The cases that need a voice: published, still open, oldest report first.
 
     The order is by the staleness — the case that has gone longest
@@ -154,34 +152,44 @@ def attention_queryset(queryset, limit):
         .filter(is_published=True)
         .exclude(current_status__in=['released', 'deceased'])
         .annotate(last_report_date=Max('reports__date_start'))
-        .order_by('last_report_date', 'pk')[:limit]
-        # prefetch AFTER the slice so Django walks the reports of the
-        # rows that are actually returned, not of every open case. The
-        # staleness count reads `person.reports.all()`.
-        .prefetch_related('reports')
+        .order_by('last_report_date', 'pk')
     )
 
 
 def attention_limit(request):
-    """How many cases the caller asked for, clamped to what is allowed.
+    """How many cases the caller asked for, or None for all of them.
 
-    A missing or unreadable limit falls back to the default; a limit of
-    zero or less would ask for nothing, so it becomes one.
+    Every qualifying case is returned unless `?limit=N` asks for fewer. A
+    missing, unreadable or non-positive limit is no limit: a caller that
+    sends nonsense gets the whole list, never an empty one.
     """
     raw = request.query_params.get('limit')
     try:
-        limit = int(raw) if raw is not None else DEFAULT_LIMIT
+        limit = int(raw) if raw is not None else None
     except (TypeError, ValueError):
-        limit = DEFAULT_LIMIT
-    return max(1, min(limit, MAX_LIMIT))
+        return None
+    if limit is None or limit < 1:
+        return None
+    return limit
 
 
 def attention_entries(request, queryset):
     """The cases that need a voice, masked, for this request.
 
+    Returns `(entries, count)`: `count` is every case that qualifies,
+    whatever the limit, so a caller that asked for a few still learns how
+    many there are.
+
     `queryset` is the caller's — the person viewset's own, already
     scoped to what this viewer may see.
     """
+    persons = attention_queryset(queryset)
+    count = persons.count()
     limit = attention_limit(request)
-    persons = attention_queryset(queryset, limit)
-    return [build_attention_entry(p, request=request) for p in persons]
+    if limit is not None:
+        persons = persons[:limit]
+    # prefetch AFTER the slice so Django walks the reports of the rows that
+    # are actually returned, not of every open case. The staleness count
+    # reads `person.reports.all()`.
+    persons = persons.prefetch_related('reports')
+    return [build_attention_entry(p, request=request) for p in persons], count
