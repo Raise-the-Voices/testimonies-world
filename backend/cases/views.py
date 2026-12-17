@@ -26,9 +26,9 @@ from .models import AuditLog, CaseCategory, CaseEvent, FamilyRelationship, Media
 from .permissions import IsVolunteer
 from contacts.permissions import IsAdvocate
 from .throttles import ActionScopedThrottle
+from .attention import AttentionEntrySerializer, attention_entries
 
 logger = logging.getLogger(__name__)
-from .attention import AttentionEntrySerializer, attention_entries
 from .card.serializers import CaseCardPayloadSerializer
 from .serializers import (
     AuditLogSerializer,
