@@ -1,27 +1,32 @@
 """
-The cases that need a voice — the stale, open cases, masked for a dashboard.
+The cases that need a voice — the stale, open cases, as the public card says.
 
 Mounted at GET /api/persons/attention/ via an @action on PersonViewSet in
 backend/cases/views.py. It answers {"count": N, "entries": [...]}: every
 qualifying case (or the first `?limit=N` of them), most urgent first, and
 `count` is the total whatever the limit. It is the list shape of the Case
-Information Card:
-the same masked projection the public case page publishes, one entry per
-case, with how long the case has been without a report.
+Information Card: the same projection the public case page publishes, one
+entry per case, with how long the case has been without a report.
 
 Why this exists next to /api/persons/watchdog/
   The watchdog endpoint answers with PersonListSerializer — the
-  advocate's own record of a person: the full name, the aliases, the date
-  of birth, the rough location, everything except `medical_notes` and
-  `precise_location`. That is what the cases app's own staff page needs,
-  and it is NOT what may go on a volunteer dashboard.
+  advocate's own record of a person: the full name, the legal name, the
+  aliases, the date of birth, the rough location, everything except
+  `medical_notes` and `precise_location`. That is what the cases app's own
+  staff page needs, and it is more than a dashboard row should carry.
 
-  This endpoint answers with the MASKED projection instead: the same
+  This endpoint answers with the card's projection instead: the same
   display name, the same disclosed location and the same withheld list
   the public Case Information Card publishes
-  (`cases/card/serializers.py`). A dashboard row and a shared poster
-  then say the same thing about the same case, because they are built
-  from the same rules.
+  (`cases/card/serializers.py`). It follows each case's own public levels:
+  a blank `public_identity_level` publishes the full name, as the public
+  case page does, and a blank `public_location_level` publishes the
+  district and the rough location. An explicit "partial" or "anonymous"
+  level, or a restriction on the case, masks what it names. A dashboard
+  row and a shared poster then say the same thing about the same case,
+  because they are built from the same rules. The advocate's own record,
+  the aliases, the date of birth, the medical notes and the precise
+  location are never in it.
 
 THE STALENESS RULE
   "N days since last report" counts from the most recent PUBLIC report's
@@ -120,7 +125,7 @@ class AttentionEntrySerializer(serializers.Serializer):
 
 
 def build_attention_entry(person, request=None):
-    """The masked entry for one case.
+    """The entry for one case, as the public card publishes it.
 
     The name, the status, the location and the withheld list all come
     from `build_card_payload` — the same rules the public Case
@@ -182,7 +187,7 @@ def attention_limit(request):
 
 
 def attention_entries(request, queryset):
-    """The cases that need a voice, masked, for this request.
+    """The cases that need a voice, as the card publishes them.
 
     Returns `(entries, count)`: `count` is every case that qualifies,
     whatever the limit, so a caller that asked for a few still learns how

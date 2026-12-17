@@ -880,12 +880,12 @@ class PersonViewSet(viewsets.ModelViewSet):
     )
     @action(detail=False, methods=['get'], url_path='attention')
     def attention(self, request):
-        """The cases that need a voice — stale, open, and masked.
+        """The cases that need a voice — stale, open, as the public card says.
 
         A separate action rather than another viewset because this IS a
         list of persons: it shares the published-only scoping, the role
         rules and the queryset of the person endpoints. What differs is
-        the projection — the masked one, not the advocate's own record.
+        the projection — the public card's, not the advocate's own record.
 
         The rules live in cases/attention.py.
         """

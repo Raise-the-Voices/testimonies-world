@@ -1,6 +1,6 @@
 """Tests for the "cases that need a voice" endpoint.
 
-`GET /api/persons/attention/` — the stale, open cases, masked.
+`GET /api/persons/attention/` — the stale, open cases, as the public card publishes them.
 
 The rules this suite holds:
   - the payload is the card's projection, never the advocate's record
