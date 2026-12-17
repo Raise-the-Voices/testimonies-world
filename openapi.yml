@@ -1798,6 +1798,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/RelatedPersonsResponse'
           description: ''
+  /api/persons/attention/:
+    get:
+      operationId: persons_attention_retrieve
+      description: 'Every open, published case, the one that has gone longest without
+        a public report first (a case never reported on comes first of all). Readable
+        without a sign-in. Each entry is the projection the public Case Information
+        Card publishes: the same display name, the same disclosed location and the
+        same withheld list, so it follows each case''s public identity and location
+        levels (a blank level publishes what the public case page does). The advocate''s
+        own record, the aliases, the date of birth and the precise location are not
+        in it. `count` is every qualifying case; `limit` caps `entries` only.'
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: 'At most this many entries. Omitted, or less than 1, or not a
+          number: every qualifying case is returned.'
+      tags:
+      - persons
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttentionFeedResponse'
+          description: The cases that need a voice.
   /api/persons/countries/:
     get:
       operationId: persons_countries_list
@@ -4062,6 +4092,62 @@ components:
         * `court` - Court
         * `government` - Government
         * `other` - Other
+    AttentionEntry:
+      type: object
+      description: One case that needs a voice, as it goes over the wire.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        display_name:
+          type: string
+          readOnly: true
+        status:
+          type: string
+          readOnly: true
+        status_label:
+          type: string
+          readOnly: true
+        location:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+          nullable: true
+        days_since_last_report:
+          type: integer
+          readOnly: true
+          nullable: true
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/SeverityEnum'
+          readOnly: true
+        withheld:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - days_since_last_report
+      - display_name
+      - id
+      - location
+      - severity
+      - status
+      - status_label
+      - withheld
+    AttentionFeedResponse:
+      type: object
+      properties:
+        count:
+          type: integer
+          description: Every qualifying case, whatever the limit.
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttentionEntry'
+      required:
+      - count
+      - entries
     AuditLog:
       type: object
       description: |-
@@ -8447,6 +8533,16 @@ components:
         * `staff` - staff
         * `advocate` - advocate
         * `volunteer` - volunteer
+    SeverityEnum:
+      enum:
+      - ok
+      - warn
+      - serious
+      type: string
+      description: |-
+        * `ok` - ok
+        * `warn` - warn
+        * `serious` - serious
     Source:
       type: object
       description: |-

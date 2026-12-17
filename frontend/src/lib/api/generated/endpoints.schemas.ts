@@ -201,6 +201,12 @@ export const ScopeEnum = {
   volunteer: 'volunteer',
 } as const;
 
+export const SeverityEnum = {
+  ok: 'ok',
+  warn: 'warn',
+  serious: 'serious',
+} as const;
+
 export const SourceConsistencyEnum = {
   consistent: 'consistent',
   some_differences: 'some_differences',
@@ -731,6 +737,33 @@ export type ActionTypeEnum = typeof ActionTypeEnum[keyof typeof ActionTypeEnum];
 export type AdditionalSourceTypeEnum = typeof AdditionalSourceTypeEnum[keyof typeof AdditionalSourceTypeEnum];
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
+
+/**
+ * @nullable
+ */
+export type AttentionEntryLocation = {[key: string]: unknown} | null;
+
+/**
+ * One case that needs a voice, as it goes over the wire.
+ */
+export interface AttentionEntry {
+  readonly id: number;
+  readonly display_name: string;
+  readonly status: string;
+  readonly status_label: string;
+  /** @nullable */
+  readonly location: AttentionEntryLocation;
+  /** @nullable */
+  readonly days_since_last_report: number | null;
+  readonly severity: SeverityEnum;
+  readonly withheld: readonly string[];
+}
+
+export interface AttentionFeedResponse {
+  /** Every qualifying case, whatever the limit. */
+  count: number;
+  entries: AttentionEntry[];
+}
 
 /**
  * Read-only serializer for the AuditLog API at /api/audit-logs/.
@@ -3838,6 +3871,15 @@ export type ScopeEnum = typeof ScopeEnum[keyof typeof ScopeEnum];
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 
 /**
+ * * `ok` - ok
+* `warn` - warn
+* `serious` - serious
+ */
+export type SeverityEnum = typeof SeverityEnum[keyof typeof SeverityEnum];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+/**
  * A single source attached to a Report.
 
 Writable via nested create on `ReportSerializer.sources` (so the
@@ -4536,6 +4578,13 @@ export type PersonsListMedicalStatus = typeof PersonsListMedicalStatus[keyof typ
 export type PersonsListQualityTier = typeof PersonsListQualityTier[keyof typeof PersonsListQualityTier] | null;
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
+
+export type PersonsAttentionRetrieveParams = {
+/**
+ * At most this many entries. Omitted, or less than 1, or not a number: every qualifying case is returned.
+ */
+limit?: number;
+};
 
 export type PersonsCountriesListParams = {
 category?: number[];
