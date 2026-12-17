@@ -1,0 +1,187 @@
+"""
+The cases that need a voice — the stale, open cases, masked for a dashboard.
+
+Mounted at GET /api/persons/attention/ via an @action on PersonViewSet in
+backend/cases/views.py. It is the list shape of the Case Information Card:
+the same masked projection the public case page publishes, one entry per
+case, with how long the case has been without a report.
+
+Why this exists next to /api/persons/watchdog/
+  The watchdog endpoint answers with PersonListSerializer — the
+  advocate's own record of a person: the full name, the aliases, the date
+  of birth, the rough location, everything except `medical_notes` and
+  `precise_location`. That is what the cases app's own staff page needs,
+  and it is NOT what may go on a volunteer dashboard.
+
+  This endpoint answers with the MASKED projection instead: the same
+  display name, the same disclosed location and the same withheld list
+  the public Case Information Card publishes
+  (`cases/card/serializers.py`). A dashboard row and a shared poster
+  then say the same thing about the same case, because they are built
+  from the same rules.
+
+THE STALENESS RULE
+  "N days since last report" counts from the most recent PUBLIC report's
+  `date_start` — the date the incident happened, which is what the
+  existing `days_since_last_report` property and serializer field already
+  use (cases/serializers.py). It is a DateField on purpose: a case that
+  has not had news for 90 days is 90 days stale whether or not somebody
+  wrote it down this morning.
+
+  This is a different fact from the one the activity feed carries. The
+  feed is dated by when a row was WRITTEN (created_at / published_at) and
+  answers "what happened today"; this endpoint answers "how long has
+  this case gone quiet". Mixing the two would make a report written
+  today about a 90-day-old incident look both brand new and 90 days
+  stale at the same time.
+
+PRIVATE REPORTS DO NOT COUNT
+  A private report is hidden from the public case page, so it must not
+  keep a case looking fresh to a dashboard either — otherwise the
+  staleness a volunteer sees would be driven by a report they cannot
+  read. The count is over public reports only, the same set the public
+  case page counts.
+"""
+
+from django.db.models import Max
+from django.utils import timezone
+from drf_spectacular.utils import OpenApiResponse, inline_serializer
+from rest_framework import serializers
+
+from .card.serializers import build_card_payload
+from .models import Person
+
+
+# How many cases the list holds. The dashboard shows a handful and a
+# "See everything" page asks for more.
+DEFAULT_LIMIT = 10
+MAX_LIMIT = 50
+
+# How long a case may go without a report before it is shown as stale,
+# and before it is shown as seriously stale. These are the two words the
+# card shows; they are written down here, once, so the number and the
+# word can never drift apart.
+STALE_AFTER_DAYS = 30
+SERIOUS_AFTER_DAYS = 90
+
+SEVERITY_OK = 'ok'
+SEVERITY_WARN = 'warn'
+SEVERITY_SERIOUS = 'serious'
+
+
+def severity_for(days):
+    """How stale a case is, in words.
+
+    `days` is the number of days since its last public report. A case
+    with no report at all is `None` — it has never been reported, which
+    is the most stale state there is, not the least.
+    """
+    if days is None:
+        return SEVERITY_SERIOUS
+    if days >= SERIOUS_AFTER_DAYS:
+        return SEVERITY_SERIOUS
+    if days >= STALE_AFTER_DAYS:
+        return SEVERITY_WARN
+    return SEVERITY_OK
+
+
+def days_since_last_report(person):
+    """How many days since the case's last PUBLIC report.
+
+    `date_start` is the date the incident happened. The count is over
+    public reports only, so it is the same staleness the public case
+    page shows.
+    """
+    latest = None
+    for report in person.reports.all():
+        if report.is_private or not report.date_start:
+            continue
+        if latest is None or report.date_start > latest:
+            latest = report.date_start
+    if latest is None:
+        return None
+    return (timezone.now().date() - latest).days
+
+
+class AttentionEntrySerializer(serializers.Serializer):
+    """One case that needs a voice, as it goes over the wire."""
+
+    id = serializers.IntegerField(read_only=True)
+    display_name = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    status_label = serializers.CharField(read_only=True)
+    location = serializers.DictField(read_only=True, allow_null=True)
+    days_since_last_report = serializers.IntegerField(read_only=True, allow_null=True)
+    severity = serializers.ChoiceField(
+        read_only=True,
+        choices=[SEVERITY_OK, SEVERITY_WARN, SEVERITY_SERIOUS],
+    )
+    withheld = serializers.ListField(
+        child=serializers.CharField(), read_only=True, required=False,
+    )
+
+
+def build_attention_entry(person, request=None):
+    """The masked entry for one case.
+
+    The name, the status, the location and the withheld list all come
+    from `build_card_payload` — the same rules the public Case
+    Information Card uses — so a dashboard and a shared poster never
+    disagree about what a case publishes.
+    """
+    payload = build_card_payload(person, request=request)
+    days = days_since_last_report(person)
+    return {
+        'id': person.pk,
+        'display_name': payload.get('title'),
+        'status': payload.get('status'),
+        'status_label': payload.get('status_label'),
+        'location': payload.get('location'),
+        'days_since_last_report': days,
+        'severity': severity_for(days),
+        'withheld': payload.get('withheld') or [],
+    }
+
+
+def attention_queryset(queryset, limit):
+    """The cases that need a voice: published, still open, oldest report first.
+
+    The order is by the staleness — the case that has gone longest
+    without a report comes first — which is the order the card shows.
+    """
+    return (
+        queryset
+        .filter(is_published=True)
+        .exclude(current_status__in=['released', 'deceased'])
+        .annotate(last_report_date=Max('reports__date_start'))
+        .order_by('last_report_date', 'pk')[:limit]
+        # prefetch AFTER the slice so Django walks the reports of the
+        # rows that are actually returned, not of every open case. The
+        # staleness count reads `person.reports.all()`.
+        .prefetch_related('reports')
+    )
+
+
+def attention_limit(request):
+    """How many cases the caller asked for, clamped to what is allowed.
+
+    A missing or unreadable limit falls back to the default; a limit of
+    zero or less would ask for nothing, so it becomes one.
+    """
+    raw = request.query_params.get('limit')
+    try:
+        limit = int(raw) if raw is not None else DEFAULT_LIMIT
+    except (TypeError, ValueError):
+        limit = DEFAULT_LIMIT
+    return max(1, min(limit, MAX_LIMIT))
+
+
+def attention_entries(request, queryset):
+    """The cases that need a voice, masked, for this request.
+
+    `queryset` is the caller's — the person viewset's own, already
+    scoped to what this viewer may see.
+    """
+    limit = attention_limit(request)
+    persons = attention_queryset(queryset, limit)
+    return [build_attention_entry(p, request=request) for p in persons]

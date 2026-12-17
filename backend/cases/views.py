@@ -27,6 +27,7 @@ from contacts.permissions import IsAdvocate
 from .throttles import ActionScopedThrottle
 
 logger = logging.getLogger(__name__)
+from .attention import AttentionEntrySerializer, attention_entries
 from .card.serializers import CaseCardPayloadSerializer
 from .serializers import (
     AuditLogSerializer,
@@ -836,6 +837,42 @@ class PersonViewSet(viewsets.ModelViewSet):
             person, context={'request': request},
         )
         return Response(serializer.data)
+
+    @extend_schema(
+        parameters=[],
+        responses={
+            200: OpenApiResponse(
+                description='The cases that need a voice.',
+                response=inline_serializer(
+                    name='AttentionFeedResponse',
+                    fields={
+                        'entries': AttentionEntrySerializer(many=True),
+                    },
+                ),
+            ),
+        },
+        description=(
+            'The open, published cases that have gone longest without a '
+            'report — the cases that need a voice. Each entry is the '
+            'MASKED projection the public Case Information Card publishes: '
+            'the same display name, the same disclosed location and the '
+            'same withheld list. The full name, the aliases, the date of '
+            'birth and the precise location are not in it.'
+        ),
+    )
+    @action(detail=False, methods=['get'], url_path='attention')
+    def attention(self, request):
+        """The cases that need a voice — stale, open, and masked.
+
+        A separate action rather than another viewset because this IS a
+        list of persons: it shares the published-only scoping, the role
+        rules and the queryset of the person endpoints. What differs is
+        the projection — the masked one, not the advocate's own record.
+
+        The rules live in cases/attention.py.
+        """
+        entries = attention_entries(request, self.get_queryset())
+        return Response({'entries': entries})
 
 
 class ReportFilter(filters.FilterSet):
