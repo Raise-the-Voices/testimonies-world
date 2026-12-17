@@ -276,6 +276,55 @@ class AttentionEndpointTests(BaseTestCase):
             self.assertEqual(response.status_code, 200, bad)
             self.assertEqual(len(response.data['entries']), 3, bad)
 
+    # --- The order, and the cases never reported on ------------------------
+
+    def test_the_order_is_never_reported_then_oldest_then_newest(self):
+        # SQLite sorts NULLs first and Postgres sorts them last on an
+        # ascending order; the query says `nulls_first`, so both agree.
+        newest = make_person(name='Newest')
+        make_report(newest, days_ago=2)
+        oldest = make_person(name='Oldest')
+        make_report(oldest, days_ago=200)
+        middle = make_person(name='Middle')
+        make_report(middle, days_ago=40)
+        never = make_person(name='Never')
+        ids = [e['id'] for e in self._entries()]
+        self.assertEqual(ids, [never.pk, oldest.pk, middle.pk, newest.pk])
+
+    def test_the_query_asks_for_nulls_first_so_postgres_agrees_with_sqlite(self):
+        # SQLite puts NULLs first by itself, so the test above cannot tell
+        # the two databases apart here. The query must say it out loud,
+        # because Postgres puts NULLs last on an ascending order.
+        from cases.attention import attention_queryset
+        first = attention_queryset(Person.objects.all()).query.order_by[0]
+        self.assertTrue(first.nulls_first)
+        self.assertFalse(first.descending)
+
+    def test_a_case_with_only_a_private_report_is_ordered_as_never_reported(self):
+        # The date that orders the list is the public one, the same date the
+        # card shows as "days since last report".
+        private_only = make_person(name='Private Only')
+        make_report(private_only, days_ago=1, is_private=True)
+        old = make_person(name='Old')
+        make_report(old, days_ago=300)
+        ids = [e['id'] for e in self._entries()]
+        self.assertEqual(ids, [private_only.pk, old.pk])
+
+    def test_a_private_report_does_not_hide_an_older_public_one(self):
+        person = make_person()
+        make_report(person, days_ago=100)
+        make_report(person, days_ago=1, is_private=True)
+        entry = next(e for e in self._entries() if e['id'] == person.pk)
+        self.assertEqual(entry['days_since_last_report'], 100)
+
+    def test_cases_with_the_same_date_keep_a_stable_order(self):
+        first = make_person(name='First')
+        second = make_person(name='Second')
+        make_report(first, days_ago=10)
+        make_report(second, days_ago=10)
+        ids = [e['id'] for e in self._entries()]
+        self.assertEqual(ids, sorted([first.pk, second.pk]))
+
 
 class AttentionAnonymousTests(BaseTestCase):
     """The route reads without a sign-in, as /api/persons/ does."""

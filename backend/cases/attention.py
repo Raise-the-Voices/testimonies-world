@@ -46,7 +46,7 @@ PRIVATE REPORTS DO NOT COUNT
   case page counts.
 """
 
-from django.db.models import Max
+from django.db.models import F, Max, Q
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, inline_serializer
 from rest_framework import serializers
@@ -142,17 +142,25 @@ def build_attention_entry(person, request=None):
 
 
 def attention_queryset(queryset):
-    """The cases that need a voice: published, still open, oldest report first.
+    """The cases that need a voice: published, still open, most urgent first.
 
-    The order is by the staleness — the case that has gone longest
-    without a report comes first — which is the order the card shows.
+    "Most urgent" is the case that has gone longest without a PUBLIC
+    report. A case that has never had one is the most urgent of all, so it
+    comes first. The order is written out (`nulls_first`) because the
+    databases disagree on their own: Postgres sorts NULLs last on an
+    ascending order and SQLite sorts them first. The date is taken over
+    public reports only, the same set `days_since_last_report` counts, so
+    the order and the number on the card say the same thing.
     """
     return (
         queryset
         .filter(is_published=True)
         .exclude(current_status__in=['released', 'deceased'])
-        .annotate(last_report_date=Max('reports__date_start'))
-        .order_by('last_report_date', 'pk')
+        .annotate(last_report_date=Max(
+            'reports__date_start',
+            filter=Q(reports__is_private=False),
+        ))
+        .order_by(F('last_report_date').asc(nulls_first=True), 'pk')
     )
 
 
