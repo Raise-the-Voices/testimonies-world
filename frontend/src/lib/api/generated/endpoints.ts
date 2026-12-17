@@ -6,6 +6,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type {
+  AttentionFeedResponse,
   AuditLog,
   AuditLogsListParams,
   CaseCardPayload,
@@ -57,6 +58,7 @@ import type {
   PersonList,
   PersonWrite,
   PersonWriteRequest,
+  PersonsAttentionRetrieveParams,
   PersonsCountriesListParams,
   PersonsListParams,
   PersonsWatchdogListParams,
@@ -1969,6 +1971,49 @@ export const getPersonsRelatedRetrieveUrl = (id: number,) => {
 export const personsRelatedRetrieve = async (id: number, options?: RequestInit): Promise<personsRelatedRetrieveResponse> => {
   
   return fetcher<personsRelatedRetrieveResponse>(getPersonsRelatedRetrieveUrl(id),
+  {      
+    ...options,
+    method: 'GET'
+    
+    
+  }
+);}
+
+
+
+/**
+ * Every open, published case, the one that has gone longest without a public report first (a case never reported on comes first of all). Readable without a sign-in. Each entry is the projection the public Case Information Card publishes: the same display name, the same disclosed location and the same withheld list, so it follows each case's public identity and location levels (a blank level publishes what the public case page does). The advocate's own record, the aliases, the date of birth and the precise location are not in it. `count` is every qualifying case; `limit` caps `entries` only.
+ */
+export type personsAttentionRetrieveResponse200 = {
+  data: AttentionFeedResponse
+  status: 200
+}
+    
+export type personsAttentionRetrieveResponseSuccess = (personsAttentionRetrieveResponse200) & {
+  headers: Headers;
+};
+;
+
+export type personsAttentionRetrieveResponse = (personsAttentionRetrieveResponseSuccess)
+
+export const getPersonsAttentionRetrieveUrl = (params?: PersonsAttentionRetrieveParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/persons/attention/?${stringifiedParams}` : `/api/persons/attention/`
+}
+
+export const personsAttentionRetrieve = async (params?: PersonsAttentionRetrieveParams, options?: RequestInit): Promise<personsAttentionRetrieveResponse> => {
+  
+  return fetcher<personsAttentionRetrieveResponse>(getPersonsAttentionRetrieveUrl(params),
   {      
     ...options,
     method: 'GET'

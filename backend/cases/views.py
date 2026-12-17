@@ -11,7 +11,8 @@ from django.http import (
 from django.utils import timezone
 from django_filters import rest_framework as filters
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
+from drf_spectacular.utils import (OpenApiParameter, OpenApiResponse, extend_schema,
+                                   inline_serializer)
 from rest_framework import generics, permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -25,6 +26,7 @@ from .models import AuditLog, CaseCategory, CaseEvent, FamilyRelationship, Media
 from .permissions import IsVolunteer
 from contacts.permissions import IsAdvocate
 from .throttles import ActionScopedThrottle
+from .attention import AttentionEntrySerializer, attention_entries
 
 logger = logging.getLogger(__name__)
 from .card.serializers import CaseCardPayloadSerializer
@@ -836,6 +838,59 @@ class PersonViewSet(viewsets.ModelViewSet):
             person, context={'request': request},
         )
         return Response(serializer.data)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name='limit',
+                type=int,
+                required=False,
+                description=(
+                    'At most this many entries. Omitted, or less than 1, '
+                    'or not a number: every qualifying case is returned.'
+                ),
+            ),
+        ],
+        responses={
+            200: OpenApiResponse(
+                description='The cases that need a voice.',
+                response=inline_serializer(
+                    name='AttentionFeedResponse',
+                    fields={
+                        'count': serializers.IntegerField(
+                            help_text='Every qualifying case, whatever the limit.',
+                        ),
+                        'entries': AttentionEntrySerializer(many=True),
+                    },
+                ),
+            ),
+        },
+        description=(
+            'Every open, published case, the one that has gone longest '
+            'without a public report first (a case never reported on comes '
+            'first of all). Readable without a sign-in. Each entry is the '
+            'projection the public Case Information Card publishes: the '
+            'same display name, the same disclosed location and the same '
+            'withheld list, so it follows each case\'s public identity and '
+            'location levels (a blank level publishes what the public case '
+            'page does). The advocate\'s own record, the aliases, the date '
+            'of birth and the precise location are not in it. `count` is '
+            'every qualifying case; `limit` caps `entries` only.'
+        ),
+    )
+    @action(detail=False, methods=['get'], url_path='attention')
+    def attention(self, request):
+        """The cases that need a voice — stale, open, as the public card says.
+
+        A separate action rather than another viewset because this IS a
+        list of persons: it shares the published-only scoping, the role
+        rules and the queryset of the person endpoints. What differs is
+        the projection — the public card's, not the advocate's own record.
+
+        The rules live in cases/attention.py.
+        """
+        entries, count = attention_entries(request, self.get_queryset())
+        return Response({'count': count, 'entries': entries})
 
 
 class ReportFilter(filters.FilterSet):

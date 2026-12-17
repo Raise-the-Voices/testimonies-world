@@ -313,7 +313,7 @@ regenerated into a typed client with `npm run gen:api`.
 
 | Resource | Endpoints |
 |---|---|
-| Persons | `GET/POST /api/persons/`, `GET/PUT/PATCH/DELETE /api/persons/{id}/`, `GET /api/persons/statistics/`, `/countries/`, `/watchdog/`, `/{id}/related/` |
+| Persons | `GET/POST /api/persons/`, `GET/PUT/PATCH/DELETE /api/persons/{id}/`, `GET /api/persons/statistics/`, `/countries/`, `/watchdog/`, `/attention/`, `/{id}/related/` |
 | Reports | `GET/POST /api/reports/`, `GET/PUT/PATCH/DELETE /api/reports/{id}/`, `PUT/PATCH /api/reports/{id}/internal/` |
 | Media | `GET/POST /api/media/`, `GET/PUT/PATCH/DELETE /api/media/{id}/` |
 | Sources | `GET/POST /api/sources/`, `GET/PUT/PATCH/DELETE /api/sources/{id}/` |
@@ -334,6 +334,27 @@ regenerated into a typed client with `npm run gen:api`.
 Auth is Django session cookie (`sessionid`). Pagination is
 `PageNumberPagination` with `PAGE_SIZE = 10`; list endpoints accept
 `page_size`. Rate limits are applied to reads and authenticated writes.
+
+**`GET /api/persons/attention/`** is the list of cases that need a voice, for
+dashboards of other apps. It needs no sign-in (read access is open, as for
+`/api/persons/`).
+
+- Shape: `{"count": N, "entries": [...]}`. `count` is every qualifying case,
+  whatever the limit.
+- Which cases: published, and not `released` or `deceased`.
+- Order: the case that has gone longest without a *public* report first. A case
+  with no public report comes first of all (`days_since_last_report` is `null`).
+  Ties go by `id`.
+- `?limit=N` returns at most N entries. Without it, or with a value below 1 or
+  not a number, every qualifying case is returned.
+- Entry keys: `id`, `display_name`, `status`, `status_label`, `location`
+  (`country`, `display`, `precision`; `null` when the case withholds it),
+  `days_since_last_report` (integer or `null`), `severity` (`ok`, `warn` from
+  30 days, `serious` from 90 days or no report) and `withheld`.
+- The name and the location are the public Case Information Card's: they follow
+  `public_identity_level` and `public_location_level`, and a blank level
+  publishes what the public case page does. The precise location, the aliases
+  and the date of birth are never in it.
 
 </details>
 
