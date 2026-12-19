@@ -43,3 +43,27 @@ class IsVolunteer(permissions.BasePermission):
         # Volunteer is a superset of Advocate — anyone in Advocate is
         # already a Volunteer at the role-table level. We accept either.
         return user.groups.filter(name__in=['Volunteer', 'Advocate']).exists()
+
+
+class IsVolunteerRole(permissions.BasePermission):
+    """Signed in AND a Volunteer, an Advocate or staff — for every method.
+
+    `IsVolunteer` above only gates state-changing verbs, because the
+    report endpoints are public to read. The adoption endpoint is not:
+    even reading it names a volunteer, so it needs the role on GET too.
+    """
+
+    message = 'You must be a Volunteer (or higher) to adopt a case.'
+
+    def has_permission(self, request, view) -> bool:
+        return has_volunteer_role(request.user)
+
+
+def has_volunteer_role(user) -> bool:
+    """Signed in, and a Volunteer, an Advocate or staff."""
+    if not user or not user.is_authenticated:
+        return False
+    if user.is_staff:
+        return True
+    return user.groups.filter(name__in=['Volunteer', 'Advocate']).exists()
+
