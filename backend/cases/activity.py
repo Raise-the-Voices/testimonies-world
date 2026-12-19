@@ -146,6 +146,10 @@ class ActivityViewSet(viewsets.GenericViewSet):
     whatever else happens in the app, never written here."""
 
     permission_classes = [permissions.IsAuthenticated]
+    # The feed is a capped digest, not a paged list: the response is
+    # {"entries": [...]}, so the schema must not wrap it in the
+    # {count, next, previous, results} envelope.
+    pagination_class = None
     # drf-spectacular's schema generator insists every viewset expose
     # either a `queryset` attribute or a `get_queryset()` override —
     # even when `list()` returns a hand-rolled list that never touches a
