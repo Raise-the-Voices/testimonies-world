@@ -246,6 +246,7 @@ class AttentionEndpointTests(BaseTestCase):
         self.assertEqual(set(entry), {
             'id', 'display_name', 'status', 'status_label', 'location',
             'days_since_last_report', 'severity', 'withheld',
+            'adopted_by_me', 'adopter_name', 'adoption_expires_on',
         })
 
     # --- The limit ---------------------------------------------------------

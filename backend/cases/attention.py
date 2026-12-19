@@ -43,6 +43,15 @@ THE STALENESS RULE
   today about a 90-day-old incident look both brand new and 90 days
   stale at the same time.
 
+ADOPTION
+  Each entry also says who is following the case, from CaseAdoption
+  (`cases/adoption.py`): `adopted_by_me`, `adopter_name` and
+  `adoption_expires_on` (the last one only to the adopter). Nothing else
+  about the adoption or the adopter is in the entry. The adopter's name
+  goes only to a signed-in Volunteer (or higher), and never on a case
+  that withholds anything: a case with a non-empty `withheld` list shows
+  no adopter. `?adopted=1` lists only the caller's own active adoptions.
+
 PRIVATE REPORTS DO NOT COUNT
   A private report is hidden from the public case page, so it must not
   keep a case looking fresh to a dashboard either — otherwise the
@@ -51,13 +60,17 @@ PRIVATE REPORTS DO NOT COUNT
   case page counts.
 """
 
+from datetime import timedelta
+
 from django.db.models import F, Max, Q
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, inline_serializer
 from rest_framework import serializers
 
+from . import adoption
 from .card.serializers import build_card_payload
 from .models import Person
+from .permissions import has_volunteer_role
 
 
 # How long a case may go without a report before it is shown as stale,
@@ -122,18 +135,30 @@ class AttentionEntrySerializer(serializers.Serializer):
     withheld = serializers.ListField(
         child=serializers.CharField(), read_only=True, required=False,
     )
+    adopted_by_me = serializers.BooleanField(read_only=True)
+    adopter_name = serializers.CharField(read_only=True, allow_null=True)
+    adoption_expires_on = serializers.DateField(read_only=True, allow_null=True)
 
 
-def build_attention_entry(person, request=None):
+def build_attention_entry(person, request=None, adoption_row=None):
     """The entry for one case, as the public card publishes it.
 
     The name, the status, the location and the withheld list all come
     from `build_card_payload` — the same rules the public Case
     Information Card uses — so a dashboard and a shared poster never
     disagree about what a case publishes.
+
+    `adoption_row` is the case's CaseAdoption, or None.
     """
     payload = build_card_payload(person, request=request)
     days = days_since_last_report(person)
+    withheld = payload.get('withheld') or []
+    user = getattr(request, 'user', None)
+    held = adoption.state_for(adoption_row, user)
+    # The adopter's name goes to a signed-in volunteer only, and never
+    # next to a case that withholds anything.
+    if withheld or not has_volunteer_role(user):
+        held['adopter_name'] = None
     return {
         'id': person.pk,
         'display_name': payload.get('title'),
@@ -142,7 +167,8 @@ def build_attention_entry(person, request=None):
         'location': payload.get('location'),
         'days_since_last_report': days,
         'severity': severity_for(days),
-        'withheld': payload.get('withheld') or [],
+        'withheld': withheld,
+        **held,
     }
 
 
@@ -197,6 +223,8 @@ def attention_entries(request, queryset):
     scoped to what this viewer may see.
     """
     persons = attention_queryset(queryset)
+    if request.query_params.get('adopted') == '1':
+        persons = adopted_by(persons, request.user)
     count = persons.count()
     limit = attention_limit(request)
     if limit is not None:
@@ -204,5 +232,20 @@ def attention_entries(request, queryset):
     # prefetch AFTER the slice so Django walks the reports of the rows that
     # are actually returned, not of every open case. The staleness count
     # reads `person.reports.all()`.
-    persons = persons.prefetch_related('reports')
-    return [build_attention_entry(p, request=request) for p in persons], count
+    persons = list(persons.prefetch_related('reports'))
+    rows = adoption.adoptions_by_person([p.pk for p in persons])
+    return [
+        build_attention_entry(p, request=request, adoption_row=rows.get(p.pk))
+        for p in persons
+    ], count
+
+
+def adopted_by(queryset, user):
+    """Only the cases `user` holds an active adoption on. Nobody, for a
+    caller who is not signed in."""
+    if not user or not user.is_authenticated:
+        return queryset.none()
+    return queryset.filter(
+        adoption__user=user,
+        adoption__renewed_at__gt=timezone.now() - timedelta(days=adoption.adoption_days()),
+    )

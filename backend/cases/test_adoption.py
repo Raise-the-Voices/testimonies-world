@@ -290,3 +290,123 @@ class ReportRenewsAdoptionTests(AdoptionTestBase):
     def test_a_report_on_a_case_nobody_holds_creates_nothing(self):
         self.assertEqual(self._post_report(self.nadia).status_code, 201)
         self.assertEqual(CaseAdoption.objects.count(), 0)
+
+
+ADOPTION_KEYS = {'adopted_by_me', 'adopter_name', 'adoption_expires_on'}
+
+
+class AttentionAdoptionFieldsTests(AdoptionTestBase):
+    url = '/api/persons/attention/'
+
+    def entries(self, user=None, **params):
+        res = self.client_for(user).get(self.url, params)
+        self.assertEqual(res.status_code, 200)
+        return res.json()
+
+    def entry(self, user=None, person=None, **params):
+        person = person or self.person
+        for e in self.entries(user, **params)['entries']:
+            if e['id'] == person.pk:
+                return e
+        self.fail('case not in the list')
+
+    def test_a_case_nobody_holds(self):
+        e = self.entry(self.nadia)
+        self.assertEqual(
+            (e['adopted_by_me'], e['adopter_name'], e['adoption_expires_on']),
+            (False, None, None))
+
+    def test_my_adoption_has_my_expiry(self):
+        self.client_for(self.nadia).post(adopt_url(self.person))
+        e = self.entry(self.nadia)
+        expected = (timezone.now() + timedelta(days=30)).astimezone().date().isoformat()
+        self.assertEqual(
+            (e['adopted_by_me'], e['adopter_name'], e['adoption_expires_on']),
+            (True, 'Nadia Haddad', expected))
+
+    def test_someone_elses_adoption_is_a_name_and_no_date(self):
+        self.client_for(self.nadia).post(adopt_url(self.person))
+        e = self.entry(self.omar)
+        self.assertEqual(
+            (e['adopted_by_me'], e['adopter_name'], e['adoption_expires_on']),
+            (False, 'Nadia Haddad', None))
+
+    def test_an_expired_adoption_shows_no_adopter(self):
+        self.client_for(self.nadia).post(adopt_url(self.person))
+        lapse(CaseAdoption.objects.get())
+        e = self.entry(self.nadia)
+        self.assertEqual(
+            (e['adopted_by_me'], e['adopter_name'], e['adoption_expires_on']),
+            (False, None, None))
+
+    def test_anonymous_sees_no_adopter(self):
+        self.client_for(self.nadia).post(adopt_url(self.person))
+        e = self.entry(None)
+        self.assertEqual(
+            (e['adopted_by_me'], e['adopter_name'], e['adoption_expires_on']),
+            (False, None, None))
+
+    def test_a_signed_in_user_without_the_role_sees_no_adopter(self):
+        self.client_for(self.nadia).post(adopt_url(self.person))
+        self.assertIsNone(self.entry(self.outsider)['adopter_name'])
+
+    def test_nothing_else_about_the_adoption_or_the_user_is_in_the_entry(self):
+        self.client_for(self.nadia).post(adopt_url(self.person))
+        e = self.entry(self.nadia)
+        self.assertEqual(
+            set(e) - ADOPTION_KEYS,
+            {'id', 'display_name', 'status', 'status_label', 'location',
+             'days_since_last_report', 'severity', 'withheld'})
+        text = str(e)
+        for leak in ('nadia@example.org', 'username', 'adopted_at', 'renewed_at', 'user'):
+            self.assertNotIn(leak, text)
+
+    def test_a_case_that_withholds_shows_no_adopter(self):
+        held = make_person(name='Held Case', public_identity_level='anonymous')
+        self.client_for(self.nadia).post(adopt_url(held))
+        e = self.entry(self.omar, person=held)
+        self.assertTrue(e['withheld'])
+        self.assertIsNone(e['adopter_name'])
+        self.assertFalse(e['adopted_by_me'])
+        self.assertIsNone(e['adoption_expires_on'])
+
+    def test_the_adopted_filter_lists_only_my_active_adoptions(self):
+        mine = make_person(name='Mine')
+        theirs = make_person(name='Theirs')
+        lapsed = make_person(name='Lapsed')
+        self.client_for(self.nadia).post(adopt_url(mine))
+        self.client_for(self.omar).post(adopt_url(theirs))
+        self.client_for(self.nadia).post(adopt_url(lapsed))
+        lapse(CaseAdoption.objects.get(person=lapsed))
+        body = self.entries(self.nadia, adopted='1')
+        self.assertEqual([e['id'] for e in body['entries']], [mine.pk])
+        self.assertEqual(body['count'], 1)
+        self.assertEqual(self.entries(self.nadia)['count'], 4)
+
+    def test_the_adopted_filter_is_empty_when_signed_out(self):
+        self.client_for(self.nadia).post(adopt_url(self.person))
+        body = self.entries(None, adopted='1')
+        self.assertEqual(body, {'count': 0, 'entries': []})
+
+    def test_the_adopted_filter_composes_with_limit(self):
+        for n in range(3):
+            self.client_for(self.nadia).post(adopt_url(make_person(name=f'C{n}')))
+        body = self.entries(self.nadia, adopted='1', limit='2')
+        self.assertEqual(len(body['entries']), 2)
+        self.assertEqual(body['count'], 3)
+
+    def test_adoptions_add_no_queries_per_case(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        client = self.client_for(self.nadia)
+        cases = [make_person(name=f'Extra {n}') for n in range(5)]
+        for p in cases:
+            make_report(p)
+        client.get(self.url)
+        with CaptureQueriesContext(connection) as none_adopted:
+            client.get(self.url)
+        for p in cases:
+            client.post(adopt_url(p))
+        with CaptureQueriesContext(connection) as all_adopted:
+            client.get(self.url)
+        self.assertEqual(len(all_adopted), len(none_adopted))
