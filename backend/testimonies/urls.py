@@ -27,6 +27,7 @@ from cases.views import (
     SourceViewSet,
     logout_done,
 )
+from cases.activity import ActivityViewSet
 from cases.dashboard import DashboardViewSet
 from casework.views import (
     CaseworkRecordViewSet,
@@ -57,6 +58,11 @@ router.register(r'audit-logs', AuditLogViewSet, basename='audit-log')
 # /api/dashboard/ — role-scoped aggregator for the SvelteKit
 # /dashboard page. See cases/dashboard.py for the role scoping rules.
 router.register(r'dashboard', DashboardViewSet, basename='dashboard')
+# /api/activity/ — the recent, non-sensitive activity feed: cases opened,
+# reports added, case updates and published testimonials. Every entry is
+# dated by when the row was written. See cases/activity.py for the
+# timestamp rule and what is deliberately left out.
+router.register(r'activity', ActivityViewSet, basename='activity')
 # /api/testimonials/ — publication-facing wrappers around cases.
 # Transition actions (/submit/, /approve/, /reject/, /publish/,
 # /archive/) and the encrypted-source endpoints are detailed in
