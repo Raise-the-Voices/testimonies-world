@@ -216,6 +216,21 @@ urlpatterns = [
     # only the container-to-container `backend` upstream is
     # allowed to hit it.
     path('healthz', healthz, name='healthz'),
+    # /embed/<file> — the app's web component files.
+    #
+    # A published path: another app (VolKit) loads this file by URL and
+    # mounts the element it registers. The URL shape is part of the
+    # contract and does not change when the file moves.
+    #
+    # Served by Django from the static tree rather than by nginx, so the
+    # file is available in every deployment the same way — and so the
+    # path does not depend on how the static files are mounted.
+    re_path(
+        r'^embed/(?P<path>[\w\-.]+\.js)$',
+        static_serve,
+        {'document_root': str(settings.BASE_DIR / 'testimonies' / 'static' / 'embed')},
+        name='embed',
+    ),
 ]
 
 if settings.DEBUG:
