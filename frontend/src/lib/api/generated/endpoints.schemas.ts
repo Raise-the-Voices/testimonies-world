@@ -739,6 +739,17 @@ export type AdditionalSourceTypeEnum = typeof AdditionalSourceTypeEnum[keyof typ
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 
 /**
+ * The adoption state as it goes over the wire.
+ */
+export interface AdoptionState {
+  adopted_by_me: boolean;
+  /** @nullable */
+  adopter_name: string | null;
+  /** @nullable */
+  adoption_expires_on: string | null;
+}
+
+/**
  * @nullable
  */
 export type AttentionEntryLocation = {[key: string]: unknown} | null;
@@ -757,6 +768,11 @@ export interface AttentionEntry {
   readonly days_since_last_report: number | null;
   readonly severity: SeverityEnum;
   readonly withheld: readonly string[];
+  readonly adopted_by_me: boolean;
+  /** @nullable */
+  readonly adopter_name: string | null;
+  /** @nullable */
+  readonly adoption_expires_on: string | null;
 }
 
 export interface AttentionFeedResponse {

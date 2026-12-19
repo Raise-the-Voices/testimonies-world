@@ -6,6 +6,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type {
+  AdoptionState,
   AttentionFeedResponse,
   AuditLog,
   AuditLogsListParams,
@@ -1899,6 +1900,165 @@ export const getPersonsDestroyUrl = (id: number,) => {
 export const personsDestroy = async (id: number, options?: RequestInit): Promise<personsDestroyResponse> => {
   
   return fetcher<personsDestroyResponse>(getPersonsDestroyUrl(id),
+  {      
+    ...options,
+    method: 'DELETE'
+    
+    
+  }
+);}
+
+
+
+/**
+ * A volunteer's claim on a case: "I am responsible for following this case". GET reads the state, POST adopts (or renews, if the caller already holds it), DELETE releases. One adopter per case; an adoption holds for ADOPTION_DAYS from the last renewal, worked out on read. Volunteer role or higher.
+ */
+export type personsAdoptRetrieveResponse200 = {
+  data: AdoptionState
+  status: 200
+}
+
+export type personsAdoptRetrieveResponse204 = {
+  data: void
+  status: 204
+}
+
+export type personsAdoptRetrieveResponse403 = {
+  data: void
+  status: 403
+}
+
+export type personsAdoptRetrieveResponse409 = {
+  data: void
+  status: 409
+}
+    
+export type personsAdoptRetrieveResponseSuccess = (personsAdoptRetrieveResponse200 | personsAdoptRetrieveResponse204) & {
+  headers: Headers;
+};
+export type personsAdoptRetrieveResponseError = (personsAdoptRetrieveResponse403 | personsAdoptRetrieveResponse409) & {
+  headers: Headers;
+};
+
+export type personsAdoptRetrieveResponse = (personsAdoptRetrieveResponseSuccess | personsAdoptRetrieveResponseError)
+
+export const getPersonsAdoptRetrieveUrl = (id: number,) => {
+
+
+  
+
+  return `/api/persons/${id}/adopt/`
+}
+
+export const personsAdoptRetrieve = async (id: number, options?: RequestInit): Promise<personsAdoptRetrieveResponse> => {
+  
+  return fetcher<personsAdoptRetrieveResponse>(getPersonsAdoptRetrieveUrl(id),
+  {      
+    ...options,
+    method: 'GET'
+    
+    
+  }
+);}
+
+
+
+/**
+ * A volunteer's claim on a case: "I am responsible for following this case". GET reads the state, POST adopts (or renews, if the caller already holds it), DELETE releases. One adopter per case; an adoption holds for ADOPTION_DAYS from the last renewal, worked out on read. Volunteer role or higher.
+ */
+export type personsAdoptCreateResponse200 = {
+  data: AdoptionState
+  status: 200
+}
+
+export type personsAdoptCreateResponse204 = {
+  data: void
+  status: 204
+}
+
+export type personsAdoptCreateResponse403 = {
+  data: void
+  status: 403
+}
+
+export type personsAdoptCreateResponse409 = {
+  data: void
+  status: 409
+}
+    
+export type personsAdoptCreateResponseSuccess = (personsAdoptCreateResponse200 | personsAdoptCreateResponse204) & {
+  headers: Headers;
+};
+export type personsAdoptCreateResponseError = (personsAdoptCreateResponse403 | personsAdoptCreateResponse409) & {
+  headers: Headers;
+};
+
+export type personsAdoptCreateResponse = (personsAdoptCreateResponseSuccess | personsAdoptCreateResponseError)
+
+export const getPersonsAdoptCreateUrl = (id: number,) => {
+
+
+  
+
+  return `/api/persons/${id}/adopt/`
+}
+
+export const personsAdoptCreate = async (id: number, options?: RequestInit): Promise<personsAdoptCreateResponse> => {
+  
+  return fetcher<personsAdoptCreateResponse>(getPersonsAdoptCreateUrl(id),
+  {      
+    ...options,
+    method: 'POST'
+    
+    
+  }
+);}
+
+
+
+/**
+ * A volunteer's claim on a case: "I am responsible for following this case". GET reads the state, POST adopts (or renews, if the caller already holds it), DELETE releases. One adopter per case; an adoption holds for ADOPTION_DAYS from the last renewal, worked out on read. Volunteer role or higher.
+ */
+export type personsAdoptDestroyResponse200 = {
+  data: AdoptionState
+  status: 200
+}
+
+export type personsAdoptDestroyResponse204 = {
+  data: void
+  status: 204
+}
+
+export type personsAdoptDestroyResponse403 = {
+  data: void
+  status: 403
+}
+
+export type personsAdoptDestroyResponse409 = {
+  data: void
+  status: 409
+}
+    
+export type personsAdoptDestroyResponseSuccess = (personsAdoptDestroyResponse200 | personsAdoptDestroyResponse204) & {
+  headers: Headers;
+};
+export type personsAdoptDestroyResponseError = (personsAdoptDestroyResponse403 | personsAdoptDestroyResponse409) & {
+  headers: Headers;
+};
+
+export type personsAdoptDestroyResponse = (personsAdoptDestroyResponseSuccess | personsAdoptDestroyResponseError)
+
+export const getPersonsAdoptDestroyUrl = (id: number,) => {
+
+
+  
+
+  return `/api/persons/${id}/adopt/`
+}
+
+export const personsAdoptDestroy = async (id: number, options?: RequestInit): Promise<personsAdoptDestroyResponse> => {
+  
+  return fetcher<personsAdoptDestroyResponse>(getPersonsAdoptDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
