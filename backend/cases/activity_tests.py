@@ -173,6 +173,27 @@ class ActivityFeedTests(BaseTestCase):
         for entry in entries:
             self.assertEqual(entry['kind'], 'report_added')
 
+    def test_the_kind_filter_is_applied_before_the_limit(self):
+        # Three reports, then five cases opened after them. The five
+        # newest entries of the whole feed are all cases, so a filter
+        # applied after the limit would return nothing for report_added.
+        person = make_person(name='Reported')
+        reports = [make_report(person, created_by=self.volunteer) for _ in range(3)]
+        now = timezone.now()
+        for i, report in enumerate(reports):
+            Report.objects.filter(pk=report.pk).update(
+                created_at=now - timedelta(days=10 + i))
+        for i in range(5):
+            make_person(name=f'Newer case {i}')
+        Person.objects.filter(pk=person.pk).update(created_at=now - timedelta(days=20))
+
+        unfiltered = self._entries(limit=3)
+        self.assertEqual({e['kind'] for e in unfiltered}, {'case_opened'})
+
+        entries = self._entries(kind='report_added', limit=3)
+        self.assertEqual(len(entries), 3)
+        self.assertEqual({e['kind'] for e in entries}, {'report_added'})
+
     def test_the_limit_caps_the_feed(self):
         for i in range(5):
             person = make_person(name=f'Person {i}')

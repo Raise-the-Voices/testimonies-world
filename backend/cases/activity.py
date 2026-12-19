@@ -156,7 +156,7 @@ class ActivityViewSet(viewsets.GenericViewSet):
     # calling `get_queryset`).
     queryset = Person.objects.none()
 
-    def _entries(self, request, limit):
+    def _entries(self, request, limit, kind=None):
         """The feed's entries, newest first.
 
         Each source is queried for the rows that are PUBLIC — a published
@@ -165,8 +165,15 @@ class ActivityViewSet(viewsets.GenericViewSet):
         only. The feed is a digest of the newest things, not a paginated
         walk over the whole history, so each source is capped and the
         entries are merged and trimmed afterwards.
+
+        `kind` narrows the feed BEFORE the limit: only the sources of that
+        kind are read, so `?kind=X&limit=N` returns up to N entries of
+        kind X however many newer entries of other kinds there are.
         """
         from .models import Testimonial
+
+        def wanted(entry_kind):
+            return kind is None or kind == entry_kind
 
         entries = []
 
@@ -178,7 +185,7 @@ class ActivityViewSet(viewsets.GenericViewSet):
             .select_related('created_by')
             .order_by('-created_at')[:limit]
         )
-        for person in cases:
+        for person in (cases if wanted(KIND_CASE_OPENED) else ()):
             actor = _actor_name(person.created_by)
             entries.append({
                 'id': f'case-{person.pk}',
@@ -206,7 +213,7 @@ class ActivityViewSet(viewsets.GenericViewSet):
             .select_related('person', 'created_by')
             .order_by('-created_at')[:limit]
         )
-        for report in reports:
+        for report in (reports if wanted(KIND_REPORT_ADDED) else ()):
             actor = _actor_name(report.created_by)
             entries.append({
                 'id': f'report-{report.pk}',
@@ -232,7 +239,7 @@ class ActivityViewSet(viewsets.GenericViewSet):
             .select_related('person', 'verified_by')
             .order_by('-created_at')[:limit]
         )
-        for update in updates:
+        for update in (updates if wanted(KIND_CASE_UPDATED) else ()):
             actor = _actor_name(update.verified_by)
             entries.append({
                 'id': f'update-{update.pk}',
@@ -257,7 +264,7 @@ class ActivityViewSet(viewsets.GenericViewSet):
             .select_related('person', 'published_by')
             .order_by('-published_at')[:limit]
         )
-        for testimonial in testimonials:
+        for testimonial in (testimonials if wanted(KIND_TESTIMONIAL_PUBLISHED) else ()):
             actor = _actor_name(testimonial.published_by)
             entries.append({
                 'id': f'testimonial-{testimonial.pk}',
@@ -338,11 +345,8 @@ class ActivityViewSet(viewsets.GenericViewSet):
             limit = DEFAULT_LIMIT
         limit = max(1, min(limit, MAX_LIMIT))
 
-        entries = self._entries(request, limit)
-
-        kind = request.query_params.get('kind')
-        if kind:
-            entries = [e for e in entries if e['kind'] == kind]
+        kind = request.query_params.get('kind') or None
+        entries = self._entries(request, limit, kind)
 
         return Response({
             'entries': ActivityEntrySerializer(entries, many=True).data,
