@@ -23,9 +23,11 @@ from .ordering import PersonOrderingFilter
 from .search import PersonSearchFilter
 
 from .models import AuditLog, CaseCategory, CaseEvent, FamilyRelationship, Media, Person, Report, Source
-from .permissions import IsVolunteer
+from .permissions import IsVolunteer, IsVolunteerRole
 from contacts.permissions import IsAdvocate
 from .throttles import ActionScopedThrottle
+from . import adoption
+from .adoption import AdoptionStateSerializer
 from .attention import AttentionEntrySerializer, attention_entries
 
 logger = logging.getLogger(__name__)
@@ -290,7 +292,18 @@ class PersonViewSet(viewsets.ModelViewSet):
         'update': 'mutation',
         'partial_update': 'mutation',
         'destroy': 'mutation',
+        'adopt': 'mutation',
     }
+
+    def get_authenticate_header(self, request):
+        # DRF answers a signed-out caller 403 when the authentication
+        # class has no header to challenge with. The adopt endpoint
+        # answers 401 instead, so a client can tell "not signed in" from
+        # "signed in and not allowed". Session auth and its CSRF check
+        # are unchanged; this only changes the status of that refusal.
+        if getattr(self, 'action', None) == 'adopt':
+            return 'Session'
+        return super().get_authenticate_header(request)
 
     def get_queryset(self):
         # Prefetch reverse-FK chains that PersonDetailSerializer walks on
@@ -892,6 +905,51 @@ class PersonViewSet(viewsets.ModelViewSet):
         entries, count = attention_entries(request, self.get_queryset())
         return Response({'count': count, 'entries': entries})
 
+    @extend_schema(
+        request=None,
+        responses={
+            200: AdoptionStateSerializer,
+            204: OpenApiResponse(description='Released (or nobody held it).'),
+            403: OpenApiResponse(description='Held by someone else; only the holder or staff may release.'),
+            409: OpenApiResponse(description='Held by someone else and still active.'),
+        },
+        description=(
+            'A volunteer\'s claim on a case: "I am responsible for following '
+            'this case". GET reads the state, POST adopts (or renews, if '
+            'the caller already holds it), DELETE releases. One adopter per '
+            'case; an adoption holds for ADOPTION_DAYS from the last '
+            'renewal, worked out on read. Volunteer role or higher.'
+        ),
+    )
+    @action(
+        detail=True, methods=['get', 'post', 'delete'], url_path='adopt',
+        permission_classes=[IsVolunteerRole],
+    )
+    def adopt(self, request, pk=None):
+        """Read, take, renew or release the adoption of this case.
+
+        The rules live in cases/adoption.py.
+        """
+        person = self.get_object()
+        if request.method == 'POST':
+            try:
+                row = adoption.adopt(person, request.user)
+            except adoption.AdoptionConflict as held:
+                state = adoption.state_for(held.args[0], request.user)
+                return Response(
+                    {'detail': 'Someone else is following this case.', **state},
+                    status=409,
+                )
+            return Response(adoption.state_for(row, request.user))
+        if request.method == 'DELETE':
+            try:
+                adoption.release(person, request.user)
+            except PermissionError:
+                raise PermissionDenied('Only the person following this case, or staff, can let go of it.')
+            return Response(status=204)
+        row = getattr(person, 'adoption', None)
+        return Response(adoption.state_for(row, request.user))
+
 
 class ReportFilter(filters.FilterSet):
     """Filter for `/api/reports/` used by the global `/reports` page.
@@ -1017,6 +1075,8 @@ class ReportViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         instance = serializer.save(created_by=self.request.user)
+        # A report by the case's adopter renews the adoption.
+        adoption.renew_for_report(instance)
         self._audit(AuditLog.Action.EDITED, instance, 'created')
 
     def perform_update(self, serializer):

@@ -1789,6 +1789,97 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/persons/{id}/adopt/:
+    get:
+      operationId: persons_adopt_retrieve
+      description: 'A volunteer''s claim on a case: "I am responsible for following
+        this case". GET reads the state, POST adopts (or renews, if the caller already
+        holds it), DELETE releases. One adopter per case; an adoption holds for ADOPTION_DAYS
+        from the last renewal, worked out on read. Volunteer role or higher.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this person.
+        required: true
+      tags:
+      - persons
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdoptionState'
+          description: ''
+        '204':
+          description: Released (or nobody held it).
+        '403':
+          description: Held by someone else; only the holder or staff may release.
+        '409':
+          description: Held by someone else and still active.
+    post:
+      operationId: persons_adopt_create
+      description: 'A volunteer''s claim on a case: "I am responsible for following
+        this case". GET reads the state, POST adopts (or renews, if the caller already
+        holds it), DELETE releases. One adopter per case; an adoption holds for ADOPTION_DAYS
+        from the last renewal, worked out on read. Volunteer role or higher.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this person.
+        required: true
+      tags:
+      - persons
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdoptionState'
+          description: ''
+        '204':
+          description: Released (or nobody held it).
+        '403':
+          description: Held by someone else; only the holder or staff may release.
+        '409':
+          description: Held by someone else and still active.
+    delete:
+      operationId: persons_adopt_destroy
+      description: 'A volunteer''s claim on a case: "I am responsible for following
+        this case". GET reads the state, POST adopts (or renews, if the caller already
+        holds it), DELETE releases. One adopter per case; an adoption holds for ADOPTION_DAYS
+        from the last renewal, worked out on read. Volunteer role or higher.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this person.
+        required: true
+      tags:
+      - persons
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdoptionState'
+          description: ''
+        '204':
+          description: Released (or nobody held it).
+        '403':
+          description: Held by someone else; only the holder or staff may release.
+        '409':
+          description: Held by someone else and still active.
   /api/persons/{id}/card/:
     get:
       operationId: persons_card_retrieve
@@ -4224,6 +4315,23 @@ components:
         * `court` - Court
         * `government` - Government
         * `other` - Other
+    AdoptionState:
+      type: object
+      description: The adoption state as it goes over the wire.
+      properties:
+        adopted_by_me:
+          type: boolean
+        adopter_name:
+          type: string
+          nullable: true
+        adoption_expires_on:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - adopted_by_me
+      - adopter_name
+      - adoption_expires_on
     AttentionEntry:
       type: object
       description: One case that needs a voice, as it goes over the wire.
@@ -4258,7 +4366,22 @@ components:
           items:
             type: string
           readOnly: true
+        adopted_by_me:
+          type: boolean
+          readOnly: true
+        adopter_name:
+          type: string
+          readOnly: true
+          nullable: true
+        adoption_expires_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
       required:
+      - adopted_by_me
+      - adopter_name
+      - adoption_expires_on
       - days_since_last_report
       - display_name
       - id

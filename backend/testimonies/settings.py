@@ -84,6 +84,11 @@ else:
 SCRIPT_NAME = config('SCRIPT_NAME', default='')
 FORCE_SCRIPT_NAME = SCRIPT_NAME or None
 
+# How many days a case adoption holds after it is made or renewed. Read
+# on every request (cases/adoption.py), so changing it moves every
+# existing adoption's expiry.
+ADOPTION_DAYS = config('ADOPTION_DAYS', default=30, cast=int)
+
 # TLS is terminated upstream by Cloudflare/Caddy on the hypervisor; nginx on
 # this VM only sees plain HTTP on loopback. Tell Django to trust the
 # X-Forwarded-Proto header so request.is_secure() reflects the public scheme.

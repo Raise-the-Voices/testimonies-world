@@ -328,6 +328,29 @@ export async function deletePerson(id: number | string): Promise<void> {
 	});
 }
 
+/* --- Case adoption -------------------------------------------------------
+   "I am responsible for following this case". The same three fields come
+   back from every call; `adoption_expires_on` is given to the adopter only.
+   Adopting a case someone else holds is a 409 ApiError.
+*/
+export interface CaseAdoptionState {
+	adopted_by_me: boolean;
+	adopter_name: string | null;
+	adoption_expires_on: string | null;
+}
+
+export async function getCaseAdoption(id: number | string): Promise<CaseAdoptionState> {
+	return request<CaseAdoptionState>(`/persons/${id}/adopt/`);
+}
+
+export async function adoptCase(id: number | string): Promise<CaseAdoptionState> {
+	return request<CaseAdoptionState>(`/persons/${id}/adopt/`, { method: 'POST' });
+}
+
+export async function releaseCase(id: number | string): Promise<void> {
+	await request<null>(`/persons/${id}/adopt/`, { method: 'DELETE' });
+}
+
 /* --- Family Relationships ------------------------------------------------
    The CRUD UI on the person-detail page reads/writes through
    `/api/relationships/`. The endpoint accepts `?person=X` to filter by

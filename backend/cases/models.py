@@ -1497,3 +1497,37 @@ class Testimonial(models.Model):
     def get_precise_location(self):
         from .testimonials.encryption import decrypt_str
         return decrypt_str(self.precise_location_encrypted)
+
+
+class CaseAdoption(models.Model):
+    """A volunteer's claim: "I am responsible for following this case".
+
+    This app owns the fact; other apps (VolKit) only read it. It is a
+    table of its own and not a CaseworkRecord: casework is the
+    advocate's record of actions taken, an adoption is who is watching.
+
+    One adopter per case, enforced by the unique `person`. The row stays
+    in the table after it lapses. Whether it still holds is computed on
+    read from `renewed_at` and `settings.ADOPTION_DAYS` (see
+    `cases/adoption.py`); nothing expires it in the background, and
+    adopting a case whose row has lapsed replaces that row.
+    """
+
+    person = models.OneToOneField(
+        Person, on_delete=models.CASCADE, related_name='adoption',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='case_adoptions',
+    )
+    adopted_at = models.DateTimeField()
+    renewed_at = models.DateTimeField()
+
+    class Meta:
+        indexes = [
+            # "my active adoptions" (?adopted=1) reads by user.
+            models.Index(fields=['user'], name='adoption_user_idx'),
+        ]
+
+    def __str__(self):
+        return f'person {self.person_id} adopted by user {self.user_id}'
