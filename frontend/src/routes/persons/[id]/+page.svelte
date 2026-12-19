@@ -21,6 +21,7 @@
 	import Skeleton from '$lib/Skeleton.svelte';
 	import ConfirmModal from '$lib/ConfirmModal.svelte';
 	import CaseInfoCardModal from '$lib/CaseInfoCardModal.svelte';
+	import CaseAdoption from '$lib/CaseAdoption.svelte';
 	import MediaUploadModal from '$lib/MediaUploadModal.svelte';
 	import MediaImage from '$lib/MediaImage.svelte';
 	import PersonPicker from '$lib/PersonPicker.svelte';
@@ -704,6 +705,9 @@
 		<!-- Main content (reports, media) -->
 		<div class="victim-item-container">
 			<div class="case-card-trigger">
+				{#if isVolunteer(currentUser)}
+					<CaseAdoption personId={person.id} />
+				{/if}
 				<button
 					type="button"
 					class="btn btn-primary case-card-trigger-btn"
@@ -1425,7 +1429,10 @@
 	   rather than competing with it. */
 	.case-card-trigger {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		justify-content: flex-end;
+		gap: 0.75rem;
 		margin-bottom: var(--space-card);
 	}
 	.case-card-trigger-btn {
