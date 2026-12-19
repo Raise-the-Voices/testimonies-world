@@ -560,6 +560,12 @@ SPECTACULAR_SETTINGS = {
         'TestimonialLocationVisibilityEnum':
             'cases.models.Testimonial.LocationVisibility',
         'TestimonialStatusEnum': 'cases.models.Testimonial.Status',
+
+        # Activity feed entry kinds. Named so the feed's `kind` does not
+        # take the generic KindEnum name from the casework record kinds.
+        'ActivityKindEnum': 'cases.activity.KINDS',
+        # Keeps the existing name for the notification kinds.
+        'KindEnum': 'casework.models.Notification.Kind',
     },
     'TAGS': [
         {'name': 'persons', 'description': 'Person records (cases) — read public, write auth'},

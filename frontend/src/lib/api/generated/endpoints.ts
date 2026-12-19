@@ -90,6 +90,49 @@ import type {
 import { fetcher } from '../mutator';
 
 /**
+ * Recent, non-sensitive activity from the case database: cases opened, reports added, case updates and published testimonials. Every entry is dated by when the row was written, not by when the thing it describes happened. The names shown are the same masked names the public Case Information Card publishes.
+ */
+export type activityListResponse200 = {
+  data: ActivityFeedResponse[]
+  status: 200
+}
+    
+export type activityListResponseSuccess = (activityListResponse200) & {
+  headers: Headers;
+};
+;
+
+export type activityListResponse = (activityListResponseSuccess)
+
+export const getActivityListUrl = (params?: ActivityListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/activity/?${stringifiedParams}` : `/api/activity/`
+}
+
+export const activityList = async (params?: ActivityListParams, options?: RequestInit): Promise<activityListResponse> => {
+  
+  return fetcher<activityListResponse>(getActivityListUrl(params),
+  {      
+    ...options,
+    method: 'GET'
+    
+    
+  }
+);}
+
+
+
+/**
  * Staff-only audit log. Paginated, filterable by user/action/target_type/timestamp range. Every CRUD op on a sensitive viewset writes a row here via the `_audit()` helper.
  */
 export type auditLogsListResponse200 = {

@@ -14,6 +14,13 @@ export const ActionTypeEnum = {
   other: 'other',
 } as const;
 
+export const ActivityKindEnum = {
+  case_opened: 'case_opened',
+  report_added: 'report_added',
+  case_updated: 'case_updated',
+  testimonial_published: 'testimonial_published',
+} as const;
+
 export const AdditionalSourceTypeEnum = {
   lawyer: 'lawyer',
   ngo: 'ngo',
@@ -266,6 +273,13 @@ export const YesNoUnknownEnum = {
   yes: 'yes',
   no: 'no',
   unknown: 'unknown',
+} as const;
+
+export const ActivityListKind = {
+  case_opened: 'case_opened',
+  case_updated: 'case_updated',
+  report_added: 'report_added',
+  testimonial_published: 'testimonial_published',
 } as const;
 
 export const AuditLogsListAction = {
@@ -723,6 +737,47 @@ export type ActionEnum = typeof ActionEnum[keyof typeof ActionEnum];
 * `other` - Other
  */
 export type ActionTypeEnum = typeof ActionTypeEnum[keyof typeof ActionTypeEnum];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+/**
+ * One entry of the feed, as it goes over the wire.
+
+Read-only by construction: every field is read_only and the endpoint
+only answers GET.
+ */
+export interface ActivityEntry {
+  readonly id: string;
+  readonly kind: ActivityKindEnum;
+  readonly title: string;
+  /** @nullable */
+  readonly detail: string | null;
+  /** @nullable */
+  readonly actor_name: string | null;
+  /** @nullable */
+  readonly actor_initials: string | null;
+  /** @nullable */
+  readonly person_id: number | null;
+  /** @nullable */
+  readonly person_name: string | null;
+  /** @nullable */
+  readonly person_status: string | null;
+  /** @nullable */
+  readonly url: string | null;
+  readonly occurred_at: string;
+}
+
+export interface ActivityFeedResponse {
+  entries: ActivityEntry[];
+}
+
+/**
+ * * `case_opened` - case_opened
+* `report_added` - report_added
+* `case_updated` - case_updated
+* `testimonial_published` - testimonial_published
+ */
+export type ActivityKindEnum = typeof ActivityKindEnum[keyof typeof ActivityKindEnum];
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 
@@ -4305,6 +4360,29 @@ export interface _NestedSourceRequest {
   /** Hide this source from public reads. */
   is_private?: boolean;
 }
+
+export type ActivityListParams = {
+/**
+ * Only the entries of this kind.
+ */
+kind?: ActivityListKind;
+/**
+ * How many entries to return. Default 20, at most 100.
+ */
+limit?: number;
+/**
+ * Which field to use when ordering the results.
+ */
+ordering?: string;
+/**
+ * A search term.
+ */
+search?: string;
+};
+
+export type ActivityListKind = typeof ActivityListKind[keyof typeof ActivityListKind];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
 
 export type AuditLogsListParams = {
 /**

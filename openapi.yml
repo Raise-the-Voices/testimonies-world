@@ -5,6 +5,55 @@ info:
   description: Casework platform for documenting human rights cases. Sensitive endpoints
     (contacts, sensitive media) require authentication.
 paths:
+  /api/activity/:
+    get:
+      operationId: activity_list
+      description: 'Recent, non-sensitive activity from the case database: cases opened,
+        reports added, case updates and published testimonials. Every entry is dated
+        by when the row was written, not by when the thing it describes happened.
+        The names shown are the same masked names the public Case Information Card
+        publishes.'
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - case_opened
+          - case_updated
+          - report_added
+          - testimonial_published
+        description: Only the entries of this kind.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: How many entries to return. Default 20, at most 100.
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - activity
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActivityFeedResponse'
+          description: The recent activity, newest first.
   /api/audit-logs/:
     get:
       operationId: audit_logs_list
@@ -4167,6 +4216,89 @@ components:
         * `advocacy` - Advocacy
         * `investigation` - Investigation
         * `other` - Other
+    ActivityEntry:
+      type: object
+      description: |-
+        One entry of the feed, as it goes over the wire.
+
+        Read-only by construction: every field is read_only and the endpoint
+        only answers GET.
+      properties:
+        id:
+          type: string
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/ActivityKindEnum'
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        detail:
+          type: string
+          readOnly: true
+          nullable: true
+        actor_name:
+          type: string
+          readOnly: true
+          nullable: true
+        actor_initials:
+          type: string
+          readOnly: true
+          nullable: true
+        person_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        person_name:
+          type: string
+          readOnly: true
+          nullable: true
+        person_status:
+          type: string
+          readOnly: true
+          nullable: true
+        url:
+          type: string
+          readOnly: true
+          nullable: true
+        occurred_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - actor_initials
+      - actor_name
+      - detail
+      - id
+      - kind
+      - occurred_at
+      - person_id
+      - person_name
+      - person_status
+      - title
+      - url
+    ActivityFeedResponse:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityEntry'
+      required:
+      - entries
+    ActivityKindEnum:
+      enum:
+      - case_opened
+      - report_added
+      - case_updated
+      - testimonial_published
+      type: string
+      description: |-
+        * `case_opened` - case_opened
+        * `report_added` - report_added
+        * `case_updated` - case_updated
+        * `testimonial_published` - testimonial_published
     AdditionalSourceTypeEnum:
       enum:
       - lawyer
