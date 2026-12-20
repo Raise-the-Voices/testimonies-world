@@ -223,8 +223,10 @@ urlpatterns = [
     # contract and does not change when the file moves.
     #
     # Served by Django from the static tree rather than by nginx, so the
-    # file is available in every deployment the same way — and so the
-    # path does not depend on how the static files are mounted.
+    # path does not depend on how the static files are mounted. The
+    # reverse proxy must route /embed/ to Django (scripts/nginx/rtv-cases
+    # has the location block); otherwise the request falls through to
+    # the frontend and 404s.
     re_path(
         r'^embed/(?P<path>[\w\-.]+\.js)$',
         static_serve,

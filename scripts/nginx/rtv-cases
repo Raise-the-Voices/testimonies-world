@@ -237,6 +237,7 @@ server {
     location /admin/    { proxy_pass http://rtv_cases_backend; }
     location /accounts/ { proxy_pass http://rtv_cases_backend; }
     location /events/   { proxy_pass http://rtv_cases_backend; }
+    location /embed/    { proxy_pass http://rtv_cases_backend; }
 
     # Mirror of the Django routes above, prefixed with the SPA base path.
     # The SvelteKit app is mounted at /testimonies/, and api.ts:28
@@ -249,6 +250,7 @@ server {
     location /testimonies/admin/    { proxy_pass http://rtv_cases_backend/admin; }
     location /testimonies/accounts/ { proxy_pass http://rtv_cases_backend/accounts/; }
     location /testimonies/events/   { proxy_pass http://rtv_cases_backend/events/; }
+    location /testimonies/embed/    { proxy_pass http://rtv_cases_backend/embed/; }
     # /media/ is now defined above (auth-protected proxy to Django).
 
     # /testimonies/public-media/ — mirror of the disk-alias block above.
