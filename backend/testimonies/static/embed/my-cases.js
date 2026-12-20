@@ -8,8 +8,10 @@
  *     report, and the date the follow runs out.
  *
  * The component talks only to its own backend, given as `data-up`. It
- * writes nothing: no buttons, no requests but one read. With no session,
- * no cases, or no answer, the card hides itself.
+ * writes nothing: no buttons, no requests but one read. With no answer
+ * (no `data-up`, a refused or failed request) the card hides itself. With
+ * an answer and no cases it says so and links to the page where a case is
+ * picked; the answer is the same for a person who is signed out.
  *
  * Vanilla JS, no framework, no build step, no shadow DOM: the host page
  * styles it by tag name and by class name, with the host's theme variables.
@@ -73,11 +75,16 @@
 		return Math.round((day.getTime() - today.getTime()) / DAY_MS);
 	}
 
+	// The same words the case page uses for "Yours until": en-GB, day first
+	// ("19 Jan 2027"), in UTC so the day never shifts. `day` is a local-day
+	// Date, so its parts are re-read as a UTC day.
 	function renewText(day) {
-		return 'Renew by ' + day.toLocaleDateString(undefined, {
+		var utc = new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()));
+		return 'Renew by ' + utc.toLocaleDateString('en-GB', {
 			day: 'numeric',
 			month: 'short',
 			year: 'numeric',
+			timeZone: 'UTC',
 		});
 	}
 
@@ -131,6 +138,16 @@
 		return row;
 	}
 
+	// The link to the page where a person picks a case. Left out when the
+	// address is not a safe URL.
+	function findLink(host) {
+		var url = appUrl(host) + '/watchdog';
+		if (!safeUrl(url)) return null;
+		var link = el('a', 'my-cases-find', 'Find a case to follow \u2192');
+		link.href = url;
+		return link;
+	}
+
 	function render(host, entries) {
 		host.textContent = '';
 		var now = new Date();
@@ -139,6 +156,21 @@
 			list.appendChild(renderRow(host, entry, now));
 		});
 		host.appendChild(list);
+		var find = findLink(host);
+		if (find) host.appendChild(find);
+	}
+
+	// An answer with no cases in it. True for a person who follows none and
+	// for one who is signed out: the server answers both the same way.
+	function renderEmpty(host) {
+		host.textContent = '';
+		var empty = el('div', 'my-cases-empty');
+		empty.appendChild(el('p', null,
+			'You are not following any case yet. Open a case that needs a voice '
+			+ 'and press \u201cAdopt this case\u201d.'));
+		host.appendChild(empty);
+		var find = findLink(host);
+		if (find) host.appendChild(find);
 	}
 
 	function hide(host) {
@@ -160,11 +192,11 @@
 			return response.json();
 		}).then(function (payload) {
 			var entries = (payload && payload.entries) || [];
+			host.hidden = false;
 			if (!entries.length) {
-				hide(host);
+				renderEmpty(host);
 				return;
 			}
-			host.hidden = false;
 			render(host, entries);
 		}).catch(function () {
 			hide(host);

@@ -60,7 +60,7 @@ describe(TAG, () => {
 		);
 		expect(host.querySelector('.my-cases-status')?.textContent).toBe('Detained');
 		expect(host.querySelector('.my-cases-stale')?.textContent).toBe('12 days since last report');
-		expect(host.querySelector('.my-cases-renew')?.textContent).toMatch(/^Renew by .*2026/);
+		expect(host.querySelector('.my-cases-renew')?.textContent).toBe('Renew by 30 Jul 2026');
 		expect(host.querySelector('button, input, form')).toBeNull();
 	});
 
@@ -126,8 +126,7 @@ describe(TAG, () => {
 		['401', { ok: false, status: 401 }],
 		['403', { ok: false, status: 403 }],
 		['404', { ok: false, status: 404 }],
-		['network error', new Error('down')],
-		['no entries', { ok: true, body: { count: 0, entries: [] } }]
+		['network error', new Error('down')]
 	] as const)('hides on %s', async (_n, response) => {
 		const { host } = await mount(TAG, ATTRS, response as never);
 		expect(host.hidden).toBe(true);
@@ -138,5 +137,49 @@ describe(TAG, () => {
 		const { host, calls } = await mount(TAG, {}, { ok: true, body: { entries: [entry()] } });
 		expect(host.hidden).toBe(true);
 		expect(calls).toHaveLength(0);
+	});
+
+	it('says so, and links to the watchdog page, when there are no cases', async () => {
+		const { host } = await mount(TAG, ATTRS, { ok: true, body: { count: 0, entries: [] } });
+		expect(host.hidden).toBe(false);
+		expect(host.querySelector('.my-cases-empty')?.textContent).toBe(
+			'You are not following any case yet. Open a case that needs a voice and press \u201cAdopt this case\u201d.'
+		);
+		expect(host.querySelector('.my-cases-list')).toBeNull();
+		const find = host.querySelector('a.my-cases-find');
+		expect(find?.textContent).toBe('Find a case to follow \u2192');
+		expect(find?.getAttribute('href')).toBe('https://app.test/watchdog');
+	});
+
+	it('links to the watchdog page under the list too', async () => {
+		const { host } = await mount(TAG, ATTRS, {
+			ok: true,
+			body: { count: 1, entries: [entry()] }
+		});
+		expect(host.querySelector('.my-cases-empty')).toBeNull();
+		const find = host.querySelector('.my-cases-list + a.my-cases-find');
+		expect(find?.getAttribute('href')).toBe('https://app.test/watchdog');
+	});
+
+	it.each([
+		['empty', []],
+		['full', [entry()]]
+	])('leaves the link out when data-app is not a safe URL (%s)', async (_n, entries) => {
+		const { host } = await mount(
+			TAG,
+			{ 'data-up': 'https://up.test', 'data-app': 'javascript:alert(1)//' },
+			{ ok: true, body: { count: entries.length, entries } }
+		);
+		expect(host.hidden).toBe(false);
+		expect(host.querySelector('a.my-cases-find')).toBeNull();
+		expect(host.querySelector('a[href^="javascript"]')).toBeNull();
+	});
+
+	it('writes the renew date as the case page writes "Yours until"', async () => {
+		const { host } = await mount(TAG, ATTRS, {
+			ok: true,
+			body: { count: 1, entries: [entry({ adoption_expires_on: '2027-01-19' })] }
+		});
+		expect(host.querySelector('.my-cases-renew')?.textContent).toBe('Renew by 19 Jan 2027');
 	});
 });
