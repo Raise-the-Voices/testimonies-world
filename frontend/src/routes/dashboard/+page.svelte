@@ -125,7 +125,7 @@
 		{
 			label: 'Audit log',
 			description: 'Full system activity (admin).',
-			href: `${base}/dashboard/audit-logs`,
+			href: '/dashboard/audit-logs',
 			visible: isAdmin(currentUser),
 		},
 	]);
@@ -151,7 +151,7 @@
 	}
 
 	function caseworkHref(id: number): string {
-		return `${base}/casework/${id}`;
+		return `${base}/casework/new?id=${id}`;
 	}
 </script>
 
@@ -701,7 +701,7 @@
 	}
 	.scope-badge.scope-staff {
 		background: rgba(217, 22, 22, 0.1);
-		color: var(--color-danger);
+		color: #b31212;
 	}
 	.scope-badge.scope-advocate {
 		background: var(--color-primary-tint);

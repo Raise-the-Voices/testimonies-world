@@ -330,7 +330,7 @@
 		     the floor. -->
 		<div class="casework-section records-section">
 			{#if loading}
-				<div class="section-inner" transition:fade aria-busy="true" aria-label="Loading casework records">
+				<div class="section-inner" transition:fade aria-busy="true" role="status" aria-label="Loading casework records">
 					<div class="records-skel" aria-hidden="true">
 						{#each Array(3) as _, i (i)}
 							<div class="record-card-skel">
@@ -620,7 +620,7 @@
 	.badge-status { color: white; }
 	.badge-detained { background: var(--color-danger); }
 	.badge-released { background: var(--color-success); }
-	.badge-unknown { background: #c97a0d; }
+	.badge-unknown { background: #9a5b08; }
 
 	/* Date inside the badge row — plain, muted, prefixed with an em-dash so
 	   it reads as metadata, not as a separate status pill. */

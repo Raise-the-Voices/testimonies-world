@@ -410,7 +410,7 @@
 </script>
 
 {#if loading}
-	<div class="report-form-skeleton" aria-label="Loading report form">
+	<div class="report-form-skeleton" role="status" aria-label="Loading report form">
 		<div class="report-form-skeleton-row"></div>
 		<div class="report-form-skeleton-row"></div>
 		<div class="report-form-skeleton-row"></div>

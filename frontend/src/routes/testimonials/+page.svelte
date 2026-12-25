@@ -269,7 +269,7 @@
 		{/if}
 	</header>
 
-	<nav class="testimonials-tabs" aria-label="Testimonials sections">
+	<div class="testimonials-tabs" role="tablist" aria-label="Testimonials sections">
 		{#each CLIENT_TABS as tab (tab.key)}
 			{#if tab.visible}
 				<button
@@ -301,7 +301,7 @@
 			Published
 			<span class="testimonials-tab-count">{data.count ?? data.testimonials.length}</span>
 		</button>
-	</nav>
+	</div>
 
 	<div
 		class="testimonials-panel"
@@ -427,7 +427,7 @@
 	}
 
 	/* Tab nav: same segmented-control pattern used on /persons.
-	   `role="tablist"` semantics live on the parent <nav>; per-button
+	   `role="tablist"` semantics live on the parent <div>; per-button
 	   aria-current="page" tells AT users which tab is active. */
 	.testimonials-tabs {
 		display: flex;

@@ -153,7 +153,7 @@
 	</div>
 
 	{#if loading}
-		<div class="notif-skeleton" aria-busy="true" aria-label="Loading notifications">
+		<div class="notif-skeleton" aria-busy="true" role="status" aria-label="Loading notifications">
 			<Skeleton variant="rect" height="3.2rem" />
 			<Skeleton variant="rect" height="3.2rem" />
 			<Skeleton variant="rect" height="3.2rem" />
@@ -185,7 +185,6 @@
 						type="button"
 						class="row-body"
 						onclick={() => onItem(n)}
-						aria-label={summary(n)}
 					>
 						<span class="row-text">{summary(n)}</span>
 						<time class="row-time" datetime={n.created_at}>{formatTime(n.created_at)}</time>

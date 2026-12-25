@@ -467,7 +467,7 @@
 
 	{#if !initialLoadComplete && loading}
 		{#if viewMode === 'list'}
-			<div class="cases-table-wrap" aria-busy="true" aria-label="Loading cases">
+			<div class="cases-table-wrap" aria-busy="true" role="status" aria-label="Loading cases">
 				<div class="cases-table-skeleton">
 					{#each Array.from({ length: PAGE_SIZE }, (_, i) => i) as i (i)}
 						<Skeleton variant="table-row" cols={7} />
@@ -475,7 +475,7 @@
 				</div>
 			</div>
 		{:else}
-			<div class="cases-grid" aria-busy="true" aria-label="Loading cases">
+			<div class="cases-grid" aria-busy="true" role="status" aria-label="Loading cases">
 				{#each Array.from({ length: SKELETON_CARD_COUNT }, (_, i) => i) as i (i)}
 					<Skeleton variant="card" />
 				{/each}

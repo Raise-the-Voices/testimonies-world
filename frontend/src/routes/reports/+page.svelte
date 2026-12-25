@@ -343,7 +343,7 @@
 
 		<section class="reports-card" aria-label="Reports list">
 			{#if loading}
-				<div class="reports-skeleton" aria-busy="true" aria-label="Loading reports">
+				<div class="reports-skeleton" aria-busy="true" role="status" aria-label="Loading reports">
 					{#each Array.from({ length: 8 }, (_, i) => i) as i (i)}
 						<Skeleton variant="table-row" cols={6} />
 					{/each}
@@ -390,7 +390,6 @@
 							<a
 								class="report-row-link"
 								href="{base}/persons/{r.person}"
-								aria-label="Open case {r.person} — {title}"
 							>
 								<!-- Date column — fixed width, aligns across rows -->
 								<div class="report-row-date">

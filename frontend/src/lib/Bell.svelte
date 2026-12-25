@@ -147,7 +147,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 		<button
 			type="button"
 			class="bell-btn"
-			aria-label="Notifications"
+			aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
 			aria-expanded={open}
 			onclick={toggle}
 		>
@@ -155,7 +155,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 				<Icon name="envelope" size={20} />
 			</span>
 			{#if unread > 0}
-				<span class="bell-badge" aria-label="{unread} unread">{unread}</span>
+				<span class="bell-badge" aria-hidden="true">{unread}</span>
 			{/if}
 		</button>
 
@@ -169,7 +169,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 				</header>
 				<div class="bell-body">
 					{#if loading}
-						<div class="bell-skeleton" aria-label="Loading notifications">
+						<div class="bell-skeleton" role="status" aria-label="Loading notifications">
 							<Skeleton variant="rect" width="100%" height="3.2rem" />
 							<Skeleton variant="rect" width="100%" height="3.2rem" />
 						</div>

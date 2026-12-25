@@ -244,7 +244,7 @@
 			</div>
 
 			{#if loading}
-				<div class="contacts-skeleton" aria-busy="true" aria-label="Loading contacts">
+				<div class="contacts-skeleton" aria-busy="true" role="status" aria-label="Loading contacts">
 					{#each Array.from({ length: 6 }, (_, i) => i) as i (i)}
 						<Skeleton variant="table-row" cols={6} />
 					{/each}
