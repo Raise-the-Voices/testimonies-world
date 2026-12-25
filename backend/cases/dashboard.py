@@ -30,6 +30,7 @@ from rest_framework.response import Response
 
 from .models import AuditLog, CaseCategory, Person
 from .serializers import PersonListSerializer
+from .visibility import media_prefetch, reports_prefetch, visible_reports
 from casework.models import CaseworkRecord, Notification
 
 
@@ -253,7 +254,8 @@ class DashboardViewSet(viewsets.GenericViewSet):
             Person.objects
             .filter(is_published=True)
             .select_related('created_by')
-            .prefetch_related('categories', 'media_files')
+            .prefetch_related(
+                'categories', media_prefetch(request), reports_prefetch(request))
             .order_by('-updated_at')[:5]
         )
         recent_persons_data = PersonListSerializer(
@@ -264,9 +266,8 @@ class DashboardViewSet(viewsets.GenericViewSet):
         # files). We deliberately avoid the full ReportSerializer to
         # keep the dashboard payload small — the user clicks through to
         # the person detail page to see the full report.
-        from .models import Report
         recent_reports = list(
-            Report.objects.select_related('person', 'created_by')
+            visible_reports(request).select_related('person', 'created_by')
             .order_by('-created_at')[:5]
             .values(
                 'id', 'person_id', 'person__name',

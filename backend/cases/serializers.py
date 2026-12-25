@@ -10,6 +10,7 @@ from .models import (
     FamilyRelationship, Media, Person, Report, Source,
 )
 from .sanitizers import sanitize_text, sanitize_url
+from .visibility import can_view_private, media_tiers
 
 # Fields that are always excluded from public API responses
 PRIVATE_PERSON_FIELDS = ['medical_notes', 'precise_location']
@@ -219,6 +220,20 @@ class CaseCategorySerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
+class _VisibleMediaListSerializer(serializers.ListSerializer):
+    """Drops media tiers the requester may not see.
+
+    The viewsets already prefetch only visible rows. This covers nested
+    media rendered without that prefetch, such as the response to a PATCH.
+    """
+
+    def to_representation(self, data):
+        tiers = media_tiers(self.context.get('request'))
+        rows = data.all() if hasattr(data, 'all') else data
+        return super().to_representation(
+            [media for media in rows if media.visibility in tiers])
+
+
 class MediaSerializer(SanitizingModelSerializerMixin, serializers.ModelSerializer):
     # Defense in depth: media descriptions can be rendered in case
     # galleries and search result rows.
@@ -227,6 +242,7 @@ class MediaSerializer(SanitizingModelSerializerMixin, serializers.ModelSerialize
     class Meta:
         model = Media
         fields = '__all__'
+        list_serializer_class = _VisibleMediaListSerializer
         read_only_fields = ['uploaded_by', 'created_at']
 
 
@@ -360,9 +376,9 @@ class ReportSerializer(SanitizingModelSerializerMixin, serializers.ModelSerializ
         data = super().to_representation(instance)
         request = self.context.get('request')
 
-        # Existing privacy gate: strip private fields for anonymous
-        # viewers. Authenticated viewers always see them.
-        if not request or not request.user.is_authenticated:
+        # Strip private fields unless the viewer is on the team. A signed-in
+        # account with no role counts as public (see visibility.py).
+        if not can_view_private(request):
             for field in PRIVATE_REPORT_FIELDS:
                 data.pop(field, None)
 
@@ -508,16 +524,11 @@ class PersonDetailSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(ReportSerializer(many=True))
     def get_reports(self, obj):
-        # For authenticated users, `obj.reports.all()` reuses the
-        # 'reports' prefetched cache. For anonymous users, the
-        # viewset prefetches a `Prefetch('reports',
-        # queryset=Report.objects.filter(is_private=False))` so the
-        # `filter(is_private=False)` here is a no-op (the prefetch
-        # already excluded them) — the prefetched cache is reused.
-        request = self.context.get('request')
+        # Filter in Python: .filter() would discard the prefetched rows
+        # together with their (visibility-limited) media and sources.
         reports = obj.reports.all()
-        if not request or not request.user.is_authenticated:
-            reports = reports.filter(is_private=False)
+        if not can_view_private(self.context.get('request')):
+            reports = [r for r in reports if not r.is_private]
         return ReportSerializer(reports, many=True, context=self.context).data
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
@@ -615,7 +626,7 @@ class PersonDetailSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get('request')
-        if not request or not request.user.is_authenticated:
+        if not can_view_private(request):
             for field in PRIVATE_PERSON_FIELDS:
                 data.pop(field, None)
         return data
