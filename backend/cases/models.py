@@ -1661,35 +1661,69 @@ class DisappearanceFile(models.Model):
     def full_name(self):
         return f'{self.given_names} {self.family_names}'.strip()
 
-    def missing_items(self):
-        """Labels of every required answer the UN form still needs."""
+    def requirements(self):
+        """The one rule for what the UN form needs.
+
+        Returns (label, [(field, answered), ...]) for every required answer.
+        `missing_items` and `missing_fields` are both read from this.
+        """
         by_family = self.submitter_role == self.SubmitterRole.FAMILY
         yes = self.YesNo.YES
-        checks = [
-            ('Full name', self.given_names),
-            ('Date of disappearance', self.disappearance_date),
-            ('Place of disappearance', self.disappearance_place),
-            ('Whether they were seen later',
-             self.seen_after and (
-                 self.seen_after != yes
-                 or (self.last_seen_date and self.last_seen_place))),
-            ('Forces considered responsible',
-             self.perpetrator_type and self.perpetrator_details),
-            ('Search efforts',
-             self.complaints or self.other_steps or self.no_action_reason),
-            ('Who is submitting',
-             self.submitter_role and self.submitter_given_name
-             and self.submitter_contact
-             and (self.submitter_relationship if by_family else self.organization_name)),
+        seen_later = self.seen_after == yes
+        reqs = [
+            ('Full name', [('given_names', self.given_names)]),
+            ('Date of disappearance', [('disappearance_date', self.disappearance_date)]),
+            ('Place of disappearance', [('disappearance_place', self.disappearance_place)]),
+            ('Whether they were seen later', [
+                ('seen_after', self.seen_after),
+                *([('last_seen_date', self.last_seen_date),
+                   ('last_seen_place', self.last_seen_place)] if seen_later else []),
+            ]),
+            ('Forces considered responsible', [
+                ('perpetrator_type', self.perpetrator_type),
+                ('perpetrator_details', self.perpetrator_details),
+            ]),
+            # Any one of the three answers it; the first box is where to start
+            ('Search efforts', [(
+                'complaints',
+                self.complaints or self.other_steps or self.no_action_reason,
+            )]),
+            ('Who is submitting', [
+                ('submitter_role', self.submitter_role),
+                ('submitter_given_name', self.submitter_given_name),
+                ('submitter_contact', self.submitter_contact),
+                *([('submitter_relationship', self.submitter_relationship)] if by_family
+                  else [('organization_name', self.organization_name)]),
+            ]),
         ]
         if not by_family:
-            checks += [
-                ('Family consent', self.family_consent == yes and self.consent_given_by),
-                ('Follow-up with the family', self.can_follow_up == yes),
+            reqs += [
+                ('Family consent', [
+                    ('family_consent', self.family_consent == yes),
+                    ('consent_given_by', self.consent_given_by),
+                ]),
+                ('Follow-up with the family', [('can_follow_up', self.can_follow_up == yes)]),
             ]
         elif self.family_consent == self.YesNo.NO:
-            checks.append(('Family consent', False))
-        return [label for label, ok in checks if not ok]
+            reqs.append(('Family consent', [('family_consent', False)]))
+        return reqs
+
+    def missing_groups(self):
+        """[{'label', 'fields'}] for each required answer not complete yet."""
+        groups = []
+        for label, checks in self.requirements():
+            fields = [field for field, answered in checks if not answered]
+            if fields:
+                groups.append({'label': label, 'fields': fields})
+        return groups
+
+    def missing_items(self):
+        """Labels of every required answer the UN form still needs."""
+        return [group['label'] for group in self.missing_groups()]
+
+    def missing_fields(self):
+        """Names of the exact fields that are empty, in form order."""
+        return [field for group in self.missing_groups() for field in group['fields']]
 
     @property
     def is_ready(self):

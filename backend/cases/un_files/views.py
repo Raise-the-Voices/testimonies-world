@@ -202,7 +202,7 @@ class DisappearanceFileViewSet(viewsets.ViewSet):
         if len(name.split()) < 2:
             warnings.append('The name is a single word. The UN asks for the full name.')
         if record.perpetrator_type == DisappearanceFile.PerpetratorType.NON_STATE:
-            warnings.append('Non-State actor: the UN uses a different form for this case.')
+            warnings.append('Non-State actor: the UN has a different form for this case, so there is no download here.')
         if ARABIC_SCRIPT.search(printed_text(record)):
             warnings.append(
                 'Some answers are in Arabic script. The UN accepts English, French or Spanish.'
@@ -210,7 +210,14 @@ class DisappearanceFileViewSet(viewsets.ViewSet):
         if not record.missing_items() and not record.keep_name_confidential:
             warnings.append('Not answered: should the name stay out of public UN reports?')
         if record.family_consent == DisappearanceFile.YesNo.NO:
-            warnings.append('The family refused. Do not submit this case.')
+            warnings.append('The family refused. This is their answer, not a missing one. Do not submit this case.')
+
+        # A reason this case is not sent, which is not a missing answer
+        blocker = ''
+        if record.family_consent == DisappearanceFile.YesNo.NO:
+            blocker = 'family_refused'
+        elif record.perpetrator_type == DisappearanceFile.PerpetratorType.NON_STATE:
+            blocker = 'non_state'
 
         return {
             'person_id': person.pk,
@@ -218,7 +225,10 @@ class DisappearanceFileViewSet(viewsets.ViewSet):
             'country': person.country,
             'current_status': person.current_status,
             'missing': record.missing_items(),
+            'missing_fields': record.missing_fields(),
+            'missing_groups': record.missing_groups(),
             'ready': record.is_ready,
+            'blocker': blocker,
             'warnings': warnings,
             'urgent': bool(date and date >= timezone.localdate() - URGENT_WINDOW),
         }
