@@ -17,6 +17,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from cases.models import Testimonial, TestimonialTag
+from cases.visibility import can_view_private
 
 # Slug auto-generation: a UUID-prefixed default. Module-level so
 # tests can monkeypatch it if they need a deterministic value.
@@ -113,6 +114,19 @@ class TestimonialInternalSerializer(TestimonialPublicSerializer):
             'is_exported',
         ]
         read_only_fields = fields
+
+    def to_representation(self, instance):
+        # An account with no role reads other people's testimonials in the
+        # public shape: no review notes, no reviewer or author ids.
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        if can_view_private(request):
+            return data
+        user = getattr(request, 'user', None)
+        if user and user.is_authenticated and instance.created_by_id == user.pk:
+            return data
+        public = TestimonialPublicSerializer.Meta.fields
+        return {name: value for name, value in data.items() if name in public}
 
 
 class TestimonialWriteSerializer(serializers.ModelSerializer):

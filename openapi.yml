@@ -688,9 +688,9 @@ paths:
       description: |-
         Media CRUD.
 
-        Reads are gated by visibility (see `get_queryset`): anonymous sees only
-        public; authenticated non-advocates see public+restricted; advocates
-        and staff see everything. That's the existing behavior.
+        Reads are gated by visibility (see visibility.py): the public, signed
+        in or not, sees only public; volunteers see public+restricted;
+        advocates and staff see everything.
 
         Permission: `IsAuthenticatedOrReadOnly` — public media remains
         browsable without login (a person detail page with a public photo
@@ -779,9 +779,9 @@ paths:
       description: |-
         Media CRUD.
 
-        Reads are gated by visibility (see `get_queryset`): anonymous sees only
-        public; authenticated non-advocates see public+restricted; advocates
-        and staff see everything. That's the existing behavior.
+        Reads are gated by visibility (see visibility.py): the public, signed
+        in or not, sees only public; volunteers see public+restricted;
+        advocates and staff see everything.
 
         Permission: `IsAuthenticatedOrReadOnly` — public media remains
         browsable without login (a person detail page with a public photo
@@ -818,9 +818,9 @@ paths:
       description: |-
         Media CRUD.
 
-        Reads are gated by visibility (see `get_queryset`): anonymous sees only
-        public; authenticated non-advocates see public+restricted; advocates
-        and staff see everything. That's the existing behavior.
+        Reads are gated by visibility (see visibility.py): the public, signed
+        in or not, sees only public; volunteers see public+restricted;
+        advocates and staff see everything.
 
         Permission: `IsAuthenticatedOrReadOnly` — public media remains
         browsable without login (a person detail page with a public photo
@@ -853,9 +853,9 @@ paths:
       description: |-
         Media CRUD.
 
-        Reads are gated by visibility (see `get_queryset`): anonymous sees only
-        public; authenticated non-advocates see public+restricted; advocates
-        and staff see everything. That's the existing behavior.
+        Reads are gated by visibility (see visibility.py): the public, signed
+        in or not, sees only public; volunteers see public+restricted;
+        advocates and staff see everything.
 
         Permission: `IsAuthenticatedOrReadOnly` — public media remains
         browsable without login (a person detail page with a public photo
@@ -898,9 +898,9 @@ paths:
       description: |-
         Media CRUD.
 
-        Reads are gated by visibility (see `get_queryset`): anonymous sees only
-        public; authenticated non-advocates see public+restricted; advocates
-        and staff see everything. That's the existing behavior.
+        Reads are gated by visibility (see visibility.py): the public, signed
+        in or not, sees only public; volunteers see public+restricted;
+        advocates and staff see everything.
 
         Permission: `IsAuthenticatedOrReadOnly` — public media remains
         browsable without login (a person detail page with a public photo
@@ -943,9 +943,9 @@ paths:
       description: |-
         Media CRUD.
 
-        Reads are gated by visibility (see `get_queryset`): anonymous sees only
-        public; authenticated non-advocates see public+restricted; advocates
-        and staff see everything. That's the existing behavior.
+        Reads are gated by visibility (see visibility.py): the public, signed
+        in or not, sees only public; volunteers see public+restricted;
+        advocates and staff see everything.
 
         Permission: `IsAuthenticatedOrReadOnly` — public media remains
         browsable without login (a person detail page with a public photo
