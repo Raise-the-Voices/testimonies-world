@@ -204,6 +204,12 @@
 	}
 
 	let person: Person | null = $state(null);
+	// Same cases as /un-files, apart from those only a report marks as one
+	const isDisappearance = $derived.by(
+		() =>
+			['disappeared', 'ongoing_enforced_disappearance'].includes(person?.current_status ?? '') ||
+			(person?.categories ?? []).some((c) => c.name === 'Enforced disappearance'),
+	);
 	let loading = $state(true);
 	let error: string = $state('');
 	let expandedId: number | null = $state(null);
@@ -967,6 +973,9 @@
 						href="{base}/persons/{person.id}/edit"
 						class="btn btn-primary sidebar-actions-edit">Edit Case</a
 					>
+					{#if isAdvocate(currentUser) && isDisappearance}
+						<a href="{base}/un-files/{person.id}" class="btn btn-secondary sidebar-actions-edit">UN file</a>
+					{/if}
 					<button
 						type="button"
 						class="btn btn-danger sidebar-actions-delete"

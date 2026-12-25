@@ -29,6 +29,7 @@ from cases.views import (
 )
 from cases.activity import ActivityViewSet
 from cases.dashboard import DashboardViewSet
+from cases.un_files.views import DisappearanceFileViewSet
 from casework.views import (
     CaseworkRecordViewSet,
     NotificationViewSet,
@@ -69,6 +70,11 @@ router.register(r'activity', ActivityViewSet, basename='activity')
 # cases/testimonials/views.py.
 router.register(r'testimonials', TestimonialViewSet, basename='testimonial')
 router.register(r'testimonial-tags', TestimonialTagViewSet, basename='testimonial-tag')
+# /api/disappearance-files/ — private answers for the UN enforced
+# disappearance form, advocates and staff only. See cases/un_files/.
+router.register(
+    r'disappearance-files', DisappearanceFileViewSet, basename='disappearance-file',
+)
 
 
 def session_info(request):

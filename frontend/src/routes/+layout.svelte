@@ -182,6 +182,7 @@
 				{#if isAdvocate(currentUser)}
 					<li><a href="{base}/casework" class:active={$page.url.pathname.startsWith(`${base}/casework`)} aria-current={$page.url.pathname.startsWith(`${base}/casework`) ? "page" : undefined} data-sveltekit-preload-data="hover">Casework</a></li>
 					<li><a href="{base}/contacts" class:active={$page.url.pathname.startsWith(`${base}/contacts`)} aria-current={$page.url.pathname.startsWith(`${base}/contacts`) ? "page" : undefined} data-sveltekit-preload-data="hover">Contacts</a></li>
+					<li><a href="{base}/un-files" class:active={$page.url.pathname.startsWith(`${base}/un-files`)} aria-current={$page.url.pathname.startsWith(`${base}/un-files`) ? "page" : undefined} data-sveltekit-preload-data="hover">UN files</a></li>
 				{/if}
 			</ul>
 		</nav>
@@ -233,6 +234,7 @@
 		{#if isAdvocate(currentUser)}
 			<li><a href="{base}/casework" class:active={$page.url.pathname.startsWith(`${base}/casework`)} aria-current={$page.url.pathname.startsWith(`${base}/casework`) ? "page" : undefined} onclick={closeDrawer} data-sveltekit-preload-data="hover">Casework</a></li>
 			<li><a href="{base}/contacts" class:active={$page.url.pathname.startsWith(`${base}/contacts`)} aria-current={$page.url.pathname.startsWith(`${base}/contacts`) ? "page" : undefined} onclick={closeDrawer} data-sveltekit-preload-data="hover">Contacts</a></li>
+			<li><a href="{base}/un-files" class:active={$page.url.pathname.startsWith(`${base}/un-files`)} aria-current={$page.url.pathname.startsWith(`${base}/un-files`) ? "page" : undefined} onclick={closeDrawer} data-sveltekit-preload-data="hover">UN files</a></li>
 		{/if}
 		{#if currentUser.authenticated}
 			<li class="nav-bell"><Bell /></li>

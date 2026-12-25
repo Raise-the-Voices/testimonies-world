@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.core.validators import FileExtensionValidator
+from django.core.validators import MaxValueValidator
 from django.db import models
 
 from cases.storage import media_storage_router, public_media_storage
@@ -1531,3 +1532,169 @@ class CaseAdoption(models.Model):
 
     def __str__(self):
         return f'person {self.person_id} adopted by user {self.user_id}'
+
+
+class DisappearanceFile(models.Model):
+    """What the UN Working Group on Enforced Disappearances needs for one case.
+
+    PRIVATE: advocates and admins only, and never part of the person API.
+    See `cases/un_files/`.
+    """
+
+    class PerpetratorType(models.TextChoices):
+        STATE = 'state', 'State forces'
+        STATE_SUPPORTED = 'state_supported', 'State-supported forces'
+        UNIDENTIFIED = 'unidentified', 'Not identified, but believed linked to the State'
+        NON_STATE = 'non_state', 'Non-State actor'
+
+    class SubmitterRole(models.TextChoices):
+        FAMILY = 'family', 'Relative of the disappeared person'
+        ORGANIZATION = 'organization', 'Organization acting for the family'
+
+    class YesNo(models.TextChoices):
+        YES = 'yes', 'Yes'
+        NO = 'no', 'No'
+
+    person = models.OneToOneField(
+        Person, on_delete=models.CASCADE, related_name='disappearance_file'
+    )
+
+    # Values are entered or confirmed by the team, never copied silently from the
+    # public case. Section numbers follow the UN form.
+
+    # 1. The disappeared person
+    given_names = models.CharField(max_length=255, blank=True, default='')
+    family_names = models.CharField(max_length=255, blank=True, default='')
+    name_original_language = models.CharField(max_length=255, blank=True, default='')
+    aliases = models.CharField(max_length=500, blank=True, default='')
+    gender = models.CharField(
+        max_length=1, choices=Person.Gender.choices, blank=True, default=''
+    )
+    occupation = models.CharField(max_length=255, blank=True, default='')
+    father_name = models.CharField(max_length=255, blank=True, default='')
+    mother_name = models.CharField(max_length=255, blank=True, default='')
+    date_of_birth = models.DateField(null=True, blank=True)
+    age = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MaxValueValidator(120)],
+        help_text='Age when they disappeared, if the date of birth is unknown'
+    )
+    place_of_birth = models.CharField(max_length=255, blank=True, default='')
+    id_type = models.CharField(max_length=100, blank=True, default='')
+    id_number = models.CharField(max_length=100, blank=True, default='')
+    id_issue_date = models.DateField(null=True, blank=True)
+    id_issue_place = models.CharField(max_length=255, blank=True, default='')
+    nationality = models.CharField(max_length=100, blank=True, default='')
+    address = models.CharField(max_length=500, blank=True, default='')
+    other_address = models.CharField(max_length=500, blank=True, default='')
+    marital_status = models.CharField(max_length=50, blank=True, default='')
+    indigenous = models.CharField(
+        max_length=3, choices=YesNo.choices, blank=True, default=''
+    )
+    pregnant = models.CharField(
+        max_length=3, choices=YesNo.choices, blank=True, default=''
+    )
+
+    # 2. The facts
+    disappearance_date = models.DateField(null=True, blank=True)
+    date_is_approximate = models.BooleanField(
+        default=False, help_text='Only the month and year are known'
+    )
+    disappearance_place = models.CharField(max_length=500, blank=True, default='')
+    seen_after = models.CharField(
+        max_length=3, choices=YesNo.choices, blank=True, default='',
+        help_text='Was the person seen after the disappearance?'
+    )
+    last_seen_date = models.CharField(max_length=255, blank=True, default='')
+    last_seen_place = models.TextField(blank=True, default='')
+    circumstances = models.TextField(blank=True, default='')
+    perpetrator_type = models.CharField(
+        max_length=20, choices=PerpetratorType.choices, blank=True, default=''
+    )
+    perpetrator_details = models.TextField(blank=True, default='')
+    witnesses = models.TextField(blank=True, default='')
+    additional_information = models.TextField(blank=True, default='')
+
+    # 3. Actions taken after the disappearance
+    complaints = models.TextField(blank=True, default='')
+    other_steps = models.TextField(blank=True, default='')
+    no_action_reason = models.TextField(blank=True, default='')
+
+    # 4. Who is submitting
+    submitter_role = models.CharField(
+        max_length=20, choices=SubmitterRole.choices, blank=True, default=''
+    )
+    submitter_given_name = models.CharField(max_length=255, blank=True, default='')
+    submitter_family_name = models.CharField(max_length=255, blank=True, default='')
+    submitter_relationship = models.CharField(max_length=255, blank=True, default='')
+    submitter_contact = models.TextField(blank=True, default='')
+    organization_name = models.CharField(max_length=255, blank=True, default='')
+    organization_contact = models.TextField(blank=True, default='')
+
+    # Mandatory questions when an organization submits
+    family_consent = models.CharField(
+        max_length=3, choices=YesNo.choices, blank=True, default=''
+    )
+    consent_given_by = models.CharField(max_length=255, blank=True, default='')
+    consent_date = models.DateField(null=True, blank=True)
+    can_follow_up = models.CharField(
+        max_length=3, choices=YesNo.choices, blank=True, default=''
+    )
+
+    # 5. Keep the victim's name out of public UN reports
+    keep_name_confidential = models.CharField(
+        max_length=3, choices=YesNo.choices, blank=True, default=''
+    )
+
+    internal_notes = models.TextField(blank=True, default='')
+
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='+'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'UN file — {self.person.name}'
+
+    @property
+    def full_name(self):
+        return f'{self.given_names} {self.family_names}'.strip()
+
+    def missing_items(self):
+        """Labels of every required answer the UN form still needs."""
+        by_family = self.submitter_role == self.SubmitterRole.FAMILY
+        yes = self.YesNo.YES
+        checks = [
+            ('Full name', self.given_names),
+            ('Date of disappearance', self.disappearance_date),
+            ('Place of disappearance', self.disappearance_place),
+            ('Whether they were seen later',
+             self.seen_after and (
+                 self.seen_after != yes
+                 or (self.last_seen_date and self.last_seen_place))),
+            ('Forces considered responsible',
+             self.perpetrator_type and self.perpetrator_details),
+            ('Search efforts',
+             self.complaints or self.other_steps or self.no_action_reason),
+            ('Who is submitting',
+             self.submitter_role and self.submitter_given_name
+             and self.submitter_contact
+             and (self.submitter_relationship if by_family else self.organization_name)),
+        ]
+        if not by_family:
+            checks += [
+                ('Family consent', self.family_consent == yes and self.consent_given_by),
+                ('Follow-up with the family', self.can_follow_up == yes),
+            ]
+        elif self.family_consent == self.YesNo.NO:
+            checks.append(('Family consent', False))
+        return [label for label, ok in checks if not ok]
+
+    @property
+    def is_ready(self):
+        """The standard form covers State and State-linked forces only."""
+        return (
+            self.perpetrator_type != self.PerpetratorType.NON_STATE
+            and not self.missing_items()
+        )

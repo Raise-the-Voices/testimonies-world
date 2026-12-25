@@ -351,6 +351,55 @@ export async function releaseCase(id: number | string): Promise<void> {
 	await request<null>(`/persons/${id}/adopt/`, { method: 'DELETE' });
 }
 
+/* --- UN disappearance files -----------------------------------------------
+   Private answers for the UN enforced disappearance form, addressed by
+   person id. Advocates and staff only. See backend/cases/un_files/.
+*/
+export interface DisappearanceSummary {
+	person_id: number;
+	name: string;
+	country: string;
+	current_status: string;
+	/** Required answers still open, as labels. */
+	missing: string[];
+	/** True when the Word form can be downloaded. */
+	ready: boolean;
+	warnings: string[];
+	/** Within the UN's three-month urgent procedure. */
+	urgent: boolean;
+}
+
+export type DisappearanceAnswers = Record<string, string | number | boolean | null>;
+
+export interface DisappearanceFile extends DisappearanceSummary {
+	/** Values already on the case page, for the team to check and accept. */
+	suggestions: Record<string, string | number | null>;
+	last_submitter: Record<string, string> | null;
+	file: DisappearanceAnswers;
+}
+
+export async function getDisappearanceFiles(): Promise<DisappearanceSummary[]> {
+	return request<DisappearanceSummary[]>('/disappearance-files/');
+}
+
+export async function getDisappearanceFile(personId: number | string): Promise<DisappearanceFile> {
+	return request<DisappearanceFile>(`/disappearance-files/${personId}/`);
+}
+
+export async function updateDisappearanceFile(
+	personId: number | string,
+	changes: DisappearanceAnswers,
+): Promise<DisappearanceFile> {
+	return request<DisappearanceFile>(`/disappearance-files/${personId}/`, {
+		method: 'PATCH',
+		body: JSON.stringify(changes),
+	});
+}
+
+export function disappearanceFormUrl(personId: number | string): string {
+	return `${API_BASE}/disappearance-files/${personId}/document/`;
+}
+
 /* --- Family Relationships ------------------------------------------------
    The CRUD UI on the person-detail page reads/writes through
    `/api/relationships/`. The endpoint accepts `?person=X` to filter by

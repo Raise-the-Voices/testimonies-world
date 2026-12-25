@@ -1,0 +1,248 @@
+import io
+import zipfile
+from datetime import timedelta
+from xml.etree import ElementTree
+
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from cases.models import (
+    AuditLog,
+    CaseCategory,
+    DisappearanceFile,
+    Person,
+    Report,
+)
+from cases.tests import make_user
+from testimonies.test_base import BaseTestCase
+
+from .form import BODY, TEMPLATE, TOKEN, form_values
+
+COMPLETE = {
+    'given_names': 'Test', 'family_names': 'Person', 'disappearance_date': '2020-01-02',
+    'disappearance_place': 'Main street, City', 'seen_after': 'yes',
+    'last_seen_date': 'March 2020', 'last_seen_place': 'Central prison',
+    'perpetrator_type': 'state', 'perpetrator_details': 'Police',
+    'complaints': 'Asked at the station', 'submitter_role': 'organization',
+    'submitter_given_name': 'A. Worker', 'submitter_contact': 'a@example.com',
+    'organization_name': 'An NGO', 'family_consent': 'yes',
+    'consent_given_by': 'Mother', 'can_follow_up': 'yes', 'keep_name_confidential': 'yes',
+}
+OPTIONAL = {'family_names', 'keep_name_confidential'}
+
+
+class DisappearanceFileTests(BaseTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.no_role = make_user('norole')
+        cls.volunteer = make_user('vol', in_group='Volunteer')
+        cls.advocate = make_user('adv', in_group='Advocate')
+        cls.staff = make_user('root', is_staff=True)
+        cls.person = Person.objects.create(
+            name='Test Person', country='X', current_status='disappeared',
+            rough_location='City', last_known_date='2020-01-02', gender='M',
+        )
+        cls.url = f'/api/disappearance-files/{cls.person.pk}/'
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.advocate)
+
+    def save(self, **data):
+        response = self.client.patch(self.url, data, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def test_only_advocates_have_access(self):
+        for user in (None, self.no_role, self.volunteer):
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.get('/api/disappearance-files/').status_code, 403)
+            self.assertEqual(self.client.get(self.url).status_code, 403)
+            self.assertEqual(self.client.patch(self.url, {}).status_code, 403)
+        self.client.force_authenticate(self.staff)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_file_never_appears_in_the_person_api(self):
+        self.save(consent_given_by='secret-relative')
+        for user in (None, self.advocate):
+            self.client.force_authenticate(user)
+            body = self.client.get(f'/api/persons/{self.person.pk}/').content.decode()
+            self.assertNotIn('secret-relative', body)
+            self.assertNotIn('disappearance_file', body)
+
+    def test_unopened_case_suggests_values_but_counts_them_missing(self):
+        data = self.client.get(self.url).json()
+        self.assertEqual(data['suggestions'], {
+            'given_names': 'Test Person', 'aliases': '', 'circumstances': None,
+            'age': None, 'occupation': '', 'perpetrator_details': None, 'complaints': '',
+            'disappearance_date': '2020-01-02',
+            'disappearance_place': 'City', 'date_of_birth': None, 'gender': 'M',
+        })
+        self.assertEqual(len(data['missing']), 9)
+        self.assertFalse(DisappearanceFile.objects.exists())
+
+    def test_suggestions_prefer_the_structured_report_fields(self):
+        Report.objects.create(
+            person=self.person, narrative='Taken at night', abductors='Four men',
+            date_of_abduction='2019-12-30', place_of_abduction='Old bridge',
+            incident_date_precision='approximate', legal_fir_filed='yes',
+            fir_number='12/20', police_station='North', legal_court_case='yes',
+            current_legal_status='Pending',
+        )
+        data = self.client.get(self.url).json()
+        expected = {
+            'disappearance_date': '2019-12-30', 'disappearance_place': 'Old bridge',
+            'perpetrator_details': 'Four men', 'circumstances': 'Taken at night',
+            'complaints': 'Police report (FIR) 12/20 at North. Court case. Status: Pending',
+        }
+        self.assertEqual({k: data['suggestions'][k] for k in expected}, expected)
+        self.assertTrue(any('approximate' in w for w in data['warnings']))
+        data = self.save(date_is_approximate=True)
+        self.assertFalse(any('approximate' in w for w in data['warnings']))
+
+    def test_complete_file_has_nothing_missing(self):
+        self.assertEqual(self.save(**COMPLETE)['missing'], [])
+
+    def test_each_required_answer_is_enforced(self):
+        for field in COMPLETE.keys() - OPTIONAL:
+            with self.subTest(field=field):
+                blank = None if field == 'disappearance_date' else ''
+                self.assertTrue(self.save(**{**COMPLETE, field: blank})['missing'])
+
+    def test_optional_details_are_saved_but_never_required(self):
+        self.assertEqual(self.save(**COMPLETE)['missing'], [])
+        details = {'date_of_birth': '1990-05-06', 'age': 29, 'gender': 'F',
+                   'nationality': 'Xish', 'occupation': 'Teacher'}
+        saved = self.save(**details)['file']
+        self.assertEqual({key: saved[key] for key in details}, details)
+        self.assertIsNone(self.save(age=None)['file']['age'])
+        for bad in ({'age': 121}, {'age': -1}, {'gender': 'Z'}):
+            response = self.client.patch(self.url, bad, format='json')
+            self.assertEqual(response.status_code, 400)
+
+    def test_consent(self):
+        refused = self.save(**{**COMPLETE, 'family_consent': 'no'})
+        self.assertEqual(refused['missing'], ['Family consent'])
+        self.assertTrue(refused['warnings'])
+        relative = {
+            'submitter_role': 'family', 'submitter_relationship': 'Sister',
+            'organization_name': '', 'can_follow_up': '',
+        }
+        self.assertEqual(self.save(family_consent='', **relative)['missing'], [])
+        self.assertEqual(self.save(family_consent='no')['missing'], ['Family consent'])
+
+    def test_future_date_rejected_and_nothing_saved(self):
+        date = (timezone.localdate() + timedelta(days=2)).isoformat()
+        response = self.client.patch(self.url, {'disappearance_date': date})
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(DisappearanceFile.objects.exists())
+
+    def test_list_scope_and_urgent_first(self):
+        category = CaseCategory.objects.create(name='Enforced disappearance')
+        recent = Person.objects.create(name='Zed Recent', country='X')
+        recent.categories.add(category)
+        Report.objects.create(
+            person=recent, narrative='n',
+            date_start=timezone.localdate() - timedelta(days=10),
+        )
+        Person.objects.create(name='Other Case', country='X', current_status='detained')
+        ongoing = Person.objects.create(
+            name='An Ongoing', country='X', current_status='ongoing_enforced_disappearance')
+        typed = Person.objects.create(name='By Type', country='X')
+        for _ in range(2):  # two matching reports must not list the case twice
+            Report.objects.create(
+                person=typed, narrative='n', case_types=['enforced_disappearance'])
+        rows = self.client.get('/api/disappearance-files/').json()
+        self.assertEqual([r['name'] for r in rows], [
+            'Zed Recent', ongoing.name, typed.name, 'Test Person'])
+        self.assertEqual([r['urgent'] for r in rows], [True, False, False, False])
+
+    def test_out_of_scope_case_is_404(self):
+        other = Person.objects.create(name='Other', country='X', current_status='detained')
+        for pk in (other.pk, 999999, 'abc'):
+            response = self.client.get(f'/api/disappearance-files/{pk}/')
+            self.assertEqual(response.status_code, 404)
+
+    def test_status_and_non_state_warnings(self):
+        self.person.categories.add(CaseCategory.objects.create(name='Enforced disappearance'))
+        Person.objects.filter(pk=self.person.pk).update(current_status='released')
+        data = self.save(perpetrator_type='non_state')
+        self.assertEqual(len(data['warnings']), 2)
+
+    def test_audit_log_records_fields_not_values(self):
+        self.client.get(self.url)
+        self.save(consent_given_by='secret-relative')
+        logs = AuditLog.objects.filter(target_type='disappearance_file').order_by('pk')
+        self.assertEqual([log.action for log in logs], ['viewed', 'edited'])
+        self.assertEqual(logs[1].details, 'consent_given_by')
+
+    def document(self):
+        """Paragraph texts of the generated Word file."""
+        response = self.client.get(f'{self.url}document/')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('Test', response['Content-Disposition'])
+        with zipfile.ZipFile(io.BytesIO(response.content)) as file:
+            self.assertIsNone(file.testzip())
+            root = ElementTree.fromstring(file.read(BODY))
+        w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+        return '\n'.join(
+            ''.join('\n' if n.tag == f'{w}br' else n.text or ''
+                    for n in p.iter() if n.tag in (f'{w}t', f'{w}br'))
+            for p in root.iter(f'{w}p')
+        )
+
+    def test_template_and_code_agree_on_every_token(self):
+        with zipfile.ZipFile(TEMPLATE) as file:
+            tokens = TOKEN.findall(file.read(BODY).decode())
+        self.assertEqual(sorted(tokens), sorted(form_values(DisappearanceFile())))
+
+    def test_document_contains_the_answers(self):
+        self.save(**COMPLETE, gender='F', date_of_birth='2003-01-03',
+                  witnesses='A <neighbour> & "friend"\n{{address}}\x0b',
+                  name_original_language='اسم')
+        text = self.document()
+        for expected in (
+            '* Given names(s): Test (in the original language: اسم)',
+            '___ male  /  _X_ female', '2 January 2020', 'March 2020', 'Central prison',
+            '_X_ yes / ___ no', 'A <neighbour> & "friend"\n{{address}}', 'An NGO',
+            'on their behalf?  Yes _X_   No___', 'Yes, keep confidential: _X_',
+        ):
+            self.assertIn(expected, text)
+        self.assertEqual(
+            AuditLog.objects.filter(action=AuditLog.Action.DOWNLOADED).count(), 1)
+
+    def test_document_variants(self):
+        self.save(**{**COMPLETE, 'seen_after': 'no', 'date_is_approximate': True,
+                     'perpetrator_type': 'unidentified', 'age': 30})
+        text = self.document()
+        for expected in ('January 2020 (exact day not known)', 'Not identified. See (g).',
+                         'Not seen since', 'Age at the time of the disappearance: 30.',
+                         '___ yes / _X_ no'):
+            self.assertIn(expected, text)
+        self.assertNotIn('Central prison', text)
+
+    def test_document_refused_until_ready(self):
+        url = f'{self.url}document/'
+        self.assertEqual(self.client.get(url).status_code, 409)
+        for change in ({'family_consent': 'no'}, {'perpetrator_type': 'non_state'},
+                       {'can_follow_up': 'no'}, {'complaints': ''}):
+            with self.subTest(change=change):
+                self.save(**{**COMPLETE, **change})
+                self.assertEqual(self.client.get(url).status_code, 409)
+        self.save(**COMPLETE)
+        self.client.force_authenticate(self.volunteer)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_warns_about_arabic_answers_and_open_confidentiality(self):
+        data = self.save(**{**COMPLETE, 'complaints': 'شكوى', 'keep_name_confidential': ''})
+        self.assertEqual(len(data['warnings']), 2)
+        data = self.save(**COMPLETE, name_original_language='اسم')
+        self.assertEqual(data['warnings'], [])
+
+    def test_last_submitter_offered_on_other_cases(self):
+        self.save(**COMPLETE)
+        self.assertIsNone(self.client.get(self.url).json()['last_submitter'])
+        other = Person.objects.create(name='B C', country='X', current_status='disappeared')
+        data = self.client.get(f'/api/disappearance-files/{other.pk}/').json()
+        self.assertEqual(data['last_submitter']['organization_name'], 'An NGO')
+        self.assertNotIn('consent_given_by', data['last_submitter'])

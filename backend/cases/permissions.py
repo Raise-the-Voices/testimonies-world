@@ -67,3 +67,14 @@ def has_volunteer_role(user) -> bool:
         return True
     return user.groups.filter(name__in=['Volunteer', 'Advocate']).exists()
 
+
+class IsAdvocateRole(permissions.BasePermission):
+    """Signed in AND an Advocate or staff — for every method, reads included."""
+
+    message = 'You must be an Advocate to open UN files.'
+
+    def has_permission(self, request, view) -> bool:
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+        return user.is_staff or user.groups.filter(name='Advocate').exists()
