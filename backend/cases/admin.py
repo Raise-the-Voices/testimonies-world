@@ -3,6 +3,7 @@ from django.contrib import admin
 from .models import (
     AuditLog,
     CaseCategory,
+    DisappearanceFile,
     FamilyRelationship,
     Media,
     Person,
@@ -124,6 +125,15 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(DisappearanceFile)
+class DisappearanceFileAdmin(admin.ModelAdmin):
+    list_display = ['person', 'disappearance_date', 'family_consent', 'updated_at']
+    list_filter = ['family_consent', 'perpetrator_type']
+    search_fields = ['person__name', 'given_names', 'family_names']
+    raw_id_fields = ['person']
+    readonly_fields = ['updated_by', 'created_at', 'updated_at']
 
 
 @admin.register(PreApprovedEmail)

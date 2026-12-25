@@ -59,6 +59,7 @@ sudo systemctl start rtv-cases-backend rtv-cases-frontend
 - **Report**: chronological updates on a person — source type, narrative, suspected/official reason, privacy flags
 - **Media**: files/links with 3 visibility tiers (public, restricted, sensitive)
 - **CaseworkRecord**: advocacy actions linked to persons
+- **DisappearanceFile**: answers for the UN disappearance form, one per person (always private, advocates and staff only). `cases/un_files/form.py` fills the official Word form, which is only produced once every required answer and the family's consent are recorded. Nothing is emailed by the app
 - **Contact**: people involved in cases (always private, access-controlled)
 - **AuditLog**: tracks access to sensitive data
 - **Testimonial** + **TestimonialTag**: publication-facing wrappers around cases (separate from raw casework). See "Testimonials" below.
