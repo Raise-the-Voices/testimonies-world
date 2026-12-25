@@ -63,7 +63,7 @@ Decide one of three answers:
 backend/.venv/bin/python backend/manage.py changepassword admin
 ```
 
-Then edit `CLAUDE.md:20` and `README.md:49-54` — replace the `admin / tw-admin-2026` line with a link to an internal onboarding doc (1Password, sealed Notion page, sealed GitHub gist accessible only to operators).
+Then edit `CLAUDE.md:20` and `README.md:49-54` — replace the `admin / <redacted>` line with a link to an internal onboarding doc (1Password, sealed Notion page, sealed GitHub gist accessible only to operators).
 
 **Tip:** if the URL `demos.linkedtrust.us/testimonies/admin/` is reached by anyone with the creds, the platform is already compromised. Don't worry about preserving "demo convenience" — the cost of compromise is human-rights workers being exposed.
 
