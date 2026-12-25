@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { user, isAdvocate } from '$lib/session';
 	import {
@@ -22,6 +23,39 @@
 	let saving = $state(false);
 	let saved = $state(false);
 
+	// What the saved file still needs. A refusal is the family's answer, not a gap.
+	let refused = $derived(record?.file.family_consent === 'no');
+	let nonState = $derived(record?.file.perpetrator_type === 'non_state');
+	let outstanding = $derived(
+		(record?.missing_groups ?? []).filter((g) => !(refused && g.fields.includes('family_consent')))
+	);
+	let neededFields = $derived(new Set(outstanding.flatMap((g) => g.fields)));
+	let savedAt = $derived(
+		typeof record?.file.updated_at === 'string'
+			? new Date(record.file.updated_at).toLocaleString(undefined, {
+					dateStyle: 'medium',
+					timeStyle: 'short',
+				})
+			: ''
+	);
+	let saveNote = $derived(
+		!record
+			? ''
+			: refused
+				? 'Saved. The family refused: this case is not to be sent.'
+				: nonState
+					? 'Saved. The UN has a different form for this case, so there is no download here.'
+					: outstanding.length
+						? `Saved. ${outstanding.length} required ${outstanding.length === 1 ? 'answer is' : 'answers are'} still missing.`
+						: 'Saved. All required information is present.'
+	);
+
+	function goToField(field: string) {
+		const el = document.getElementById(field);
+		el?.scrollIntoView({ block: 'center' });
+		el?.focus();
+	}
+
 	const genders: Record<string, string> = { M: 'Male', F: 'Female', O: 'Other', U: 'Unknown' };
 	const yesNo = { yes: 'Yes', no: 'No' };
 	const today = new Date().toISOString().slice(0, 10);
@@ -37,6 +71,13 @@
 		)
 	);
 	let dirty = $derived(Object.keys(changes).length > 0);
+
+	// Same prompt as the submit page, for links inside the site.
+	// Tab close and reload are covered by onbeforeunload below.
+	beforeNavigate(({ cancel, type }) => {
+		if (type === 'leave' || type === 'form' || !dirty) return;
+		if (!confirm('You have unsaved changes. Leave anyway?')) cancel();
+	});
 
 	function apply(response: DisappearanceFile) {
 		record = response;
@@ -76,6 +117,10 @@
 
 <svelte:window onbeforeunload={(e) => { if (dirty) e.preventDefault(); }} />
 
+{#snippet need(field: string)}
+	{#if neededFields.has(field)}<p class="small need">Required. Not answered yet.</p>{/if}
+{/snippet}
+
 {#snippet suggestion(field: string)}
 	{@const value = record?.suggestions[field]}
 	{#if value && form[field] !== value}
@@ -87,8 +132,9 @@
 {/snippet}
 
 {#snippet text(field: string, label: string, options: { max: number; placeholder?: string; hint?: string })}
-	<div class="field">
+	<div class="field" class:needed={neededFields.has(field)}>
 		<label for={field}>{label}</label>
+		{@render need(field)}
 		<input id={field} bind:value={form[field]} maxlength={options.max} placeholder={options.placeholder} dir="auto" />
 		{#if options.hint}<p class="small muted hint">{options.hint}</p>{/if}
 		{@render suggestion(field)}
@@ -96,16 +142,18 @@
 {/snippet}
 
 {#snippet area(field: string, label: string, placeholder = '')}
-	<div class="field">
+	<div class="field" class:needed={neededFields.has(field)}>
 		<label for={field}>{label}</label>
+		{@render need(field)}
 		<textarea id={field} bind:value={form[field]} {placeholder}></textarea>
 		{@render suggestion(field)}
 	</div>
 {/snippet}
 
 {#snippet date(field: string, label: string, hint = '')}
-	<div class="field">
+	<div class="field" class:needed={neededFields.has(field)}>
 		<label for={field}>{label}</label>
+		{@render need(field)}
 		<input id={field} type="date" max={today} bind:value={form[field]} />
 		{#if hint}<p class="small muted hint">{hint}</p>{/if}
 		{@render suggestion(field)}
@@ -113,8 +161,9 @@
 {/snippet}
 
 {#snippet select(field: string, label: string, options: Record<string, string>, empty = 'Not answered')}
-	<div class="field">
+	<div class="field" class:needed={neededFields.has(field)}>
 		<label for={field}>{label}</label>
+		{@render need(field)}
 		<select id={field} bind:value={form[field]}>
 			<option value="">{empty}</option>
 			{#each Object.entries(options) as [value, name]}<option {value}>{name}</option>{/each}
@@ -138,12 +187,21 @@
 		<p class="muted">Private. <a href="{base}/persons/{personId}" target="_blank">Open the case page</a> to read the reports.</p>
 
 		<div class="card mb-2">
-			{#if record.missing.length}
+			{#if outstanding.length}
 				<strong>Still missing</strong>
 				<ul class="missing">
-					{#each record.missing as item}<li>{item}</li>{/each}
+					{#each outstanding as group}
+						<li>
+							<a
+								href="#{group.fields[0]}"
+								onclick={(e) => {
+									e.preventDefault();
+									goToField(group.fields[0]);
+								}}>{group.label}</a>
+						</li>
+					{/each}
 				</ul>
-			{:else}
+			{:else if !refused && !nonState}
 				<strong class="done">All required information is present.</strong>
 			{/if}
 			{#if record.ready}
@@ -262,7 +320,20 @@
 			{/if}
 			<div class="save-bar">
 				<button type="submit" class="btn btn-primary" disabled={saving || !dirty}>{saving ? 'Saving...' : 'Save'}</button>
-				<span role="status" class="small done">{saved && !dirty ? 'Saved.' : ''}</span>
+				<span role="status" class="small {outstanding.length || refused || nonState ? '' : 'done'}">
+					{#if saved && !dirty}
+						{saveNote}
+						{#if !refused && !nonState && outstanding.length}
+							<a
+								href="#{outstanding[0].fields[0]}"
+								onclick={(e) => {
+									e.preventDefault();
+									goToField(outstanding[0].fields[0]);
+								}}>{outstanding[0].label}</a>
+						{/if}
+					{/if}
+				</span>
+				{#if savedAt}<span class="small muted">Last saved {savedAt}</span>{/if}
 			</div>
 		</form>
 	{/if}
@@ -290,6 +361,10 @@
 		bottom: 0;
 		padding: 0.75rem 0;
 		background: var(--color-bg);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
 	}
 	.missing {
 		list-style: disc;
@@ -308,6 +383,16 @@
 	.done {
 		color: var(--color-success);
 	}
+	.needed :global(input),
+	.needed :global(textarea),
+	.needed :global(select) {
+		border-left: 4px solid #975a16;
+	}
+	.need {
+		color: #975a16;
+		margin: 0 0 4px;
+	}
+
 	.warning {
 		color: #975a16;
 		margin: 0.5rem 0 0;

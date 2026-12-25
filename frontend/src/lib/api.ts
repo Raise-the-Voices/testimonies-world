@@ -362,6 +362,10 @@ export interface DisappearanceSummary {
 	current_status: string;
 	/** Required answers still open, as labels. */
 	missing: string[];
+	/** Names of the exact fields that are empty, in form order. */
+	missing_fields: string[];
+	/** The same, grouped under the label shown in `missing`. */
+	missing_groups: { label: string; fields: string[] }[];
 	/** True when the Word form can be downloaded. */
 	ready: boolean;
 	warnings: string[];

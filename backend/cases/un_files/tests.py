@@ -103,6 +103,55 @@ class DisappearanceFileTests(BaseTestCase):
     def test_complete_file_has_nothing_missing(self):
         self.assertEqual(self.save(**COMPLETE)['missing'], [])
 
+    def test_missing_fields_names_the_exact_empty_boxes(self):
+        data = self.client.get(self.url).json()
+        self.assertEqual(data['missing_fields'][0], 'given_names')
+        self.assertIn('submitter_contact', data['missing_fields'])
+        # Only the contact is empty: the "Who is submitting" item points at it alone
+        data = self.save(**{**COMPLETE, 'submitter_contact': ''})
+        self.assertEqual(data['missing'], ['Who is submitting'])
+        self.assertEqual(data['missing_fields'], ['submitter_contact'])
+        self.assertEqual(
+            data['missing_groups'],
+            [{'label': 'Who is submitting', 'fields': ['submitter_contact']}],
+        )
+        self.assertEqual(self.save(**COMPLETE)['missing_fields'], [])
+
+    def test_missing_fields_follow_the_answers_given(self):
+        base = {**COMPLETE, 'last_seen_date': '', 'last_seen_place': ''}
+        self.assertEqual(
+            self.save(**base)['missing_fields'], ['last_seen_date', 'last_seen_place'])
+        self.assertEqual(self.save(seen_after='no')['missing_fields'], [])
+        data = self.save(
+            submitter_role='family', submitter_relationship='', organization_name='')
+        self.assertEqual(data['missing_fields'], ['submitter_relationship'])
+        data = self.save(submitter_relationship='Sister', family_consent='no')
+        self.assertEqual(data['missing_fields'], ['family_consent'])
+
+    def test_every_missing_field_is_a_real_answer_box(self):
+        names = {f.name for f in DisappearanceFile._meta.get_fields()}
+        for state in ({}, {'submitter_role': 'family'}, {'seen_after': 'yes'}):
+            with self.subTest(state=state):
+                data = self.save(**state)
+                self.assertLessEqual(set(data['missing_fields']), names)
+                flat = [f for g in data['missing_groups'] for f in g['fields']]
+                self.assertEqual(flat, data['missing_fields'])
+                self.assertEqual([g['label'] for g in data['missing_groups']], data['missing'])
+
+    def test_list_rows_carry_missing_fields_and_no_values(self):
+        self.save(**{**COMPLETE, 'submitter_contact': ''})
+        row = self.client.get('/api/disappearance-files/').json()[0]
+        self.assertEqual(row['missing_fields'], ['submitter_contact'])
+
+    def test_saving_an_incomplete_file_is_allowed(self):
+        self.assertEqual(self.save(given_names='Only a name')['missing_fields'][0],
+                         'disappearance_date')
+
+    def test_audit_log_never_holds_missing_field_values(self):
+        self.save(**{**COMPLETE, 'submitter_contact': 'secret@example.com'})
+        self.assertFalse(
+            AuditLog.objects.filter(details__contains='secret@example.com').exists())
+
     def test_each_required_answer_is_enforced(self):
         for field in COMPLETE.keys() - OPTIONAL:
             with self.subTest(field=field):
