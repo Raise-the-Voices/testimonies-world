@@ -27,7 +27,7 @@ from .permissions import IsVolunteer, IsVolunteerRole
 from contacts.permissions import IsAdvocate
 from .throttles import ActionScopedThrottle
 from .visibility import (
-    can_view_private, media_prefetch, media_tiers, person_detail_prefetches,
+    can_view_private, media_prefetch, person_detail_prefetches,
     reports_prefetch, visible_media, visible_persons, visible_relationships,
     visible_reports, visible_sources,
 )
@@ -1587,8 +1587,8 @@ from django.views import View
 
 
 def _can_view_media(request, media: Media) -> bool:
-    """Same tiers as MediaViewSet.get_queryset; see visibility.py."""
-    return media.visibility in media_tiers(request)
+    """Same rows as MediaViewSet.get_queryset; see visibility.py."""
+    return visible_media(request).filter(pk=media.pk).exists()
 
 
 class MediaDownloadView(View):

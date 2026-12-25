@@ -179,3 +179,20 @@ class RoleVisibilityTests(APITestCase):
         Testimonial.objects.filter(pk=row.pk).update(created_by=self.users['member'])
         self.as_role('member')
         self.assertIn('review_notes', self.get(f'/api/testimonials/{row.pk}/').json())
+
+    def test_file_download_follows_the_same_rule(self):
+        # Rows only: an allowed request gets past the gate to a 404.
+        cases = {
+            'gate-open.jpg': {'person': self.person},
+            'gate-of-hidden.jpg': {'person': self.hidden},
+            'gate-of-private.jpg': {'report': self.private_report},
+            'gate-restricted.jpg': {'person': self.person, 'visibility': 'restricted'},
+        }
+        for name, fields in cases.items():
+            Media.objects.create(file=f'uploads/{name}', **fields)
+        for role in ('member', 'volunteer', 'advocate', 'staff'):
+            self.as_role(role)
+            for name in cases:
+                blocked = role == 'member' and name != 'gate-open.jpg'
+                with self.subTest(role=role, name=name):
+                    self.get(f'/media/uploads/{name}', 403 if blocked else 404)
