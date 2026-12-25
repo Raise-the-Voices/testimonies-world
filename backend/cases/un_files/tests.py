@@ -1,5 +1,7 @@
 import io
+import json
 import zipfile
+from pathlib import Path
 from datetime import timedelta
 from xml.etree import ElementTree
 
@@ -185,6 +187,94 @@ class DisappearanceFileTests(BaseTestCase):
         response = self.client.patch(self.url, {'disappearance_date': date})
         self.assertEqual(response.status_code, 400)
         self.assertFalse(DisappearanceFile.objects.exists())
+
+    def reject(self, field, value, on=None, **more):
+        # `on` is the box the error appears under, when it is not the one edited
+        response = self.client.patch(self.url, {field: value, **more}, format='json')
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn(on or field, response.json())
+        return response.json()[on or field][0]
+
+    def test_text_over_the_limit_is_rejected_on_its_box(self):
+        self.reject('given_names', 'a' * 256 + 'b')
+        self.reject('id_number', '1' * 101)
+        self.assertFalse(DisappearanceFile.objects.filter(given_names__startswith='a').exists())
+
+    def test_choice_outside_the_list_is_rejected(self):
+        self.reject('perpetrator_type', 'aliens')
+        self.reject('gender', 'X')
+        self.reject('seen_after', 'maybe')
+
+    def test_bad_and_future_dates_are_rejected_on_their_box(self):
+        future = (timezone.localdate() + timedelta(days=2)).isoformat()
+        for field in ('disappearance_date', 'date_of_birth', 'id_issue_date', 'consent_date'):
+            self.reject(field, future)
+            self.reject(field, '2020-13-45')
+
+    def test_age_must_be_a_whole_number_from_0_to_120(self):
+        for bad in (-1, 121, 1.5, 'ten'):
+            self.reject('age', bad)
+        for good in (0, 120, None):
+            self.assertEqual(self.save(age=good)['file']['age'], good)
+
+    def test_birth_after_disappearance_is_rejected(self):
+        self.reject('date_of_birth', '2021-01-01', disappearance_date='2020-01-02')
+
+    def test_birth_is_checked_against_the_saved_disappearance_date(self):
+        self.save(disappearance_date='2020-01-02')
+        self.reject('date_of_birth', '2021-01-01')
+        self.save(date_of_birth='1990-01-01')
+        self.reject('disappearance_date', '1980-01-01', on='date_of_birth')
+
+    def test_id_issued_before_birth_is_rejected_against_the_saved_date(self):
+        self.save(date_of_birth='1990-01-01')
+        self.reject('id_issue_date', '1989-12-31')
+        self.save(id_issue_date='2010-01-01')
+        self.reject('date_of_birth', '2011-01-01', on='id_issue_date')
+
+    def test_old_file_with_a_wrong_pair_still_opens_and_other_saves_work(self):
+        DisappearanceFile.objects.create(
+            person=self.person, date_of_birth='2021-01-01', disappearance_date='2020-01-02',
+        )
+        body = self.client.get(self.url).json()
+        self.assertEqual(body['file']['date_of_birth'], '2021-01-01')
+        self.assertEqual(self.save(occupation='Teacher')['file']['occupation'], 'Teacher')
+        self.reject('date_of_birth', '2021-02-02')
+        self.assertEqual(self.save(date_of_birth='1990-01-01')['file']['date_of_birth'], '1990-01-01')
+
+    def test_names_and_places_with_no_letters_or_one_repeated_character_are_rejected(self):
+        for field in ('given_names', 'family_names', 'father_name', 'place_of_birth',
+                      'disappearance_place', 'last_seen_place', 'submitter_given_name',
+                      'organization_name'):
+            self.reject(field, '??? ---')
+            self.reject(field, 'aaaaa')
+            self.reject(field, '.')
+
+    def test_real_names_are_never_rejected(self):
+        for name in ('Ali', 'محمد', 'عبد الرحمن', 'محمّد', "O'Brien", 'Jean-Luc', 'محمد علی', 'ناصر خان',
+                     'Zoë', 'A', 'Smith & Sons', 'Aaaa', '李明'):
+            saved = self.save(given_names=name, place_of_birth=name)
+            self.assertEqual(saved['file']['given_names'], name)
+
+    def test_ampersand_is_stored_as_typed(self):
+        self.assertEqual(self.save(organization_name='Law & Rights')['file']['organization_name'], 'Law & Rights')
+
+    def test_errors_are_named_by_field_and_hold_no_values(self):
+        response = self.client.patch(self.url, {'given_names': '?????', 'family_names': '-----'}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'given_names', 'family_names'})
+        self.assertNotIn('?????', str(AuditLog.objects.all().values()))
+
+    def test_frontend_schema_lists_the_same_lengths_and_choices_as_the_model(self):
+        path = Path(__file__).resolve().parents[3] / 'frontend/src/lib/schemas/disappearanceFields.json'
+        spec = json.loads(path.read_text())
+        limits, choices = {}, {}
+        for field in DisappearanceFile._meta.get_fields():
+            if getattr(field, 'choices', None):
+                choices[field.name] = [value for value, _ in field.choices]
+            elif getattr(field, 'max_length', None) and field.name != 'person':
+                limits[field.name] = field.max_length
+        self.assertEqual(spec, {'limits': limits, 'choices': choices})
 
     def test_list_scope_and_urgent_first(self):
         category = CaseCategory.objects.create(name='Enforced disappearance')

@@ -1,0 +1,68 @@
+{
+  "limits": {
+    "given_names": 255,
+    "family_names": 255,
+    "name_original_language": 255,
+    "aliases": 500,
+    "occupation": 255,
+    "father_name": 255,
+    "mother_name": 255,
+    "place_of_birth": 255,
+    "id_type": 100,
+    "id_number": 100,
+    "id_issue_place": 255,
+    "nationality": 100,
+    "address": 500,
+    "other_address": 500,
+    "marital_status": 50,
+    "disappearance_place": 500,
+    "last_seen_date": 255,
+    "submitter_given_name": 255,
+    "submitter_family_name": 255,
+    "submitter_relationship": 255,
+    "organization_name": 255,
+    "consent_given_by": 255
+  },
+  "choices": {
+    "gender": [
+      "M",
+      "F",
+      "O",
+      "U"
+    ],
+    "indigenous": [
+      "yes",
+      "no"
+    ],
+    "pregnant": [
+      "yes",
+      "no"
+    ],
+    "seen_after": [
+      "yes",
+      "no"
+    ],
+    "perpetrator_type": [
+      "state",
+      "state_supported",
+      "unidentified",
+      "non_state"
+    ],
+    "submitter_role": [
+      "family",
+      "organization"
+    ],
+    "family_consent": [
+      "yes",
+      "no"
+    ],
+    "can_follow_up": [
+      "yes",
+      "no"
+    ],
+    "keep_name_confidential": [
+      "yes",
+      "no"
+    ]
+  }
+}

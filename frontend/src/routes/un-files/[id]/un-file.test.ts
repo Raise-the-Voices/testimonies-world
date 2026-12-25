@@ -172,4 +172,181 @@ describe('UN file page', () => {
 		guard!({ cancel, type: 'link' });
 		expect(cancel).not.toHaveBeenCalled();
 	});
+
+	describe('wrong values', () => {
+		type Step = { status?: number; body?: unknown; fail?: boolean; gate?: Promise<void> };
+		function stubSequence(steps: Step[]) {
+			const calls: { method: string; body?: string }[] = [];
+			let n = 0;
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async (_url: string, init?: RequestInit) => {
+					calls.push({ method: init?.method ?? 'GET', body: init?.body as string | undefined });
+					const step = steps[Math.min(n++, steps.length - 1)];
+					if (step.gate) await step.gate;
+					if (step.fail) throw new TypeError('Failed to fetch');
+					return new Response(JSON.stringify(step.body), {
+						status: step.status ?? 200,
+						headers: { 'content-type': 'application/json' },
+					});
+				}),
+			);
+			return calls;
+		}
+		const type = (id: string, value: string) =>
+			fireEvent.input(document.getElementById(id)!, { target: { value } });
+		const future = () => {
+			const d = new Date();
+			d.setDate(d.getDate() + 3);
+			return d.toISOString().slice(0, 10);
+		};
+		const errorOf = (id: string) => document.getElementById(`${id}-error`)?.textContent ?? '';
+
+		it('turns off the browser messages so ours show', async () => {
+			stubApi(wire({}, threeMissing));
+			await open();
+			expect(document.querySelector('form')!.noValidate).toBe(true);
+		});
+
+		it('shows the error when the person leaves the box, and removes it when fixed', async () => {
+			stubApi(wire({}, threeMissing));
+			await open();
+			await type('disappearance_date', future());
+			expect(errorOf('disappearance_date')).toBe('');
+			await fireEvent.blur(document.getElementById('disappearance_date')!);
+			expect(errorOf('disappearance_date')).toContain('future');
+			const box = document.getElementById('disappearance_date')!;
+			expect(box.getAttribute('aria-invalid')).toBe('true');
+			expect(box.getAttribute('aria-describedby')).toBe('disappearance_date-error');
+			expect(document.getElementById('disappearance_date-error')!.getAttribute('role')).toBe('alert');
+			await type('disappearance_date', '2020-01-02');
+			expect(errorOf('disappearance_date')).toBe('');
+			expect(box.getAttribute('aria-invalid')).toBe('false');
+		});
+
+		it('shows a birth after the disappearance under the date of birth', async () => {
+			stubApi(wire({}, threeMissing));
+			await open();
+			await type('disappearance_date', '2020-01-02');
+			await type('date_of_birth', '2021-01-01');
+			await fireEvent.blur(document.getElementById('date_of_birth')!);
+			expect(errorOf('date_of_birth')).toContain('after the day they disappeared');
+		});
+
+		it('a long text and a text of symbols show their own message', async () => {
+			stubApi(wire({}, threeMissing));
+			await open();
+			await type('given_names', 'x y'.repeat(100));
+			await fireEvent.blur(document.getElementById('given_names')!);
+			expect(errorOf('given_names')).toContain('255');
+			await type('place_of_birth', '????');
+			await fireEvent.blur(document.getElementById('place_of_birth')!);
+			expect(errorOf('place_of_birth')).toContain('real name or place');
+			await type('given_names', 'محمد');
+			expect(errorOf('given_names')).toBe('');
+		});
+
+		it('sends nothing when a value is wrong, goes to the first wrong box and says how many', async () => {
+			const calls = stubSequence([{ body: wire({}, threeMissing) }]);
+			await open();
+			await type('disappearance_date', future());
+			await type('given_names', '?????');
+			await type('age', '500');
+			await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+			const status = await screen.findByRole('status');
+			await waitFor(() => expect(status.textContent).toContain('Not saved. Fix 3 answers.'));
+			expect(calls.map((c) => c.method)).toEqual(['GET']);
+			expect(document.activeElement?.id).toBe('given_names');
+			expect(errorOf('age')).toContain('0 to 120');
+			// what was typed is still there
+			expect((document.getElementById('given_names') as HTMLInputElement).value).toBe('?????');
+			// the count goes down as boxes are fixed, then the note goes
+			await type('given_names', 'Ali');
+			expect(status.textContent).toContain('Fix 2 answers.');
+			await type('age', '30');
+			expect(status.textContent).toContain('Fix 1 answer.');
+			await type('disappearance_date', '2020-01-02');
+			expect(status.textContent).not.toContain('Not saved');
+		});
+
+		it('missing answers do not stop a save', async () => {
+			const calls = stubSequence([
+				{ body: wire({}, threeMissing) },
+				{ body: wire({ given_names: 'Ali' }, threeMissing) },
+			]);
+			await open();
+			await type('given_names', 'Ali');
+			await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(calls.map((c) => c.method)).toEqual(['GET', 'PATCH']));
+			expect(JSON.parse(calls[1].body!)).toEqual({ given_names: 'Ali' });
+		});
+
+		it('shows a server 400 under its own box and keeps what was typed', async () => {
+			stubSequence([
+				{ body: wire({}, threeMissing) },
+				{ status: 400, body: { given_names: ['The server says no.'], occupation: ['Nope too.'] } },
+			]);
+			await open();
+			await type('given_names', 'Ali');
+			await type('occupation', 'Teacher');
+			await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(errorOf('given_names')).toBe('The server says no.'));
+			expect(errorOf('occupation')).toBe('Nope too.');
+			expect(document.activeElement?.id).toBe('given_names');
+			expect(screen.getByRole('status').textContent).toContain('Not saved. Fix 2 answers.');
+			expect((document.getElementById('given_names') as HTMLInputElement).value).toBe('Ali');
+			expect((document.getElementById('occupation') as HTMLInputElement).value).toBe('Teacher');
+			// editing the box removes the server message
+			await type('given_names', 'Ali B');
+			expect(errorOf('given_names')).toBe('');
+			expect(errorOf('occupation')).toBe('Nope too.');
+		});
+
+		it('keeps everything typed when the network fails, and can save again', async () => {
+			const calls = stubSequence([
+				{ body: wire({}, threeMissing) },
+				{ fail: true },
+				{ body: wire({ given_names: 'Ali' }, threeMissing) },
+			]);
+			await open();
+			await type('given_names', 'Ali');
+			await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+			const banner = await screen.findByRole('alert');
+			expect(banner.textContent).toContain('Not saved. Your answers are still on this page.');
+			expect((document.getElementById('given_names') as HTMLInputElement).value).toBe('Ali');
+			await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(calls.length).toBe(3));
+			await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Saved.'));
+		});
+
+		it('sends once when Save is pressed twice, and keeps what is typed during the save', async () => {
+			let release!: () => void;
+			const gate = new Promise<void>((resolve) => (release = resolve));
+			const calls = stubSequence([
+				{ body: wire({}, threeMissing) },
+				{ body: wire({ given_names: 'Ali' }, threeMissing), gate },
+			]);
+			await open();
+			await type('given_names', 'Ali');
+			const save = screen.getByRole('button', { name: /Save/ });
+			const form = document.querySelector('form')!;
+			await fireEvent.click(save);
+			await fireEvent.submit(form);
+			await fireEvent.submit(form);
+			await type('occupation', 'typed while saving');
+			release();
+			await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy());
+			expect(calls.filter((c) => c.method === 'PATCH').length).toBe(1);
+			expect((document.getElementById('occupation') as HTMLInputElement).value).toBe('typed while saving');
+			expect((document.getElementById('given_names') as HTMLInputElement).value).toBe('Ali');
+			// the typed text is still unsaved
+			expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false);
+		});
+
+		it('an old file with a wrong value opens and shows the error on the box', async () => {
+			stubApi(wire({ date_of_birth: '2021-01-01', disappearance_date: '2020-01-02' }, threeMissing));
+			await open();
+			expect(errorOf('date_of_birth')).toContain('after the day they disappeared');
+		});
+	});
 });

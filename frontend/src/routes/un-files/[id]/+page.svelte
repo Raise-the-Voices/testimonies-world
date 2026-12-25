@@ -3,7 +3,14 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { user, isAdvocate } from '$lib/session';
+	import { focusFirstFormError } from '$lib/formFocus';
 	import {
+		dateErrorPartners,
+		fieldOrder,
+		validateDisappearanceForm,
+	} from '$lib/schemas/disappearanceForm';
+	import {
+		ApiError,
 		disappearanceFormUrl,
 		getDisappearanceFile,
 		updateDisappearanceFile,
@@ -22,6 +29,12 @@
 	let errorMsg = $state('');
 	let saving = $state(false);
 	let saved = $state(false);
+	// A wrong value shows under its box once the person leaves it, or on save.
+	let shown: Record<string, boolean> = $state({});
+	// An error from the server stays until the box changes.
+	let serverErrors: Record<string, { message: string; value: unknown }> = $state({});
+	// Set when a save was refused, so the note beside the button stays until it is fixed.
+	let refusedSave = $state(false);
 
 	// What the saved file still needs. A refusal is the family's answer, not a gap.
 	let refused = $derived(record?.file.family_consent === 'no');
@@ -49,6 +62,27 @@
 						? `Saved. ${outstanding.length} required ${outstanding.length === 1 ? 'answer is' : 'answers are'} still missing.`
 						: 'Saved. All required information is present.'
 	);
+
+	// Boxes the page hides for the current answers are not checked.
+	function visibleAnswers(answers: Record<string, any>) {
+		const hidden: string[] = [];
+		if (answers.seen_after !== 'yes') hidden.push('last_seen_date', 'last_seen_place');
+		if (answers.submitter_role === 'family') hidden.push('organization_name', 'organization_contact', 'can_follow_up');
+		return Object.fromEntries(Object.entries(answers).filter(([key]) => !hidden.includes(key)));
+	}
+	let problems = $derived(validateDisappearanceForm(visibleAnswers(form)));
+
+	function errorFor(field: string): string {
+		const fromServer = serverErrors[field];
+		if (fromServer && fromServer.value === form[field]) return fromServer.message;
+		const own = problems[field];
+		if (!own) return '';
+		return [field, ...(dateErrorPartners[field] ?? [])].some((f) => shown[f]) ? own : '';
+	}
+	let shownErrors = $derived(fieldOrder.filter((field) => errorFor(field)));
+	function touch(field: string) {
+		shown[field] = true;
+	}
 
 	function goToField(field: string) {
 		const el = document.getElementById(field);
@@ -79,10 +113,19 @@
 		if (!confirm('You have unsaved changes. Leave anyway?')) cancel();
 	});
 
-	function apply(response: DisappearanceFile) {
+	function apply(response: DisappearanceFile, sent?: Record<string, any>) {
 		record = response;
 		const { updated_at, ...fields } = response.file;
+		if (sent) {
+			// Keep anything typed while the save was in flight
+			for (const key of Object.keys(fields)) {
+				if (!Object.is(form[key], sent[key])) fields[key] = form[key];
+			}
+		}
 		form = fields;
+		serverErrors = {};
+		// An old file that already holds a wrong value shows it on the box
+		shown = Object.fromEntries(Object.keys(validateDisappearanceForm(visibleAnswers(form))).map((k) => [k, true]));
 	}
 
 	async function load(id: string) {
@@ -98,14 +141,41 @@
 	});
 
 	async function save() {
-		saving = true;
+		if (saving || !dirty) return;
 		saved = false;
 		errorMsg = '';
+		// A wrong value is never sent. The answers stay as they are.
+		if (Object.keys(problems).length) {
+			refusedSave = true;
+			shown = Object.fromEntries(fieldOrder.map((field) => [field, true]));
+			focusFirstFormError(problems, { order: fieldOrder });
+			return;
+		}
+		saving = true;
+		const sent = $state.snapshot(form);
 		try {
-			apply(await updateDisappearanceFile(personId, changes as DisappearanceAnswers));
+			apply(await updateDisappearanceFile(personId, changes as DisappearanceAnswers), sent);
 			saved = true;
+			refusedSave = false;
 		} catch (e) {
-			errorMsg = `Not saved. Your answers are still on this page. ${e instanceof Error ? e.message : ''}`;
+			if (e instanceof ApiError && e.status === 400) {
+				const rejected: Record<string, string> = {};
+				const rest: string[] = [];
+				const onPage = visibleAnswers(form);
+				for (const [key, messages] of Object.entries(e.fieldErrors)) {
+					if (fieldOrder.includes(key) && key in onPage) {
+						serverErrors[key] = { message: messages[0], value: form[key] };
+						rejected[key] = messages[0];
+					} else {
+						rest.push(`${key}: ${messages[0]}`);
+					}
+				}
+				refusedSave = true;
+				if (rest.length) errorMsg = `Not saved. ${rest.join(' ')}`;
+				focusFirstFormError(rejected, { order: fieldOrder });
+			} else {
+				errorMsg = `Not saved. Your answers are still on this page. ${e instanceof Error ? e.message : ''}`;
+			}
 		}
 		saving = false;
 	}
@@ -118,7 +188,11 @@
 <svelte:window onbeforeunload={(e) => { if (dirty) e.preventDefault(); }} />
 
 {#snippet need(field: string)}
-	{#if neededFields.has(field)}<p class="small need">Required. Not answered yet.</p>{/if}
+	{#if errorFor(field)}
+		<p class="field-error" id="{field}-error" role="alert">{errorFor(field)}</p>
+	{:else if neededFields.has(field)}
+		<p class="small need">Required. Not answered yet.</p>
+	{/if}
 {/snippet}
 
 {#snippet suggestion(field: string)}
@@ -132,39 +206,39 @@
 {/snippet}
 
 {#snippet text(field: string, label: string, options: { max: number; placeholder?: string; hint?: string })}
-	<div class="field" class:needed={neededFields.has(field)}>
+	<div class="field" class:needed={neededFields.has(field)} class:has-error={errorFor(field)}>
 		<label for={field}>{label}</label>
 		{@render need(field)}
-		<input id={field} bind:value={form[field]} maxlength={options.max} placeholder={options.placeholder} dir="auto" />
+		<input id={field} bind:value={form[field]} placeholder={options.placeholder} dir="auto" onblur={() => touch(field)} aria-invalid={errorFor(field) ? 'true' : 'false'} aria-describedby={errorFor(field) ? `${field}-error` : undefined} />
 		{#if options.hint}<p class="small muted hint">{options.hint}</p>{/if}
 		{@render suggestion(field)}
 	</div>
 {/snippet}
 
 {#snippet area(field: string, label: string, placeholder = '')}
-	<div class="field" class:needed={neededFields.has(field)}>
+	<div class="field" class:needed={neededFields.has(field)} class:has-error={errorFor(field)}>
 		<label for={field}>{label}</label>
 		{@render need(field)}
-		<textarea id={field} bind:value={form[field]} {placeholder}></textarea>
+		<textarea id={field} bind:value={form[field]} {placeholder} onblur={() => touch(field)} aria-invalid={errorFor(field) ? 'true' : 'false'} aria-describedby={errorFor(field) ? `${field}-error` : undefined}></textarea>
 		{@render suggestion(field)}
 	</div>
 {/snippet}
 
 {#snippet date(field: string, label: string, hint = '')}
-	<div class="field" class:needed={neededFields.has(field)}>
+	<div class="field" class:needed={neededFields.has(field)} class:has-error={errorFor(field)}>
 		<label for={field}>{label}</label>
 		{@render need(field)}
-		<input id={field} type="date" max={today} bind:value={form[field]} />
+		<input id={field} type="date" max={today} bind:value={form[field]} onblur={() => touch(field)} aria-invalid={errorFor(field) ? 'true' : 'false'} aria-describedby={errorFor(field) ? `${field}-error` : undefined} />
 		{#if hint}<p class="small muted hint">{hint}</p>{/if}
 		{@render suggestion(field)}
 	</div>
 {/snippet}
 
 {#snippet select(field: string, label: string, options: Record<string, string>, empty = 'Not answered')}
-	<div class="field" class:needed={neededFields.has(field)}>
+	<div class="field" class:needed={neededFields.has(field)} class:has-error={errorFor(field)}>
 		<label for={field}>{label}</label>
 		{@render need(field)}
-		<select id={field} bind:value={form[field]}>
+		<select id={field} bind:value={form[field]} onblur={() => touch(field)} aria-invalid={errorFor(field) ? 'true' : 'false'} aria-describedby={errorFor(field) ? `${field}-error` : undefined}>
 			<option value="">{empty}</option>
 			{#each Object.entries(options) as [value, name]}<option {value}>{name}</option>{/each}
 		</select>
@@ -222,7 +296,7 @@
 			{/each}
 		</div>
 
-		<form onsubmit={(e) => { e.preventDefault(); save(); }}>
+		<form novalidate onsubmit={(e) => { e.preventDefault(); save(); }}>
 			<p class="small muted">Write in English, French or Spanish. Answers marked * are required.</p>
 
 			<h2>1. The disappeared person</h2>
@@ -236,9 +310,10 @@
 			{@render text('father_name', "Father's name", { max: 255 })}
 			{@render text('mother_name', "Mother's name", { max: 255 })}
 			{@render date('date_of_birth', 'Date of birth')}
-			<div class="field">
+			<div class="field" class:has-error={errorFor('age')}>
 				<label for="age">Age when they disappeared, if the date of birth is unknown</label>
-				<input id="age" type="number" min="0" max="120" step="1" bind:value={form.age} />
+				{#if errorFor('age')}<p class="field-error" id="age-error" role="alert">{errorFor('age')}</p>{/if}
+				<input id="age" type="number" min="0" max="120" step="1" bind:value={form.age} onblur={() => touch('age')} aria-invalid={errorFor('age') ? 'true' : 'false'} aria-describedby={errorFor('age') ? 'age-error' : undefined} />
 				{@render suggestion('age')}
 			</div>
 			{@render text('place_of_birth', 'Place and country of birth', { max: 255 })}
@@ -321,7 +396,9 @@
 			<div class="save-bar">
 				<button type="submit" class="btn btn-primary" disabled={saving || !dirty}>{saving ? 'Saving...' : 'Save'}</button>
 				<span role="status" class="small {outstanding.length || refused || nonState ? '' : 'done'}">
-					{#if saved && !dirty}
+					{#if refusedSave && shownErrors.length}
+						<span class="field-error">Not saved. Fix {shownErrors.length} {shownErrors.length === 1 ? 'answer' : 'answers'}.</span>
+					{:else if saved && !dirty}
 						{saveNote}
 						{#if !refused && !nonState && outstanding.length}
 							<a
@@ -387,6 +464,28 @@
 	.needed :global(textarea),
 	.needed :global(select) {
 		border-left: 4px solid #975a16;
+	}
+	.field-error {
+		margin: 0 0 4px;
+		font-size: 0.85rem;
+		color: var(--color-danger);
+		font-weight: 500;
+		line-height: 1.4;
+	}
+	.field.has-error :global(input),
+	.field.has-error :global(textarea),
+	.field.has-error :global(select) {
+		border-color: var(--color-danger);
+		background: rgba(217, 22, 22, 0.03);
+	}
+	.field.has-error :global(input:focus),
+	.field.has-error :global(textarea:focus),
+	.field.has-error :global(select:focus) {
+		border-color: var(--color-danger);
+		box-shadow: 0 0 0 3px rgba(217, 22, 22, 0.15);
+	}
+	.field.has-error label {
+		color: var(--color-danger);
 	}
 	.need {
 		color: #975a16;
