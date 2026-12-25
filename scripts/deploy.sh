@@ -96,9 +96,12 @@ git fetch origin main
 git checkout origin/main -- \
     backend/requirements.txt \
     backend/cases/ \
+    backend/casework/ \
+    backend/contacts/ \
     backend/testimonies/ \
     backend/manage.py \
     frontend/.env.production \
+    scripts/backup_db.sh \
     scripts/deploy.sh \
     scripts/nginx/rtv-cases \
     scripts/systemd/
@@ -121,6 +124,24 @@ fi
 cd backend
 source .venv/bin/activate
 pip install -r requirements.txt --quiet
+
+# The backend unit may write only to these (ReadWritePaths=).
+mkdir -p media public_media sensitive_media
+
+# Back the database up before changing its schema. `migrate --check` exits
+# non-zero when migrations are pending. A failed backup stops the deploy
+# here, while the old version is still running.
+if ! python manage.py migrate --check >/dev/null 2>&1; then
+    echo "  migrations pending — backing up the database first"
+    sudo install -m 0644 "$PROJECT_ROOT/scripts/systemd/rtv-cases-db-backup.service" \
+        /etc/systemd/system/rtv-cases-db-backup.service
+    sudo systemctl daemon-reload
+    if ! sudo systemctl start rtv-cases-db-backup.service; then
+        echo "DEPLOY FAILED: database backup failed, so migrations were not run." >&2
+        echo "  See: journalctl -u rtv-cases-db-backup.service -n 50" >&2
+        exit 1
+    fi
+fi
 python manage.py migrate --noinput
 python manage.py collectstatic --noinput
 

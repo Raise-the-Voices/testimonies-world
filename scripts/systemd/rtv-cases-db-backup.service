@@ -36,6 +36,10 @@ Restart=no
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
+# strict makes the whole disk read-only; without this line every backup
+# exits with "not writable". The parent is listed because backup_db.sh
+# creates BACKUP_DIR itself on a fresh host.
+ReadWritePaths=/var/backups
 
 [Install]
 WantedBy=multi-user.target
