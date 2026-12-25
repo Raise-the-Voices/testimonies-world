@@ -279,8 +279,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 				baseData.age_at_incident = null;
 			}
 			baseData.occupation = occupation.trim();
-			if (legalName.trim()) baseData.legal_name = legalName.trim();
-			else baseData.legal_name = null;
+			baseData.legal_name = legalName.trim(); // '' when blank: the API rejects null
 			if (aliases.length) baseData.aliases = aliases.join(', ');
 			else baseData.aliases = '';
 			if (qualityTier !== '') baseData.quality_tier = qualityTier;

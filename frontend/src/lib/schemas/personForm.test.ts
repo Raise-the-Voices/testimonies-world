@@ -47,6 +47,17 @@ describe('validatePersonWriteRequest', () => {
 		}
 	});
 
+	it('accepts the payload the form sends when optional fields are blank', () => {
+		const payload = basePayload();
+		for (const key of [
+			'last_known_date', 'occupation', 'legal_name', 'aliases',
+			'medical_notes', 'authoritative_source', 'authoritative_url',
+		]) {
+			delete payload[key];
+		}
+		expect(validatePersonWriteRequest(payload).ok).toBe(true);
+	});
+
 	it('rejects blank name', () => {
 		const payload = basePayload();
 		payload.name = '   ';
