@@ -366,6 +366,8 @@ export interface DisappearanceSummary {
 	missing_fields: string[];
 	/** The same, grouped under the label shown in `missing`. */
 	missing_groups: { label: string; fields: string[] }[];
+	/** Why this case is not sent, when it is not a missing answer. */
+	blocker: '' | 'family_refused' | 'non_state';
 	/** True when the Word form can be downloaded. */
 	ready: boolean;
 	warnings: string[];

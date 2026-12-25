@@ -14,14 +14,16 @@
 	let search = $state('');
 	let show = $state('all');
 
-	let complete = $derived(rows.filter((r) => r.missing.length === 0).length);
+	// "Complete" means the Word file can be downloaded. A refusal or a Non-State
+	// case is neither complete nor missing something.
+	let complete = $derived(rows.filter((r) => r.ready).length);
 	let visible = $derived(
 		rows.filter(
 			(r) =>
 				r.name.toLowerCase().includes(search.trim().toLowerCase()) &&
 				(show === 'all' ||
-					(show === 'complete' && r.missing.length === 0) ||
-					(show === 'incomplete' && r.missing.length > 0) ||
+					(show === 'complete' && r.ready) ||
+					(show === 'incomplete' && !r.blocker && r.missing.length > 0) ||
 					(show === 'urgent' && r.urgent))
 		)
 	);
@@ -77,7 +79,9 @@
 						<StatusBadge status={row.current_status} />
 						{#if row.urgent}<span class="badge badge-detained">Urgent: last 3 months</span>{/if}
 					</div>
-					{#if row.missing.length}
+					{#if row.blocker}
+						<!-- The warning below says why -->
+					{:else if row.missing.length}
 						<p class="small mt-1"><strong>Missing:</strong> {row.missing.join(', ')}</p>
 					{:else}
 						<p class="small mt-1 done">All required information is present.</p>

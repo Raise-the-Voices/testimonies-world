@@ -212,6 +212,13 @@ class DisappearanceFileViewSet(viewsets.ViewSet):
         if record.family_consent == DisappearanceFile.YesNo.NO:
             warnings.append('The family refused. This is their answer, not a missing one. Do not submit this case.')
 
+        # A reason this case is not sent, which is not a missing answer
+        blocker = ''
+        if record.family_consent == DisappearanceFile.YesNo.NO:
+            blocker = 'family_refused'
+        elif record.perpetrator_type == DisappearanceFile.PerpetratorType.NON_STATE:
+            blocker = 'non_state'
+
         return {
             'person_id': person.pk,
             'name': person.name,
@@ -221,6 +228,7 @@ class DisappearanceFileViewSet(viewsets.ViewSet):
             'missing_fields': record.missing_fields(),
             'missing_groups': record.missing_groups(),
             'ready': record.is_ready,
+            'blocker': blocker,
             'warnings': warnings,
             'urgent': bool(date and date >= timezone.localdate() - URGENT_WINDOW),
         }

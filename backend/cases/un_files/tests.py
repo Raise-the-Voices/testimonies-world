@@ -276,6 +276,65 @@ class DisappearanceFileTests(BaseTestCase):
                 limits[field.name] = field.max_length
         self.assertEqual(spec, {'limits': limits, 'choices': choices})
 
+    FAMILY_SUBMITTER = {
+        'submitter_role': 'family', 'submitter_relationship': 'Sister',
+        'organization_name': '', 'can_follow_up': '',
+    }
+
+    def row(self):
+        rows = self.client.get('/api/disappearance-files/').json()
+        return next(r for r in rows if r['person_id'] == self.person.pk)
+
+    def assert_no_word_file(self, blocker):
+        detail = self.client.get(self.url).json()
+        self.assertFalse(detail['ready'])
+        self.assertEqual(detail['blocker'], blocker)
+        response = self.client.get(self.url + 'document/')
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn('wordprocessingml', response.get('Content-Type', ''))
+        row = self.row()
+        self.assertFalse(row['ready'])
+        self.assertEqual(row['blocker'], blocker)
+        self.assertFalse(AuditLog.objects.filter(action=AuditLog.Action.DOWNLOADED).exists())
+
+    def test_complete_files_do_download_and_have_no_blocker(self):
+        for extra in ({}, self.FAMILY_SUBMITTER):
+            DisappearanceFile.objects.all().delete()
+            self.save(**{**COMPLETE, **extra})
+            detail = self.client.get(self.url).json()
+            self.assertTrue(detail['ready'], extra)
+            self.assertEqual(detail['blocker'], '')
+            self.assertEqual(self.client.get(self.url + 'document/').status_code, 200)
+
+    def test_family_refusal_never_allows_the_word_file_for_an_organization(self):
+        self.save(**{**COMPLETE, 'family_consent': 'no'})
+        self.assert_no_word_file('family_refused')
+
+    def test_family_refusal_never_allows_the_word_file_when_the_family_submits(self):
+        self.save(**{**COMPLETE, **self.FAMILY_SUBMITTER, 'family_consent': 'no'})
+        self.assert_no_word_file('family_refused')
+
+    def test_family_refusal_is_not_listed_as_a_missing_answer_by_the_api(self):
+        # It is an answer. The page leaves it out of the missing list.
+        self.save(**{**COMPLETE, 'family_consent': 'no'})
+        self.assertIn('Do not submit this case', ' '.join(self.row()['warnings']))
+
+    def test_refusal_wins_over_non_state(self):
+        self.save(**{**COMPLETE, 'family_consent': 'no', 'perpetrator_type': 'non_state'})
+        self.assert_no_word_file('family_refused')
+
+    def test_non_state_never_allows_the_word_file_with_everything_else_complete(self):
+        for extra in ({}, self.FAMILY_SUBMITTER):
+            DisappearanceFile.objects.all().delete()
+            self.save(**{**COMPLETE, **extra, 'perpetrator_type': 'non_state'})
+            self.assertEqual(self.client.get(self.url).json()['missing'], [])
+            self.assert_no_word_file('non_state')
+
+    def test_a_refusal_can_be_changed_back_to_yes(self):
+        self.save(**{**COMPLETE, 'family_consent': 'no'})
+        self.save(family_consent='yes')
+        self.assertTrue(self.client.get(self.url).json()['ready'])
+
     def test_list_scope_and_urgent_first(self):
         category = CaseCategory.objects.create(name='Enforced disappearance')
         recent = Person.objects.create(name='Zed Recent', country='X')

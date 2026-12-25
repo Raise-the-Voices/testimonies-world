@@ -48,6 +48,7 @@ function wire(fileOverrides: Record<string, unknown>, groups: { label: string; f
 		missing_fields: groups.flatMap((g) => g.fields),
 		missing_groups: groups,
 		ready: false,
+		blocker: '',
 		warnings: [],
 		urgent: false,
 		suggestions: {},
@@ -153,6 +154,28 @@ describe('UN file page', () => {
 		await open();
 		const items = document.querySelectorAll('ul.missing li');
 		expect([...items].map((li) => li.textContent?.trim())).toEqual(['Who is submitting']);
+	});
+
+	it('shows no download button for a refusal or a Non-State case, only when ready', async () => {
+		const refusal = wire({ family_consent: 'no' }, [{ label: 'Family consent', fields: ['family_consent'] }], {
+			blocker: 'family_refused',
+			warnings: ['The family refused.'],
+		});
+		const nonState = wire({ perpetrator_type: 'non_state' }, [], {
+			blocker: 'non_state',
+			warnings: ['different form'],
+		});
+		for (const body of [refusal, nonState]) {
+			stubApi(body);
+			render(UnFilePage, { props: { data: { user: advocate } } as any });
+			await screen.findByText(/UN file: Test Person/);
+			expect(screen.queryByText(/Download UN form/)).toBeNull();
+			expect(document.body.textContent).not.toContain('All required information is present');
+			cleanup();
+		}
+		stubApi(wire({}, [], { ready: true }));
+		render(UnFilePage, { props: { data: { user: advocate } } as any });
+		expect(await screen.findByText(/Download UN form/)).toBeTruthy();
 	});
 
 	it('asks before leaving with unsaved answers, not otherwise', async () => {
