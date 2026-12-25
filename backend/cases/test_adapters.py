@@ -25,7 +25,7 @@ from django.test import Client, RequestFactory, TestCase, override_settings
 
 from allauth.socialaccount.models import SocialAccount, SocialLogin
 
-from .adapters import CustomSocialAccountAdapter
+from .adapters import CustomAccountAdapter, CustomSocialAccountAdapter
 from .models import PreApprovedEmail
 
 
@@ -266,3 +266,27 @@ class PreSocialLoginIntegrationTests(TestCase):
         _, result = self._run_pre_social_login(sl)
         # Default behaviour returns None on success.
         self.assertIsNone(result)
+
+
+class ClientIPTests(TestCase):
+    """Login rate limits are per visitor, not shared by everyone."""
+
+    def ip(self, forwarded=None):
+        extra = {'HTTP_X_FORWARDED_FOR': forwarded} if forwarded else {}
+        request = RequestFactory().get('/', REMOTE_ADDR='127.0.0.1', **extra)
+        return CustomAccountAdapter().get_client_ip(request)
+
+    def test_visitor_address_behind_caddy_and_nginx(self):
+        self.assertEqual(self.ip('203.0.113.7, 10.0.0.2'), '203.0.113.7')
+        self.assertEqual(self.ip('2001:db8::1, 10.0.0.2'), '2001:db8::1')
+
+    def test_forged_entries_are_ignored(self):
+        self.assertEqual(self.ip('1.1.1.1, 203.0.113.7, 10.0.0.2'), '203.0.113.7')
+
+    def test_falls_back_to_the_connection(self):
+        for forwarded in (None, '203.0.113.7', 'junk, 10.0.0.2'):
+            self.assertEqual(self.ip(forwarded), '127.0.0.1')
+
+    def test_allauth_uses_this_adapter(self):
+        from allauth.account.adapter import get_adapter
+        self.assertIsInstance(get_adapter(), CustomAccountAdapter)
