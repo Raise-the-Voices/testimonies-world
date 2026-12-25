@@ -442,6 +442,7 @@ import ErrorCard from '$lib/ErrorCard.svelte';
 		.watchdog-table td {
 			display: block;
 			width: 100%;
+			min-width: 0; /* undo the desktop minimum, or values sit off-screen */
 		}
 
 		/* Hide the header row on mobile — each <td> now self-labels
