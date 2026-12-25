@@ -16,16 +16,16 @@
 // layout's `loadSession()` has hydrated (see +page.svelte's
 // `onMount` retry).
 import { base } from '$app/paths';
+import { allPages } from '$lib/allPages';
 import type { Paginated, CaseworkRecord } from '$lib/types';
 
 export async function load({ fetch }) {
     try {
-        const res = await fetch(`${base}/api/casework/`);
-        if (!res.ok) {
-            return { records: [] as CaseworkRecord[], error: `HTTP ${res.status}` };
-        }
-        const data = (await res.json()) as Paginated<CaseworkRecord> | CaseworkRecord[];
-        const records = Array.isArray(data) ? data : data.results ?? [];
+        const records = await allPages<CaseworkRecord>(async (page) => {
+            const res = await fetch(`${base}/api/casework/?page=${page}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return (await res.json()) as Paginated<CaseworkRecord> | CaseworkRecord[];
+        });
         return { records, error: null };
     } catch (e) {
         return {

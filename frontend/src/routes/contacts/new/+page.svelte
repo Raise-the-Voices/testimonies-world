@@ -226,7 +226,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 			<a href="{base}/accounts/google/login/?next={base}/contacts">Login</a>
 		</p>
 	{:else if loading}
-		<div class="contact-skeleton" aria-label="Loading contact">
+		<div class="contact-skeleton" role="status" aria-label="Loading contact">
 			<Skeleton variant="text-block" lines={5} />
 		</div>
 	{:else if loadError}

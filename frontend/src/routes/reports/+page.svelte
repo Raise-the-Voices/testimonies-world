@@ -343,7 +343,7 @@
 
 		<section class="reports-card" aria-label="Reports list">
 			{#if loading}
-				<div class="reports-skeleton" aria-busy="true" aria-label="Loading reports">
+				<div class="reports-skeleton" aria-busy="true" role="status" aria-label="Loading reports">
 					{#each Array.from({ length: 8 }, (_, i) => i) as i (i)}
 						<Skeleton variant="table-row" cols={6} />
 					{/each}
@@ -390,7 +390,6 @@
 							<a
 								class="report-row-link"
 								href="{base}/persons/{r.person}"
-								aria-label="Open case {r.person} — {title}"
 							>
 								<!-- Date column — fixed width, aligns across rows -->
 								<div class="report-row-date">
@@ -819,10 +818,12 @@
 	   with date as a meta line above the content. */
 	@media (max-width: 720px) {
 		.report-row-link {
-			grid-template-columns: auto 1fr 1.5rem;
+			/* Content on its own row: beside the pills it had ~40px left. */
+			grid-template-columns: minmax(0, 1fr) 1.5rem;
 			grid-template-areas:
-				"pills  content  arrow"
-				"date   content  arrow";
+				"pills    arrow"
+				"date     arrow"
+				"content  arrow";
 			gap: 0.6rem 1rem;
 			padding: 1rem 1.15rem;
 		}
@@ -1029,6 +1030,10 @@
 		.toolbar-select {
 			min-width: 0;
 			width: 100%;
+		}
+		/* In a column the 220px basis would become empty height. */
+		.toolbar-search {
+			flex-basis: auto;
 		}
 	}
 

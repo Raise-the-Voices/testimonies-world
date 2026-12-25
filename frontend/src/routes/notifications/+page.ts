@@ -13,22 +13,18 @@
 // here — that helper reads document.cookie for CSRF, which doesn't
 // exist in SSR. Use the `fetch` argument from load() directly.
 import { base } from '$app/paths';
-import type { Notification } from '$lib/notification';
+import { allPages } from '$lib/allPages';
+import type { Paginated } from '$lib/types';
+import { NOTIFICATION_MAX_PAGES, type Notification } from '$lib/notification';
 
 export async function load({ fetch }) {
     try {
-        const res = await fetch(`${base}/api/notifications/`);
-        if (!res.ok) {
-            return {
-                notifications: [] as Notification[],
-                error: `HTTP ${res.status}`,
-            };
-        }
-        const data = (await res.json()) as { results?: Notification[] };
-        return {
-            notifications: data.results ?? [],
-            error: null,
-        };
+        const notifications = await allPages<Notification>(async (page) => {
+            const res = await fetch(`${base}/api/notifications/?page=${page}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return (await res.json()) as Paginated<Notification>;
+        }, NOTIFICATION_MAX_PAGES);
+        return { notifications, error: null };
     } catch (e) {
         return {
             notifications: [] as Notification[],

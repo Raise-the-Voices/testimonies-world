@@ -2,7 +2,9 @@
 	import { onMount, untrack } from 'svelte';
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
+	import { allPages } from '$lib/allPages';
 	import {
+		NOTIFICATION_MAX_PAGES,
 		getNotifications,
 		markOneRead,
 		markAllRead,
@@ -24,8 +26,10 @@
 		loading = true;
 		error = '';
 		try {
-			const r = await getNotifications({ unread: filter === 'unread' });
-			items = Array.isArray(r) ? (r as Notification[]) : (r.results ?? []);
+			items = await allPages(
+				(page) => getNotifications({ unread: filter === 'unread', page }),
+				NOTIFICATION_MAX_PAGES,
+			);
 		} catch (e: unknown) {
 			error = e instanceof Error ? e.message : "Couldn't load notifications.";
 			items = [];
@@ -153,7 +157,7 @@
 	</div>
 
 	{#if loading}
-		<div class="notif-skeleton" aria-busy="true" aria-label="Loading notifications">
+		<div class="notif-skeleton" aria-busy="true" role="status" aria-label="Loading notifications">
 			<Skeleton variant="rect" height="3.2rem" />
 			<Skeleton variant="rect" height="3.2rem" />
 			<Skeleton variant="rect" height="3.2rem" />
@@ -185,7 +189,6 @@
 						type="button"
 						class="row-body"
 						onclick={() => onItem(n)}
-						aria-label={summary(n)}
 					>
 						<span class="row-text">{summary(n)}</span>
 						<time class="row-time" datetime={n.created_at}>{formatTime(n.created_at)}</time>

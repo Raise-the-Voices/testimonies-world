@@ -233,6 +233,10 @@
 			align-items: stretch;
 			gap: 0.25rem;
 		}
+		/* In a column the select's 220px basis would become empty height. */
+		.toolbar-sort > :global(*) {
+			flex-basis: auto;
+		}
 		/* The two segments fill the row, so the control is a full-width
 		   segmented bar on a phone. */
 		:global(.toolbar-card .view-toggle) {

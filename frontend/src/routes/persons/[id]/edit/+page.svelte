@@ -362,7 +362,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 <div class="container">
 	{#if loading}
-		<div class="edit-skeleton" aria-label="Loading case">
+		<div class="edit-skeleton" role="status" aria-label="Loading case">
 			<Skeleton variant="circle" width="180px" height="180px" />
 			<Skeleton variant="text-block" lines={6} />
 			<Skeleton variant="rect" width="100%" height="8rem" />

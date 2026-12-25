@@ -111,7 +111,7 @@
 			</p>
 		</div>
 		{#if loading}
-			<div class="total-badge" aria-busy="true" aria-label="Loading total">
+			<div class="total-badge" aria-busy="true" role="status" aria-label="Loading total">
 				<span class="total-number">
 					<Skeleton variant="text" width="3rem" />
 				</span>
@@ -139,7 +139,7 @@
 	</header>
 
 	{#if loading}
-		<div class="stats-grid" aria-busy="true" aria-label="Loading statistics">
+		<div class="stats-grid" aria-busy="true" role="status" aria-label="Loading statistics">
 			<Skeleton variant="stat-card" lines={4} />
 			<Skeleton variant="stat-card" lines={5} />
 			<Skeleton variant="stat-card" lines={3} />
