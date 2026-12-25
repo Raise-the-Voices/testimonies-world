@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { allPages } from '$lib/allPages';
 	import { base } from '$app/paths';
 	import { testimonialsList } from '$lib/api/generated/endpoints';
 	import {
@@ -155,9 +156,11 @@
 		try {
 			// orval-vs-DRF shape mismatch handled in drfCompat —
 			// see $lib/api/drfCompat.ts for the rationale.
-			const res = await testimonialsList({ status: tab.status });
-			const body = asPaginated<TestimonialWithWorkflow>(res).results ?? [];
-			s.list = body;
+			s.list = await allPages(async (page) =>
+				asPaginated<TestimonialWithWorkflow>(
+					await testimonialsList({ status: tab.status, page }),
+				),
+			);
 		} catch (e) {
 			s.error = e instanceof Error ? e.message : `${tab.errorMessage}.`;
 		} finally {
@@ -333,6 +336,16 @@
 			</div>
 		{:else}
 			{@render cardGrid(data.testimonials, false)}
+			{#if data.prevHref || data.nextHref}
+				<nav class="testimonials-pagination" aria-label="Pagination">
+					{#if data.prevHref}
+						<a class="btn btn-secondary btn-sm" href={data.prevHref}>‹ Prev</a>
+					{/if}
+					{#if data.nextHref}
+						<a class="btn btn-secondary btn-sm" href={data.nextHref}>Next ›</a>
+					{/if}
+				</nav>
+			{/if}
 		{/if}
 	{:else}
 		{@const tab = CLIENT_TABS.find((t) => t.key === activeTab)}
@@ -424,6 +437,13 @@
 	.page-header-action {
 		flex: 0 0 auto;
 		white-space: nowrap;
+	}
+
+	.testimonials-pagination {
+		display: flex;
+		justify-content: center;
+		gap: 0.85rem;
+		margin-top: 1.5rem;
 	}
 
 	/* Tab nav: same segmented-control pattern used on /persons.

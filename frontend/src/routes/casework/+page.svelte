@@ -32,6 +32,7 @@
 	import { replaceState } from '$app/navigation';
 	import { fade } from '$lib/motion';
 	import { isAdvocate, user } from '$lib/session';
+	import { allPages } from '$lib/allPages';
 	import { getCasework, deleteCasework } from '$lib/api';
 	import Banner from '$lib/Banner.svelte';
 	import ConfirmModal from '$lib/ConfirmModal.svelte';
@@ -145,8 +146,7 @@
 			const params: Record<string, string> = {};
 			if (filterStatus) params.status = filterStatus;
 			if (filterAction) params.action_type = filterAction;
-			const data = await getCasework(params);
-			records = Array.isArray(data) ? data : data.results ?? [];
+			records = await allPages((page) => getCasework({ ...params, page: String(page) }));
 		} catch (e: unknown) {
 			loadError =
 				e instanceof Error

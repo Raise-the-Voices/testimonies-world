@@ -47,6 +47,9 @@ export async function getNotifications(
 	);
 }
 
+/** Pages the /notifications list loads at most: the newest 100 rows. */
+export const NOTIFICATION_MAX_PAGES = 10;
+
 export async function getUnreadCount(): Promise<{ count: number }> {
 	return request<{ count: number }>('/notifications/unread-count/');
 }
