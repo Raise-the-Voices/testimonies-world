@@ -23,7 +23,7 @@
 	 */
 	import { base } from '$app/paths';
 	import Icon from './Icon.svelte';
-	import StatusBadge from './StatusBadge.svelte';
+	import StatusBadge, { statusLabels } from './StatusBadge.svelte';
 	import MediaImage from './MediaImage.svelte';
 	import { formatMonthYear } from './dateFormat';
 	import { reveal } from './motion';
@@ -39,6 +39,12 @@
 	} = $props();
 
 	let href = $derived(`${base}/persons/${person.id}`);
+	// The accessible name must contain the visible status text (WCAG 2.5.3).
+	let statusText = $derived(
+		person.current_status
+			? (statusLabels[person.current_status] ?? person.current_status)
+			: '',
+	);
 	let formattedLastSeen = $derived(formatMonthYear(person.last_known_date));
 	let hasReportCount = $derived(Number(person.report_count) > 0);
 
@@ -57,7 +63,7 @@
 </script>
 
 <article class="person-card" use:reveal={{ index }}>
-	<a class="card-media" {href} aria-label="View details for {person.name}">
+	<a class="card-media" {href} aria-label="View details for {person.name}{statusText ? `, ${statusText}` : ''}">
 		{#if person.profile_image_url}
 			<MediaImage
 				src={person.profile_image_url}

@@ -606,19 +606,19 @@ label {
 	font-weight: 600;
 	text-transform: uppercase;
 }
-.badge-detained { background: #fed7d7; color: #c53030; }
-.badge-disappeared { background: #feebc8; color: #c05621; }
+.badge-detained { background: #fed7d7; color: #9b2c2c; }
+.badge-disappeared { background: #feebc8; color: #9c4221; }
 .badge-restricted_movement { background: #fefcbf; color: #975a16; }
 .badge-released { background: #c6f6d5; color: #276749; }
 .badge-deceased { background: #e2e8f0; color: #4a5568; }
-.badge-unknown { background: #edf2f7; color: #718096; }
+.badge-unknown { background: #edf2f7; color: #4a5568; }
 .badge-stateless { background: #e9d8fd; color: #6b46c1; }
-.badge-rights_restricted { background: #bee3f8; color: #2b6cb0; }
+.badge-rights_restricted { background: #bee3f8; color: #2c5282; }
 
 /* Source-type badges — same palette family as status badges */
-.badge-source-firsthand  { background: #fed7d7; color: #c53030; }
-.badge-source-secondhand { background: #feebc8; color: #c05621; }
-.badge-source-news       { background: #bee3f8; color: #2b6cb0; }
+.badge-source-firsthand  { background: #fed7d7; color: #9b2c2c; }
+.badge-source-secondhand { background: #feebc8; color: #9c4221; }
+.badge-source-news       { background: #bee3f8; color: #2c5282; }
 .badge-source-document   { background: #e2e8f0; color: #4a5568; }
 
 /* Floating overlay variant — used inside image cards. The existing
@@ -823,7 +823,7 @@ label {
 	padding: 5px;
 	margin-top: 10px;
 	background-color: var(--color-sidebar-header);
-	color: var(--color-text-light);
+	color: var(--color-text); /* white on cadetblue is only 2.9:1 */
 }
 
 /* Incident / report cards — unified design system */
@@ -896,6 +896,8 @@ label {
 
 /* Utilities */
 .muted { color: var(--color-text-muted); }
+/* Inline text links need more than colour to stand out (WCAG 1.4.1). */
+.muted a:not([class]) { text-decoration: underline; }
 .small { font-size: 0.85rem; }
 .mt-1 { margin-top: 0.5rem; }
 .mt-2 { margin-top: 1rem; }

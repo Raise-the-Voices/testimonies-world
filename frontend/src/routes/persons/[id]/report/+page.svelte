@@ -114,7 +114,7 @@
 </svelte:head>
 
 {#if loadingPerson}
-	<div class="report-page-skeleton" aria-label="Loading case">
+	<div class="report-page-skeleton" role="status" aria-label="Loading case">
 		<Skeleton variant="rect" width="60%" height="2rem" />
 		<Skeleton variant="rect" width="40%" height="1rem" />
 		<div class="report-page-skeleton-form">

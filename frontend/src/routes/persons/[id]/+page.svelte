@@ -652,7 +652,7 @@
 </svelte:head>
 
 {#if loading}
-	<div class="view-container" aria-busy="true" aria-label="Loading case">
+	<div class="view-container" aria-busy="true" role="status" aria-label="Loading case">
 		<!-- Main content skeleton (reports column) -->
 		<div class="victim-item-container">
 			<div class="view-title"><span class="view-item-title">Summary</span></div>
@@ -985,7 +985,7 @@
 			{/if}
 			<div class="sidebar-top" use:reveal>
 				<div class="sidebar-header-2">
-					<p><strong>{person.name}</strong></p>
+					<h1>{person.name}</h1>
 				</div>
 				<div class="sidebar-pic">
 					{#if person.profile_image_url}
@@ -1512,9 +1512,15 @@
 		text-align: center;
 		padding: 5px;
 	}
-	.sidebar-header-2 p {
+	.sidebar-header-2 p,
+	.sidebar-header-2 h1 {
 		color: var(--color-text-light);
 		margin: 0;
+	}
+	.sidebar-header-2 h1 {
+		font-size: inherit;
+		font-weight: bold;
+		line-height: inherit;
 	}
 	.sidebar-pic {
 		text-align: center;
@@ -2001,7 +2007,7 @@
 		gap: 0.5rem;
 	}
 	.media-section-icon {
-		color: var(--color-text-light);
+		color: inherit;
 		opacity: 0.92;
 		flex-shrink: 0;
 	}

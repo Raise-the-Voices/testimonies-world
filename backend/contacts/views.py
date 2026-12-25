@@ -47,7 +47,8 @@ class ContactViewSet(viewsets.ModelViewSet):
         # queryset. To see them, callers can filter explicitly via the
         # `?deleted=true` parameter (intended for a future admin view;
         # the frontend never sends it today).
-        qs = Contact.objects.prefetch_related('persons')
+        # `id` keeps same-named contacts from moving between pages.
+        qs = Contact.objects.prefetch_related('persons').order_by('name', 'id')
         if self.action != 'list':
             # Detail / update / delete — keep the soft-deleted rows
             # reachable so PATCH on a soft-deleted row returns 404

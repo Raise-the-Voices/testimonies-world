@@ -46,10 +46,10 @@ Python keeps only the second assignment. The class attribute is therefore `[IsAu
 
 | Line | Key | Value | Severity |
 |---|---|---|---|
-| `backend/.env:2` | `SECRET_KEY` | `LFYaVMDjkPFTdGgXQ_x2Bq5fpr9OKX25tF463KXR39o7xXlzHVCRwWZxEiBWEj-yOwE` (50-char high-entropy) | C — forge Django sessions |
+| `backend/.env:2` | `SECRET_KEY` | `<redacted>` | C — forge Django sessions |
 | `backend/.env:14-15` | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | real-looking OAuth credentials | C if prod |
 | `backend/.env:19` | `ENABLE_E2E_TEST_AUTH` | `True` | C — flips on `/__test__/login/` |
-| `backend/.env:20` | `TESTIMONIAL_E2E_AUTH_TOKEN` | `NPiJ-7mxxOC5SEsfWWCz1jU2N9WQTHvviyQjLqqgNhI` | C — token for `/__test__/login/` |
+| `backend/.env:20` | `TESTIMONIAL_E2E_AUTH_TOKEN` | `<redacted>` | C — token for `/__test__/login/` |
 
 `.env.example` correctly sets `ENABLE_E2E_TEST_AUTH=False`. The on-disk file overrides it to True. Combined with the token, anyone with read on the file (or a backup of it) can `POST /__test__/login/ {"username":"admin"}` and become admin without password.
 
@@ -59,10 +59,10 @@ Python keeps only the second assignment. The class attribute is therefore `[IsAu
 
 `CLAUDE.md:20` and `README.md:53`:
 ```
-Django admin: demos.linkedtrust.us/testimonies/admin/ (admin / tw-admin-2026)
+Django admin: demos.linkedtrust.us/testimonies/admin/ (admin / <redacted>)
 ```
 
-Anyone hitting `https://demos.linkedtrust.us/testimonies/admin/` with `admin / tw-admin-2026` is in. The README also documents the demo creds in `pass: tw-admin-2026` form on line 53. **If this is the prod URL** (the host is `demos.linkedtrust.us`, not `cases.raisethevoices.org`), the repo ships the keys to the kingdom.
+Anyone hitting `https://demos.linkedtrust.us/testimonies/admin/` with `admin / <redacted>` is in. The README also documents the demo creds in `pass: <redacted>` form on line 53. **If this is the prod URL** (the host is `demos.linkedtrust.us`, not `cases.raisethevoices.org`), the repo ships the keys to the kingdom.
 
 **Fix:** rotate the admin password; remove both lines from CLAUDE.md / README.md; move demo creds to a sealed onboarding doc.
 
@@ -308,7 +308,7 @@ Added every render with no cleanup.
 
 1. **C-1** Delete `backend/casework/views.py:33`. Re-run `tests/test_auth.py` and add a regression test that asserts `CaseworkRecordViewSet.permission_classes == [IsAuthenticated, IsAdvocate]`.
 2. **C-2** Verify whether `backend/.env` is the live prod `.env`. If yes: rotate `SECRET_KEY`, `GOOGLE_CLIENT_SECRET`, `TESTIMONIAL_E2E_AUTH_TOKEN`; set `ENABLE_E2E_TEST_AUTH=False`. If no: ensure prod uses a vault/sops-managed `.env`.
-3. **C-3** Rotate the `admin` Django user password. Remove `admin / tw-admin-2026` from CLAUDE.md and README.md. Move demo creds to a sealed onboarding doc.
+3. **C-3** Rotate the `admin` Django user password. Remove `admin / <redacted>` from CLAUDE.md and README.md. Move demo creds to a sealed onboarding doc.
 4. **H-1** Add `--radius-control` to `frontend/src/app.css:91`. Eyeball the affected pages to confirm corners return.
 5. **H-8** Set `SCRIPT_NAME=/testimonies` in deployed `.env`. Extend `deploy.sh` smoke test to hit `/testimonies/api/...` and `/testimonies/static/...`.
 
@@ -355,7 +355,7 @@ Added every render with no cleanup.
 
 1. **C-1** Advocate role gate silently dropped on `CaseworkRecordViewSet` — any volunteer can read/write every casework record. (`casework/views.py:32-33`)
 2. **C-2** `ENABLE_E2E_TEST_AUTH=True` + a real token in `backend/.env:19-20` — anyone with file read can become admin via `/__test__/login/`.
-3. **C-3** Production admin credentials committed in `CLAUDE.md:20` and `README.md:53` (`admin / tw-admin-2026`).
+3. **C-3** Production admin credentials committed in `CLAUDE.md:20` and `README.md:53` (`admin / <redacted>`).
 4. **H-7** `audit.yml` Lighthouse CI does nothing despite its name — branch-protection perf gate is silent.
 5. **H-8** `SCRIPT_NAME` empty in `.env` — nginx routing for static/media/api silently broken in prod; smoke test doesn't catch it.
 

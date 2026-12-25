@@ -72,6 +72,7 @@
 		{title}
 		{message}
 		{kind}
+		headingLevel={1}
 		retry={isTransient ? retry : undefined}
 		back={{ href: `${base}/`, label: 'Back to home' }}
 	/>

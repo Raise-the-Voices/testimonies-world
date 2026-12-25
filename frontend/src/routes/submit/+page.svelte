@@ -928,7 +928,7 @@
 						class="draft-discard-btn"
 						data-testid="submit-discard-draft"
 						onclick={discardDraft}
-						aria-label="Discard saved draft and clear the form"
+						aria-label="Discard draft and clear the form"
 					>
 						Discard draft
 					</button>
@@ -1194,7 +1194,7 @@
 					<div class="field">
 						<label for="rough_location">
 							Location
-							<span class="privacy-dot privacy-dot-public" aria-label="Public"></span>
+							<span class="privacy-dot privacy-dot-public" aria-hidden="true"></span>
 							<span class="visually-hidden">(public)</span>
 						</label>
 						<input
@@ -1208,7 +1208,7 @@
 					<div class="field">
 						<label for="precise_location">
 							Precise Location
-							<span class="privacy-dot privacy-dot-private" aria-label="Private"></span>
+							<span class="privacy-dot privacy-dot-private" aria-hidden="true"></span>
 							<span class="visually-hidden">(private)</span>
 						</label>
 						<input
@@ -1561,7 +1561,7 @@
 					<div class="field">
 						<label for="source_attr">
 							Source Attribution
-							<span class="privacy-dot privacy-dot-public" aria-label="Public"></span>
+							<span class="privacy-dot privacy-dot-public" aria-hidden="true"></span>
 							<span class="visually-hidden">(public)</span>
 						</label>
 						<input
@@ -1575,7 +1575,7 @@
 					<div class="field">
 						<label for="reporter_name">
 							Reporter Name
-							<span class="privacy-dot privacy-dot-private" aria-label="Private"></span>
+							<span class="privacy-dot privacy-dot-private" aria-hidden="true"></span>
 							<span class="visually-hidden">(private)</span>
 						</label>
 						<input
@@ -1590,7 +1590,7 @@
 					<div class="field">
 						<label for="reporter_contact">
 							Reporter Contact
-							<span class="privacy-dot privacy-dot-private" aria-label="Private"></span>
+							<span class="privacy-dot privacy-dot-private" aria-hidden="true"></span>
 							<span class="visually-hidden">(private)</span>
 						</label>
 						<input

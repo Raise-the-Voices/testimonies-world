@@ -65,7 +65,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 	{#if !(data.user?.authenticated ?? $user.authenticated)}
 		<p class="muted">Please <a href="{base}/accounts/google/login/?next={base}/settings">log in</a> to manage settings.</p>
 	{:else if loading}
-		<div class="settings-skeleton" aria-label="Loading preferences">
+		<div class="settings-skeleton" role="status" aria-label="Loading preferences">
 			<Skeleton variant="rect" width="100%" height="4rem" />
 			<Skeleton variant="rect" width="100%" height="4rem" />
 		</div>
@@ -82,6 +82,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 				<label class="switch">
 					<input
 						type="checkbox"
+						aria-label="Email notifications"
 						bind:checked={prefs.notify_email}
 					/>
 					<span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
@@ -99,6 +100,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 				<label class="switch">
 					<input
 						type="checkbox"
+						aria-label="In-app notifications"
 						bind:checked={prefs.notify_inapp}
 					/>
 					<span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>

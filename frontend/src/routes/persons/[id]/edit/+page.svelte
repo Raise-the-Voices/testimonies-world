@@ -279,8 +279,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 				baseData.age_at_incident = null;
 			}
 			baseData.occupation = occupation.trim();
-			if (legalName.trim()) baseData.legal_name = legalName.trim();
-			else baseData.legal_name = null;
+			baseData.legal_name = legalName.trim(); // '' when blank: the API rejects null
 			if (aliases.length) baseData.aliases = aliases.join(', ');
 			else baseData.aliases = '';
 			if (qualityTier !== '') baseData.quality_tier = qualityTier;
@@ -362,7 +361,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 <div class="container">
 	{#if loading}
-		<div class="edit-skeleton" aria-label="Loading case">
+		<div class="edit-skeleton" role="status" aria-label="Loading case">
 			<Skeleton variant="circle" width="180px" height="180px" />
 			<Skeleton variant="text-block" lines={6} />
 			<Skeleton variant="rect" width="100%" height="8rem" />

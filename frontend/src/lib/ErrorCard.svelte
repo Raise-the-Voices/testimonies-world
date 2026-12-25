@@ -38,6 +38,8 @@
 		retry?: () => void;
 		back?: { href: string; label?: string };
 		compact?: boolean;
+		/** Heading level of the title; the full-page error route uses 1. */
+		headingLevel?: 1 | 2 | 3;
 	}
 
 	let {
@@ -47,6 +49,7 @@
 		retry,
 		back,
 		compact = false,
+		headingLevel = 3,
 	}: Props = $props();
 
 	const iconName: IconName = $derived(
@@ -72,7 +75,7 @@
 		<Icon name={iconName} size={20} />
 	</span>
 	<div class="error-card-body">
-		<h3 class="error-card-title">{title}</h3>
+		<svelte:element this={`h${headingLevel}`} class="error-card-title">{title}</svelte:element>
 		{#if message}
 			<p class="error-card-message">{message}</p>
 		{/if}

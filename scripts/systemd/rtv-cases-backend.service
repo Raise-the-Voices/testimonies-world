@@ -55,6 +55,12 @@ CPUQuota=100%
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
+# strict makes the whole disk read-only, so every directory Django writes
+# uploads to must be listed. "-" tolerates one that does not exist yet
+# (deploy.sh creates them).
+ReadWritePaths=-/opt/rtv-cases/backend/media
+ReadWritePaths=-/opt/rtv-cases/backend/public_media
+ReadWritePaths=-/opt/rtv-cases/backend/sensitive_media
 ProtectHome=true
 
 [Install]

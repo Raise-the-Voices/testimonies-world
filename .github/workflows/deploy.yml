@@ -237,9 +237,12 @@ jobs:
             git checkout origin/main -- \
               backend/requirements.txt \
               backend/cases/ \
+              backend/casework/ \
+              backend/contacts/ \
               backend/testimonies/ \
               backend/manage.py \
               frontend/.env.production \
+              scripts/backup_db.sh \
               scripts/deploy.sh \
               scripts/nginx/rtv-cases \
               scripts/systemd/

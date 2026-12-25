@@ -121,12 +121,14 @@ export const personWriteRequestSchema = z
 		gender: genderEnum.optional(),
 		last_known_date: dateString,
 		age_at_incident: z.number().int().min(0).max(150).optional(),
-		occupation: z.string().trim().max(255, 'Occupation is too long (max 255 characters).'),
-		legal_name: z.string().trim().max(255, 'Legal name is too long (max 255 characters).'),
+		// The form leaves blank optional fields out of the payload, so these
+		// must accept a missing key.
+		occupation: z.string().trim().max(255, 'Occupation is too long (max 255 characters).').optional(),
+		legal_name: z.string().trim().max(255, 'Legal name is too long (max 255 characters).').optional(),
 		aliases: aliasesField,
 		quality_tier: qualityTier,
-		medical_notes: z.string().trim().max(5000, 'Medical notes are too long (max 5000 characters).'),
-		authoritative_source: z.string().trim().max(255, 'Authoritative source is too long (max 255 characters).'),
+		medical_notes: z.string().trim().max(5000, 'Medical notes are too long (max 5000 characters).').optional(),
+		authoritative_source: z.string().trim().max(255, 'Authoritative source is too long (max 255 characters).').optional(),
 		authoritative_url: z
 			.string()
 			.trim()

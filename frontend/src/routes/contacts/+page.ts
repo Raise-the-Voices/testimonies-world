@@ -8,16 +8,16 @@
 // SSR returns 401 before the layout's `loadSession()` has hydrated,
 // which the page recovers from with an `onMount` retry.
 import { base } from '$app/paths';
+import { allPages } from '$lib/allPages';
 import type { Paginated, Contact } from '$lib/types';
 
 export async function load({ fetch }) {
     try {
-        const res = await fetch(`${base}/api/contacts/`);
-        if (!res.ok) {
-            return { contacts: [] as Contact[], error: `HTTP ${res.status}` };
-        }
-        const data = (await res.json()) as Paginated<Contact> | Contact[];
-        const contacts = Array.isArray(data) ? data : data.results ?? [];
+        const contacts = await allPages<Contact>(async (page) => {
+            const res = await fetch(`${base}/api/contacts/?page=${page}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return (await res.json()) as Paginated<Contact> | Contact[];
+        });
         return { contacts, error: null };
     } catch (e) {
         return {

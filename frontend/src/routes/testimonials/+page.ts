@@ -10,6 +10,13 @@ import type { Paginated } from '$lib/types';
 
 import type { TestimonialPublic } from '$lib/api/generated/endpoints.schemas';
 
+/** Link to the previous / next page of published rows, keeping other params. */
+function pageHref(url: URL, step: number): string {
+	const params = new URLSearchParams(url.searchParams);
+	params.set('page', String((Number(params.get('page')) || 1) + step));
+	return `${base}/testimonials?${params}`;
+}
+
 export async function load({ fetch, url }) {
 	const searchParams = url.searchParams;
 	const params: Record<string, string> = { status: 'published' };
@@ -34,12 +41,16 @@ export async function load({ fetch, url }) {
 		return {
 			testimonials: data.results ?? [],
 			count: data.count ?? 0,
+			prevHref: data.previous ? pageHref(url, -1) : null,
+			nextHref: data.next ? pageHref(url, 1) : null,
 			error: res.ok ? null : `HTTP ${res.status}`,
 		};
 	} catch (e) {
 		return {
 			testimonials: [],
 			count: 0,
+			prevHref: null,
+			nextHref: null,
 			error: e instanceof Error ? e.message : 'Could not load testimonials.',
 		};
 	}

@@ -2,7 +2,7 @@ import logging
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, IntegerField, Max, Q, When
+from django.db.models import Case, Count, IntegerField, Max, Prefetch, Q, When
 from django.db.models.functions import Lower
 from django.http import (
     FileResponse, HttpResponse, HttpResponseForbidden, HttpResponseNotFound,
@@ -26,6 +26,11 @@ from .models import AuditLog, CaseCategory, CaseEvent, FamilyRelationship, Media
 from .permissions import IsVolunteer, IsVolunteerRole
 from contacts.permissions import IsAdvocate
 from .throttles import ActionScopedThrottle
+from .visibility import (
+    can_view_private, media_prefetch, person_detail_prefetches,
+    reports_prefetch, visible_media, visible_persons, visible_relationships,
+    visible_reports, visible_sources,
+)
 from . import adoption
 from .adoption import AdoptionStateSerializer
 from .attention import AttentionEntrySerializer, attention_entries
@@ -310,11 +315,8 @@ class PersonViewSet(viewsets.ModelViewSet):
         # every retrieve. Without these, a single person-detail request
         # triggered ~5 follow-up queries (reports, media_files, both
         # relationship sides, and the related Person on the other end of
-        # each relationship). Trade-off: anonymous viewers also fetch
-        # private reports + their media and then filter in Python in
-        # PersonDetailSerializer.get_reports. For low-cardinality case
-        # records this over-fetch is cheaper than per-row queries; if
-        # profiling shows otherwise, gate the prefetch on auth.
+        # each relationship). The prefetches in visibility.py load only
+        # the rows this request may see.
         #
         # `select_related('created_by')` collapses the FK to User
         # (rendered as `created_by` in both PersonListSerializer and
@@ -329,12 +331,7 @@ class PersonViewSet(viewsets.ModelViewSet):
         # reports/relationships on those endpoints was a per-page
         # tax with no consumer.
         #
-        # For anonymous viewers we also use a Prefetch with a
-        # filtered queryset so the `is_private=False` filter in
-        # PersonDetailSerializer.get_reports hits the cache instead
-        # of issuing a per-row query.
-        from django.db.models import Prefetch
-        qs = Person.objects.select_related('created_by')
+        qs = visible_persons(self.request).select_related('created_by')
         # The `list` action renders `report_count` on
         # PersonListSerializer. We compute it in Python from the
         # `reports` prefetch in the serializer (see
@@ -354,44 +351,13 @@ class PersonViewSet(viewsets.ModelViewSet):
             # also reads the reports table, so we prefetch reports
             # there too. Skip reports__media_files and the two
             # relationship sides — those are detail-only.
+            qs = qs.prefetch_related('categories', media_prefetch(self.request))
             if self.action in ('watchdog', 'related'):
-                qs = qs.prefetch_related('categories', 'media_files', 'reports')
-            else:
-                qs = qs.prefetch_related('categories', 'media_files')
+                qs = qs.prefetch_related(reports_prefetch(self.request))
         else:
             # list / retrieve / create / update / partial_update /
             # destroy — PersonDetailSerializer walks everything.
-            if not self.request.user.is_authenticated:
-                public_reports = Prefetch(
-                    'reports',
-                    queryset=Report.objects.filter(is_private=False),
-                )
-                qs = qs.prefetch_related(
-                    'categories',
-                    public_reports,
-                    'reports__media_files',
-                    'media_files',
-                    # Power PersonDetailSerializer.get_status_history —
-                    # timeline_events is filtered in Python by event_kind,
-                    # so a flat prefetch is fine (CaseEvent indexes person
-                    # + event_date, models.py:1063, so the prefetch is a
-                    # single index scan per person).
-                    'timeline_events',
-                    'relationships_as_a__person_b',
-                    'relationships_as_b__person_a',
-                )
-            else:
-                qs = qs.prefetch_related(
-                    'categories',
-                    'reports',
-                    'reports__media_files',
-                    'media_files',
-                    'timeline_events',
-                    'relationships_as_a__person_b',
-                    'relationships_as_b__person_a',
-                )
-        if not self.request.user.is_authenticated:
-            qs = qs.filter(is_published=True)
+            qs = qs.prefetch_related(*person_detail_prefetches(self.request))
 
         # Sort key backing the `ordering` attribute above. Annotated for
         # EVERY action, not just `list`: GenericAPIView.get_object() runs
@@ -589,7 +555,11 @@ class PersonViewSet(viewsets.ModelViewSet):
         """Persons ordered by urgency — days since last report, weighted by critical status."""
         persons = (
             self.get_queryset()
-            .annotate(last_report_date=Max('reports__date_start'))
+            .annotate(last_report_date=Max(
+                'reports__date_start',
+                filter=None if can_view_private(request)
+                else Q(reports__is_private=False),
+            ))
             .exclude(current_status__in=['released', 'deceased'])
             .order_by('last_report_date')[:50]
             # prefetch AFTER the slice so Django only walks categories
@@ -699,9 +669,7 @@ class PersonViewSet(viewsets.ModelViewSet):
         filter itself is intentionally excluded so the dropdown keeps
         showing every country regardless of which one is selected.
         """
-        qs = Person.objects.all()
-        if not request.user.is_authenticated:
-            qs = qs.filter(is_published=True)
+        qs = visible_persons(request)
 
         # Apply every query param EXCEPT `country` (we're aggregating by
         # country — applying a country filter would only return that
@@ -967,9 +935,38 @@ class ReportFilter(filters.FilterSet):
     date_from = filters.DateFilter(field_name='date_start', lookup_expr='gte')
     date_to = filters.DateFilter(field_name='date_start', lookup_expr='lte')
 
+    # The browsable API renders this as a dropdown of every option, so it
+    # must only offer cases the requester may see.
+    person = filters.ModelChoiceFilter(queryset=visible_persons)
+
     class Meta:
         model = Report
         fields = ['person', 'source_type', 'is_private']
+
+
+class SourceFilter(filters.FilterSet):
+    report = filters.ModelChoiceFilter(queryset=visible_reports)
+
+    class Meta:
+        model = Source
+        fields = ['report', 'source_type', 'is_private']
+
+
+class MediaFilter(filters.FilterSet):
+    person = filters.ModelChoiceFilter(queryset=visible_persons)
+    report = filters.ModelChoiceFilter(queryset=visible_reports)
+
+    class Meta:
+        model = Media
+        # Dict form so `report` exposes BOTH `?report=<id>` and
+        # `?report__isnull=true|false` (standalone vs report-bound media,
+        # used by the "Standalone media" section on /persons/<id>/).
+        fields = {
+            'person': ['exact'],
+            'report': ['exact', 'isnull'],
+            'media_type': ['exact'],
+            'visibility': ['exact'],
+        }
 
 
 class ReportViewSet(viewsets.ModelViewSet):
@@ -1022,14 +1019,14 @@ class ReportViewSet(viewsets.ModelViewSet):
         # ReportSerializer's Person field; `created_by` is rendered by
         # the same serializer (read-only but still in the response) so
         # we add it to the same JOIN.
-        qs = (
-            Report.objects
+        return (
+            visible_reports(self.request)
             .select_related('person', 'created_by')
-            .prefetch_related('media_files', 'sources')
+            .prefetch_related(
+                media_prefetch(self.request),
+                Prefetch('sources', queryset=visible_sources(self.request)),
+            )
         )
-        if not self.request.user.is_authenticated:
-            qs = qs.filter(is_private=False, person__is_published=True)
-        return qs
 
     # --- Authorship gate -------------------------------------------------
 
@@ -1186,13 +1183,11 @@ class SourceViewSet(viewsets.ModelViewSet):
 
     serializer_class = SourceSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsVolunteer]
-    filterset_fields = ['report', 'source_type', 'is_private']
+    filterset_class = SourceFilter
 
     def get_queryset(self):
-        qs = Source.objects.select_related('report', 'report__person')
-        if not self.request.user.is_authenticated:
-            qs = qs.filter(is_private=False, report__is_private=False)
-        return qs
+        return visible_sources(self.request).select_related(
+            'report', 'report__person')
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -1307,9 +1302,9 @@ class MediaPagination(PageNumberPagination):
 class MediaViewSet(viewsets.ModelViewSet):
     """Media CRUD.
 
-    Reads are gated by visibility (see `get_queryset`): anonymous sees only
-    public; authenticated non-advocates see public+restricted; advocates
-    and staff see everything. That's the existing behavior.
+    Reads are gated by visibility (see visibility.py): the public, signed
+    in or not, sees only public; volunteers see public+restricted;
+    advocates and staff see everything.
 
     Permission: `IsAuthenticatedOrReadOnly` — public media remains
     browsable without login (a person detail page with a public photo
@@ -1325,19 +1320,7 @@ class MediaViewSet(viewsets.ModelViewSet):
     # a page big enough to hold a whole case's media. See
     # MediaPagination above.
     pagination_class = MediaPagination
-    # Dict form so the `report` field exposes BOTH `?report=<id>` (exact FK
-    # match) AND `?report__isnull=true|false` (standalone vs report-bound
-    # media). The list-form shortcut only generated exact filters, which
-    # silently ignored `report__isnull=true` and made the global "Standalone
-    # media" section on /persons/<id>/ impossible to scope. django-filter
-    # 25.1 (backend/requirements.txt) supports the dict form natively — no
-    # custom FilterSet subclass required.
-    filterset_fields = {
-        'person': ['exact'],
-        'report': ['exact', 'isnull'],
-        'media_type': ['exact'],
-        'visibility': ['exact'],
-    }
+    filterset_class = MediaFilter
     # Tightened to IsVolunteer to match PersonViewSet / ReportViewSet /
     # FamilyRelationshipViewSet. The previous IsAuthenticatedOrReadOnly
     # gate let any logged-in user (even an authenticated outsider with
@@ -1359,12 +1342,8 @@ class MediaViewSet(viewsets.ModelViewSet):
         # select_related the three FKs that MediaSerializer renders as
         # nested objects (person, report, uploaded_by) so a list view
         # doesn't trigger one query per row per FK.
-        qs = Media.objects.select_related('person', 'report', 'uploaded_by')
-        if not self.request.user.is_authenticated:
-            qs = qs.filter(visibility='public')
-        elif not self.request.user.groups.filter(name__in=['Advocate', 'Admin']).exists():
-            qs = qs.exclude(visibility='sensitive')
-        return qs
+        return visible_media(self.request).select_related(
+            'person', 'report', 'uploaded_by')
 
     def retrieve(self, request, *args, **kwargs):
         # Audit-log sensitive-tier media. The sensitive tier is the
@@ -1507,22 +1486,15 @@ class FamilyRelationshipViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsVolunteer]
 
     def get_queryset(self):
-        qs = (
-            FamilyRelationship.objects
+        # Public viewers only see relationships whose BOTH persons are
+        # published. A relationship between an unpublished draft and a
+        # published case must not leak the unpublished side's name to a
+        # scraper. Volunteers see everything.
+        return (
+            visible_relationships(self.request)
             .select_related('person_a', 'person_b')
             .order_by('id')
         )
-        # Same anon-defense-in-depth pattern as PersonViewSet.get_queryset:
-        # anonymous viewers only see relationships whose BOTH persons are
-        # published. A relationship between an unpublished draft and a
-        # published case must not leak the unpublished side's name to a
-        # scraper. Authenticated volunteers see everything.
-        if not self.request.user.is_authenticated:
-            qs = qs.filter(
-                person_a__is_published=True,
-                person_b__is_published=True,
-            )
-        return qs
     # Family-relationship writes are uncommon (1-2 per case); keep
     # them under the generic mutation cap.
     throttle_classes = [ActionScopedThrottle]
@@ -1614,20 +1586,9 @@ import posixpath
 from django.views import View
 
 
-def _can_view_media(user, media: Media) -> bool:
-    """Mirror MediaViewSet.get_queryset: anonymous sees only public;
-    authenticated non-advocates see public+restricted; advocate/staff
-    see everything. Centralized so the protected-media view and the
-    viewset stay in sync.
-    """
-    if media.visibility == Media.Visibility.PUBLIC:
-        return True
-    if not user.is_authenticated:
-        return False
-    if media.visibility == Media.Visibility.RESTRICTED:
-        return True
-    # SENSITIVE — only advocates or staff.
-    return user.is_staff or user.groups.filter(name='Advocate').exists()
+def _can_view_media(request, media: Media) -> bool:
+    """Same rows as MediaViewSet.get_queryset; see visibility.py."""
+    return visible_media(request).filter(pk=media.pk).exists()
 
 
 class MediaDownloadView(View):
@@ -1703,7 +1664,7 @@ class MediaDownloadView(View):
             except Media.DoesNotExist:
                 return HttpResponseNotFound("Not found.")
 
-            if not _can_view_media(request.user, media):
+            if not _can_view_media(request, media):
                 return HttpResponseForbidden(
                     "You do not have permission to view this media.",
                 )

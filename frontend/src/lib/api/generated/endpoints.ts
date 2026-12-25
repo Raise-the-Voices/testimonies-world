@@ -835,9 +835,9 @@ export const debugRecentPersonsList = async (params?: DebugRecentPersonsListPara
 /**
  * Media CRUD.
 
-Reads are gated by visibility (see `get_queryset`): anonymous sees only
-public; authenticated non-advocates see public+restricted; advocates
-and staff see everything. That's the existing behavior.
+Reads are gated by visibility (see visibility.py): the public, signed
+in or not, sees only public; volunteers see public+restricted;
+advocates and staff see everything.
 
 Permission: `IsAuthenticatedOrReadOnly` — public media remains
 browsable without login (a person detail page with a public photo
@@ -890,9 +890,9 @@ export const mediaList = async (params?: MediaListParams, options?: RequestInit)
 /**
  * Media CRUD.
 
-Reads are gated by visibility (see `get_queryset`): anonymous sees only
-public; authenticated non-advocates see public+restricted; advocates
-and staff see everything. That's the existing behavior.
+Reads are gated by visibility (see visibility.py): the public, signed
+in or not, sees only public; volunteers see public+restricted;
+advocates and staff see everything.
 
 Permission: `IsAuthenticatedOrReadOnly` — public media remains
 browsable without login (a person detail page with a public photo
@@ -939,9 +939,9 @@ export const mediaCreate = async (mediaRequest: MediaRequest, options?: RequestI
 /**
  * Media CRUD.
 
-Reads are gated by visibility (see `get_queryset`): anonymous sees only
-public; authenticated non-advocates see public+restricted; advocates
-and staff see everything. That's the existing behavior.
+Reads are gated by visibility (see visibility.py): the public, signed
+in or not, sees only public; volunteers see public+restricted;
+advocates and staff see everything.
 
 Permission: `IsAuthenticatedOrReadOnly` — public media remains
 browsable without login (a person detail page with a public photo
@@ -987,9 +987,9 @@ export const mediaRetrieve = async (id: number, options?: RequestInit): Promise<
 /**
  * Media CRUD.
 
-Reads are gated by visibility (see `get_queryset`): anonymous sees only
-public; authenticated non-advocates see public+restricted; advocates
-and staff see everything. That's the existing behavior.
+Reads are gated by visibility (see visibility.py): the public, signed
+in or not, sees only public; volunteers see public+restricted;
+advocates and staff see everything.
 
 Permission: `IsAuthenticatedOrReadOnly` — public media remains
 browsable without login (a person detail page with a public photo
@@ -1037,9 +1037,9 @@ export const mediaUpdate = async (id: number,
 /**
  * Media CRUD.
 
-Reads are gated by visibility (see `get_queryset`): anonymous sees only
-public; authenticated non-advocates see public+restricted; advocates
-and staff see everything. That's the existing behavior.
+Reads are gated by visibility (see visibility.py): the public, signed
+in or not, sees only public; volunteers see public+restricted;
+advocates and staff see everything.
 
 Permission: `IsAuthenticatedOrReadOnly` — public media remains
 browsable without login (a person detail page with a public photo
@@ -1087,9 +1087,9 @@ export const mediaPartialUpdate = async (id: number,
 /**
  * Media CRUD.
 
-Reads are gated by visibility (see `get_queryset`): anonymous sees only
-public; authenticated non-advocates see public+restricted; advocates
-and staff see everything. That's the existing behavior.
+Reads are gated by visibility (see visibility.py): the public, signed
+in or not, sees only public; volunteers see public+restricted;
+advocates and staff see everything.
 
 Permission: `IsAuthenticatedOrReadOnly` — public media remains
 browsable without login (a person detail page with a public photo

@@ -436,7 +436,8 @@ class TestimonialViewSet(viewsets.ModelViewSet):
             )
 
         return Response(
-            TestimonialInternalSerializer(instance).data,
+            TestimonialInternalSerializer(
+                instance, context=self.get_serializer_context()).data,
             status=status.HTTP_200_OK,
         )
 

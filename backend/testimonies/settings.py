@@ -642,6 +642,7 @@ ACCOUNT_LOGOUT_ON_GET = True
 # friendly error rather than silently creating an account.
 SOCIALACCOUNT_AUTO_SIGNUP = False
 SOCIALACCOUNT_ADAPTER = 'cases.adapters.CustomSocialAccountAdapter'
+ACCOUNT_ADAPTER = 'cases.adapters.CustomAccountAdapter'
 
 # Google OAuth — configure client_id and secret in Django admin → Social Applications
 SOCIALACCOUNT_PROVIDERS = {

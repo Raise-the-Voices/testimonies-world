@@ -4,6 +4,7 @@
 	import { page } from '$app/stores';
 	import { replaceState } from '$app/navigation';
 	import { user, isAdvocate } from '$lib/session';
+	import { allPages } from '$lib/allPages';
 	import { getContacts, deleteContact } from '$lib/api';
 	import Banner from '$lib/Banner.svelte';
 	import ConfirmModal from '$lib/ConfirmModal.svelte';
@@ -131,8 +132,7 @@
 		try {
 			const params: Record<string, string> = {};
 			if (filterRole) params.role = filterRole;
-			const data = await getContacts(params);
-			contacts = Array.isArray(data) ? data : data.results ?? [];
+			contacts = await allPages((page) => getContacts({ ...params, page: String(page) }));
 		} catch (e: unknown) {
 			console.error(e);
 			error = e instanceof Error ? e.message : 'Failed to load contacts.';
@@ -244,7 +244,7 @@
 			</div>
 
 			{#if loading}
-				<div class="contacts-skeleton" aria-busy="true" aria-label="Loading contacts">
+				<div class="contacts-skeleton" aria-busy="true" role="status" aria-label="Loading contacts">
 					{#each Array.from({ length: 6 }, (_, i) => i) as i (i)}
 						<Skeleton variant="table-row" cols={6} />
 					{/each}
@@ -649,6 +649,7 @@
 		.contacts-table td {
 			display: block;
 			width: 100%;
+			min-width: 0; /* undo the desktop minimum, or values sit off-screen */
 		}
 		.contacts-table thead {
 			display: none;
