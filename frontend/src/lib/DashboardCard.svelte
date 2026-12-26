@@ -8,15 +8,13 @@
     - StatusBreakdown card
     - any future section
 
-  Variant props match the existing card-error / card-empty conventions
-  from app.css (the same `border-left: 3px solid var(--color-...)`
-  pattern used by /statistics and /watchdog error/empty states).
+  An error or empty section reads as one from its words, not from a colour.
 -->
 <script lang="ts">
 	interface Props {
 		title?: string;
 		subtitle?: string;
-		/** Visual variant - overrides the left-border accent. */
+		/** What the section holds. */
 		variant?: 'default' | 'error' | 'empty';
 		/** Optional trailing slot rendered in the header right side
 		 *  (typically a Refresh button or a "View all ->" link). */
@@ -57,46 +55,29 @@
 </section>
 
 <style>
-	.dashboard-card {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-left: 3px solid var(--color-primary-light);
-		border-radius: var(--radius-card);
-		box-shadow: var(--shadow-card);
-		padding: 1.25rem 1.5rem;
-	}
-	.card-error {
-		border-left-color: var(--color-danger);
-	}
-	.card-empty {
-		border-left-color: var(--color-success);
-	}
-
 	.card-header {
 		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 1rem;
 		flex-wrap: wrap;
-		margin-bottom: 1rem;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0 1rem;
+		margin-bottom: 0.9rem;
 	}
 	.card-titles {
 		min-width: 0;
 	}
 	.card-title {
 		margin: 0;
-		font-size: 1.05rem;
-		font-weight: 600;
-		color: var(--color-text);
+		font-size: 1.5rem;
 	}
 	.card-subtitle {
-		margin: 0.2rem 0 0 0;
-		font-size: 0.88rem;
+		margin: 0.2rem 0 0;
 		color: var(--color-text-muted);
-		max-width: var(--max-w-prose);
 	}
-	.card-trailing {
-		flex-shrink: 0;
+	.card-error {
+		padding: 1.25rem 1.5rem;
+		border: 1px solid var(--color-danger-border);
+		border-radius: var(--radius-card);
+		background: var(--color-danger-bg);
 	}
-
-	</style>
+</style>

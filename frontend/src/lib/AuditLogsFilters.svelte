@@ -51,12 +51,11 @@
 </script>
 
 <div class="filters" aria-label="Audit log filters">
-	<div class="filter-grid">
+	<div class="filter-bar">
 		<label class="field">
-			<span class="field-label">User</span>
+			<span class="form-label">User</span>
 			<input
 				type="text"
-				class="input"
 				placeholder="username"
 				bind:value={username}
 				onblur={oncommit}
@@ -65,8 +64,8 @@
 			/>
 		</label>
 		<label class="field">
-			<span class="field-label">Action</span>
-			<select class="select" bind:value={action} onchange={oncommit}>
+			<span class="form-label">Action</span>
+			<select bind:value={action} onchange={oncommit}>
 				<option value="">Any</option>
 				{#each ACTIONS as a (a)}
 					<option value={a}>{a}</option>
@@ -74,8 +73,8 @@
 			</select>
 		</label>
 		<label class="field">
-			<span class="field-label">Target type</span>
-			<select class="select" bind:value={targetType} onchange={oncommit}>
+			<span class="form-label">Target type</span>
+			<select bind:value={targetType} onchange={oncommit}>
 				<option value="">Any</option>
 				{#each TARGET_TYPES as t (t)}
 					<option value={t}>{t}</option>
@@ -83,10 +82,9 @@
 			</select>
 		</label>
 		<label class="field">
-			<span class="field-label">Search</span>
+			<span class="form-label">Search</span>
 			<input
 				type="text"
-				class="input"
 				placeholder="details, IP, username…"
 				bind:value={search}
 				onblur={oncommit}
@@ -95,19 +93,17 @@
 			/>
 		</label>
 		<label class="field">
-			<span class="field-label">From</span>
+			<span class="form-label">From</span>
 			<input
 				type="datetime-local"
-				class="input"
 				bind:value={timestampAfter}
 				onchange={oncommit}
 			/>
 		</label>
 		<label class="field">
-			<span class="field-label">To</span>
+			<span class="form-label">To</span>
 			<input
 				type="datetime-local"
-				class="input"
 				bind:value={timestampBefore}
 				onchange={oncommit}
 			/>
@@ -123,56 +119,7 @@
 </div>
 
 <style>
-	.filters {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-	.filter-grid {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.75rem;
-	}
-	@media (min-width: 900px) {
-		.filter-grid {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-	@media (min-width: 1200px) {
-		.filter-grid {
-			grid-template-columns: repeat(6, minmax(0, 1fr));
-		}
-	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-		min-width: 0;
-	}
-	.field-label {
-		font-size: 0.72rem;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
-		color: var(--color-text-muted);
-	}
-	.input,
-	.select {
-		font: inherit;
-		padding: 0.45rem 0.6rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		min-width: 0;
-	}
-	.input:focus-visible,
-	.select:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-		border-color: var(--color-primary);
-	}
 	.filter-actions {
-		display: flex;
-		justify-content: flex-end;
+		margin-top: 1rem;
 	}
 </style>

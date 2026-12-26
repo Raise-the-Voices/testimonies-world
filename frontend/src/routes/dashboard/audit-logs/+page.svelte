@@ -241,23 +241,22 @@
 		<div>
 			<h1>Audit log</h1>
 			<p class="page-subtitle">
-				Staff-only record of every CRUD action on sensitive viewsets. Filter by user,
-				action, target type, or time range.
+				Who saw or changed sensitive information. Staff only.
 			</p>
 		</div>
 		{#if showAdminLink}
 			<!-- The old link targeted /admin/cases/auditlog/, which 404'd —
 			     this app has no Django admin route. Point it at the only
 			     valid audit-log target: the page the user is already on.
-			     The "Django admin →" label is now misleading and should be
+			     The "Django admin" label is now misleading and should be
 			     reworked in a follow-up if a real admin shortcut is wanted. -->
 			<a
 				href="{base}/dashboard/audit-logs"
-				class="admin-link"
+				class="section-link"
 				rel="noopener"
 				title="Open the audit log page"
 			>
-				Django admin →
+				Django admin
 			</a>
 		{/if}
 	</header>
@@ -269,10 +268,7 @@
 			kind={data.errorKind === 'auth' ? 'auth' : 'network'}
 		/>
 	{:else if data.logs && Array.isArray(data.logs.results)}
-		<DashboardCard
-			title="Filters"
-			subtitle="URL syncs as you change filters — shareable, refresh-safe."
-		>
+		<DashboardCard title="Filters">
 			<AuditLogsFilters
 				bind:username
 				bind:action
@@ -336,11 +332,9 @@
 						>
 							‹ Prev
 						</button>
-						<div class="pagination-indicator">
+						<div class="page-indicator">
 							Page <strong>{currentPage}</strong> of <strong>{totalPages}</strong>
-							<span class="pagination-range">
-								— showing <strong>{showingFrom}–{showingTo}</strong> of <strong>{data.logs.count}</strong>
-							</span>
+							<span class="muted">({showingFrom} to {showingTo} of {data.logs.count})</span>
 						</div>
 						<button
 							type="button"
@@ -388,144 +382,29 @@
 
 <style>
 	.audit-page {
-		width: 100%;
-		max-width: var(--max-w-page);
-		margin: 0 auto;
 		display: flex;
 		flex-direction: column;
-		gap: 1.5rem;
+		gap: 2rem;
 	}
-
-	.page-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-end;
-		gap: 1rem;
-		flex-wrap: wrap;
-		padding-bottom: 0.75rem;
-		border-bottom: 1px solid var(--color-border-light);
-	}
-	.page-header h1 {
-		margin: 0 0 0.25rem 0;
-		font-size: 1.5rem;
-		color: var(--color-primary);
-	}
-	.admin-link {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		font-size: 0.85rem;
-		color: var(--color-primary);
-		text-decoration: none;
-		padding: 0.35rem 0.7rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-input);
-	}
-	.admin-link:hover {
-		border-color: var(--color-primary);
-		text-decoration: underline;
-	}
-	.page-subtitle {
+	.audit-page > .page-header {
 		margin: 0;
-		font-size: 0.95rem;
-		color: var(--color-text-muted);
-		max-width: var(--max-w-prose);
 	}
-
-	/* activity-feed owns the list layout; .activity-item owns each row.
-	   Both are re-extracted from ActivityItem to keep the same render
-	   shape on this page even if a future refactor moves the component. */
-	.activity-feed {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-
 	.empty {
 		margin: 0;
-		padding: 1.5rem 0;
-		text-align: center;
 		color: var(--color-text-muted);
-		font-size: 0.95rem;
-	}
-	.empty-total {
-		color: var(--color-text-muted);
-		font-size: 0.85rem;
-		font-variant-numeric: tabular-nums;
-	}
-
-	/* Pagination nav: prev / indicator / next on the top row, page-size
-	   + jump inputs on the second row. Same shape as /persons and
-	   /reports so reviewers don't relearn the controls per page.
-	   flex-wrap keeps it readable on narrow viewports. */
-	.pagination {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		flex-wrap: wrap;
-		margin-top: 0.85rem;
-		padding-top: 0.85rem;
-		border-top: 1px solid var(--color-border-light);
-	}
-	.pagination-indicator {
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-		font-variant-numeric: tabular-nums;
-		flex: 1 1 auto;
-		text-align: center;
-		min-width: 12rem;
-	}
-	.pagination-indicator strong {
-		color: var(--color-text);
-	}
-	.pagination-range {
-		color: var(--color-text-muted);
-		margin-left: 0.35rem;
 	}
 	.pagination-extras {
+		flex: 1 0 100%;
 		display: flex;
-		gap: 1rem;
 		flex-wrap: wrap;
-		align-items: flex-end;
-		flex-basis: 100%;
-		justify-content: flex-end;
+		gap: 1rem;
 	}
 	.pagination-extras-field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
+		width: 8.5rem;
+		margin: 0;
 	}
 	.pagination-extras-label {
-		font-size: 0.7rem;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
-		color: var(--color-text-muted);
+		display: block;
+		margin-bottom: 0.35rem;
 	}
-	.pagination-extras .input,
-	.pagination-extras .select {
-		font: inherit;
-		padding: 0.35rem 0.5rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		min-width: 4.5rem;
-	}
-	.pagination-extras .input {
-		max-width: 6rem;
-	}
-	.pagination-extras .input:focus-visible,
-	.pagination-extras .select:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-		border-color: var(--color-primary);
-	}
-	.btn[disabled] {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	</style>
+</style>
