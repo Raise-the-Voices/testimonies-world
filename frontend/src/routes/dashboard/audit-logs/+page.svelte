@@ -241,7 +241,8 @@
 		<div>
 			<h1>Audit log</h1>
 			<p class="page-subtitle">
-				Who saw or changed sensitive information. Staff only.
+				Staff-only record of every CRUD action on sensitive viewsets. Filter by user, action,
+				target type, or time range.
 			</p>
 		</div>
 		{#if showAdminLink}
@@ -256,7 +257,7 @@
 				rel="noopener"
 				title="Open the audit log page"
 			>
-				Django admin
+				Django admin →
 			</a>
 		{/if}
 	</header>
@@ -268,7 +269,10 @@
 			kind={data.errorKind === 'auth' ? 'auth' : 'network'}
 		/>
 	{:else if data.logs && Array.isArray(data.logs.results)}
-		<DashboardCard title="Filters">
+		<DashboardCard
+			title="Filters"
+			subtitle="URL syncs as you change filters — shareable, refresh-safe."
+		>
 			<AuditLogsFilters
 				bind:username
 				bind:action
@@ -334,7 +338,7 @@
 						</button>
 						<div class="page-indicator">
 							Page <strong>{currentPage}</strong> of <strong>{totalPages}</strong>
-							<span class="muted">({showingFrom} to {showingTo} of {data.logs.count})</span>
+							<span class="muted">— showing {showingFrom}–{showingTo} of {data.logs.count}</span>
 						</div>
 						<button
 							type="button"

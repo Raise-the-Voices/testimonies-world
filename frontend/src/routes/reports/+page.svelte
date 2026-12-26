@@ -244,17 +244,19 @@
 <div class="reports-page">
 	{#if !isVolunteer(currentUser)}
 		<LoginRequired
-			title="Reports"
-			message="Only volunteers can see the full list of reports. Log in to continue."
+			message="You must be logged in as a volunteer to view the global reports feed."
 			next="/reports"
 		/>
 	{:else}
 		<header class="page-header">
 			<div>
 				<h1>Reports</h1>
-				<p class="page-subtitle">Every report on every case, newest first.</p>
+				<p class="page-subtitle">
+					Every report across every case, newest first. Use the filters to
+					narrow by source, date, or free-text search.
+				</p>
 			</div>
-			<button type="button" class="btn" onclick={openAddForm}>Add report</button>
+			<button type="button" class="btn" onclick={openAddForm}>Add Report</button>
 		</header>
 
 		<!-- Partial-failure banner: shown when the report itself saved
@@ -284,7 +286,7 @@
 				<input
 					id="reports-search"
 					type="search"
-					placeholder="Words in the report"
+					placeholder="Search narrative or attribution…"
 					bind:value={searchText}
 					oninput={onSearchInput}
 				/>
@@ -382,7 +384,7 @@
 										<strong>
 											<time datetime={r.date_start}>{formatDate(r.date_start)}</time>
 											{#if r.date_end && r.date_end !== r.date_start}
-												to <time datetime={r.date_end}>{formatDate(r.date_end)}</time>
+												— <time datetime={r.date_end}>{formatDate(r.date_end)}</time>
 											{/if}
 										</strong>
 									{:else}
@@ -391,21 +393,23 @@
 										</strong>
 									{/if}
 									<span class="muted">{sourceTypeLabels[r.source_type] ?? r.source_type}</span>
+									{#if r.is_private}
+										<span class="private-mark"><Icon name="lock" size={15} /> Private</span>
+									{:else}
+										<span class="muted">Public</span>
+									{/if}
 								</div>
 
 								<div class="record-main">
-									<h2 class="report-title">{title}</h2>
+									<h3 class="report-title">{title}</h3>
 									{#if snippet.text}<p>{snippet.text}</p>{/if}
-									<p class="report-facts">
-										{#if r.rough_location}<span>{r.rough_location}</span>{/if}
-										{#if mc > 0}<span>{mc} {mc === 1 ? 'link' : 'links'}</span>{/if}
-										{#if sc > 0}<span>{sc} {sc === 1 ? 'source' : 'sources'}</span>{/if}
-										{#if r.is_private}
-											<span class="private-mark"><Icon name="lock" size={15} /> Private</span>
-										{:else}
-											<span>Public</span>
-										{/if}
-									</p>
+									{#if mc > 0 || sc > 0 || r.rough_location}
+										<p class="report-facts">
+											{#if mc > 0}<span>{mc} media{mc === 1 ? '' : 's'}</span>{/if}
+											{#if sc > 0}<span>{sc} {sc === 1 ? 'source' : 'sources'}</span>{/if}
+											{#if r.rough_location}<span>{r.rough_location}</span>{/if}
+										</p>
+									{/if}
 								</div>
 							</a>
 						</li>
@@ -422,7 +426,7 @@
 						>‹ Prev</button>
 						<span class="page-indicator">
 							Page <strong>{currentPage}</strong> of {totalPages}
-							<span class="muted">({pageStart} to {pageEnd} of {totalCount})</span>
+							<span class="muted">— {pageStart}–{pageEnd} of {totalCount}</span>
 						</span>
 						<button
 							type="button"

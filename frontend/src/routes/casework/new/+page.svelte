@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import Icon from '$lib/Icon.svelte';
 	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -51,7 +50,7 @@
 
 	const actionLabels: Record<string, string> = {
 		outreach: 'Outreach',
-		legal_filing: 'Legal filing',
+		legal_filing: 'Legal Filing',
 		media: 'Media',
 		advocacy: 'Advocacy',
 		investigation: 'Investigation',
@@ -260,14 +259,12 @@
 <div class="form-narrow">
 	{#if !isAdvocate(currentUser)}
 		<LoginRequired
-			title="Casework"
-			message="You must be logged in as an advocate to manage casework."
+			message="You must be logged in as an advocate to {isEdit ? 'edit' : 'create'} casework records."
 			next="/casework"
 		/>
 	{:else if loading}
 		<header class="form-header">
-			<a class="back-link" href="{base}/casework">Back to casework</a>
-			<h1>{isEdit ? 'Edit' : 'New'} casework record</h1>
+			<h1>{isEdit ? 'Edit' : 'New'} Casework Record</h1>
 			<p class="form-intro">
 				<Skeleton variant="text" width="60%" height="1rem" />
 			</p>
@@ -282,8 +279,7 @@
 		</div>
 	{:else}
 		<header class="form-header">
-			<a class="back-link" href="{base}/casework">Back to casework</a>
-			<h1>{isEdit ? 'Edit' : 'New'} casework record</h1>
+			<h1>{isEdit ? 'Edit' : 'New'} Casework Record</h1>
 			<p class="form-intro">
 				{#if isEdit}
 					Update the details below. Changes are saved when you click <em>Save changes</em>.
@@ -333,16 +329,16 @@
 		{/if}
 
 		<form onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} novalidate>
-			<!-- ============== Section 1: Action details ============== -->
+			<!-- ============== Section 1: Action Details ============== -->
 			<section class="form-section" aria-labelledby="sec-action">
 				<h2 id="sec-action" class="form-section-title">
-					Action details
+					Action Details
 				</h2>
 				<p class="form-section-desc">What kind of action, when, and where it stands.</p>
 
 				<div class="form-grid">
 					<div class="field" class:has-error={errors.action_type}>
-						<label for="action_type">Action type</label>
+						<label for="action_type">Action Type</label>
 						<select
 							id="action_type"
 							bind:value={actionType}
@@ -388,7 +384,7 @@
 							aria-describedby={errors.status ? 'status-error' : 'status-help'}
 						>
 							<option value="open">Open</option>
-							<option value="in_progress">In progress</option>
+							<option value="in_progress">In Progress</option>
 							<option value="done">Done</option>
 						</select>
 						{#if errors.status}
@@ -400,10 +396,10 @@
 				</div>
 			</section>
 
-			<!-- ============== Section 2: What happened ============== -->
+			<!-- ============== Section 2: What Happened? ============== -->
 			<section class="form-section" aria-labelledby="sec-description">
 				<h2 id="sec-description" class="form-section-title">
-					What happened
+					What Happened?
 				</h2>
 				<p class="form-section-desc">
 					A clear description of the action taken — what was done, with whom, and the outcome.
@@ -457,7 +453,7 @@
 
 				<div class="form-grid">
 					<div class="field" class:has-error={errors.next_steps}>
-						<label for="next_steps">Next steps</label>
+						<label for="next_steps">Next Steps</label>
 						<textarea
 							id="next_steps"
 							bind:value={nextSteps}
@@ -485,7 +481,7 @@
 					</div>
 
 					<div class="field" class:has-error={errors.notes}>
-						<label for="notes">Internal notes <span class="private-mark"><Icon name="lock" size={15} /> private</span></label>
+						<label for="notes">Internal Notes</label>
 						<textarea
 							id="notes"
 							bind:value={notes}
@@ -514,10 +510,10 @@
 				</div>
 			</section>
 
-			<!-- ============== Section 4: Linked people ============== -->
+			<!-- ============== Section 4: Linked Persons ============== -->
 			<section class="form-section" aria-labelledby="sec-persons">
 				<h2 id="sec-persons" class="form-section-title">
-					Linked people
+					Linked Persons
 				</h2>
 				<p class="form-section-desc">
 					Select the case file(s) this action relates to. Skip if not yet linked to a person.
@@ -527,21 +523,21 @@
 					value={selectedPersons}
 					onChange={(ids) => (selectedPersons = ids)}
 					inputId="casework-persons"
-					label="Linked people"
+					label="Linked Persons"
 				/>
 			</section>
 
 			<!-- Submit -->
 			<div class="form-actions">
+				<a href="{base}/casework" class="btn btn-secondary">Cancel</a>
 				<button type="submit" class="btn" disabled={saving}>
 					{#if saving}
 						<span class="spinner" aria-hidden="true"></span>
 						Saving…
 					{:else}
-						{isEdit ? 'Save changes' : 'Create record'}
+						{isEdit ? 'Save changes' : 'Create Record'}
 					{/if}
 				</button>
-				<a href="{base}/casework" class="btn btn-secondary">Cancel</a>
 			</div>
 		</form>
 	{/if}

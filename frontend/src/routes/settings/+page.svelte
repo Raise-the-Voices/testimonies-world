@@ -1,5 +1,5 @@
 <script lang="ts">
-	import LoginRequired from '$lib/LoginRequired.svelte';
+	import { base } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { user } from '$lib/session';
 	import { getPreferences, updatePreferences, type UserPreferences } from '$lib/notification';
@@ -58,17 +58,15 @@ import Skeleton from '$lib/Skeleton.svelte';
 </svelte:head>
 
 <div>
-	{#if !(data.user?.authenticated ?? $user.authenticated)}
-		<LoginRequired title="Notification settings" message="Log in to manage your settings." next="/settings" />
-	{:else}
 	<header class="page-header">
 		<div>
 			<h1>Notification settings</h1>
-			<p class="page-subtitle">Choose how we tell you about new casework.</p>
 		</div>
 	</header>
 
-	{#if loading}
+	{#if !(data.user?.authenticated ?? $user.authenticated)}
+		<p class="muted">Please <a href="{base}/accounts/google/login/?next={base}/settings">log in</a> to manage settings.</p>
+	{:else if loading}
 		<div class="settings-skeleton" role="status" aria-label="Loading preferences">
 			<Skeleton variant="rect" width="100%" height="4rem" />
 			<Skeleton variant="rect" width="100%" height="4rem" />
@@ -91,8 +89,8 @@ import Skeleton from '$lib/Skeleton.svelte';
 				<span>
 					In-app notifications
 					<span class="pref-help">
-						Show a number on the bell and a list of new casework activity. You can still open the
-						notification page even if this is off.
+						Show a bell badge and feed of new casework activity. You can still open the notification
+						page even if this is off.
 					</span>
 				</span>
 			</label>
@@ -113,7 +111,6 @@ import Skeleton from '$lib/Skeleton.svelte';
 				>{saving ? 'Saving…' : 'Save changes'}</button>
 			</footer>
 		</section>
-	{/if}
 	{/if}
 </div>
 

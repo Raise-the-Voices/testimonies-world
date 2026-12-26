@@ -50,8 +50,7 @@
 <div class="un-page">
 	{#if !allowed}
 		<LoginRequired
-			title="UN files"
-			message="UN files are private. Only advocates and admins can see them. Log in to continue."
+			message="You must be logged in as an advocate to view UN files."
 			next="/un-files"
 		/>
 	{:else}
@@ -59,7 +58,7 @@
 			<div>
 				<h1>UN files</h1>
 				<p class="page-subtitle">
-					What the UN Working Group on Enforced Disappearances needs for each case. Only advocates and
+					What the UN Working Group on Enforced Disappearances needs for each disappearance case. Only advocates and
 					admins can see this.
 				</p>
 			</div>
@@ -72,19 +71,13 @@
 		{:else}
 			<p class="mb-1"><strong>{complete} of {rows.length}</strong> cases have all required information.</p>
 			<div class="filter-bar un-filters">
-				<label class="field">
-					<span class="form-label">Name</span>
-					<input type="search" bind:value={search} placeholder="Search by name" />
-				</label>
-				<label class="field">
-					<span class="form-label">Show</span>
-					<select bind:value={show}>
-						<option value="all">All cases</option>
-						<option value="incomplete">Something missing</option>
-						<option value="complete">All information present</option>
-						<option value="urgent">Last 3 months (urgent)</option>
-					</select>
-				</label>
+				<input type="search" bind:value={search} placeholder="Search by name" aria-label="Search by name" />
+				<select bind:value={show} aria-label="Show">
+					<option value="all">All cases</option>
+					<option value="incomplete">Something missing</option>
+					<option value="complete">All information present</option>
+					<option value="urgent">Last 3 months (urgent)</option>
+				</select>
 			</div>
 
 			<ul class="ruled-list">
@@ -100,9 +93,9 @@
 							{#if row.blocker}
 								<!-- The warning below says why -->
 							{:else if row.missing.length}
-								<p><strong class="missing">Still missing:</strong> {row.missing.join(', ')}</p>
+								<p><strong class="missing">Missing:</strong> {row.missing.join(', ')}</p>
 							{:else}
-								<p><strong class="done">Ready.</strong> All required information is present.</p>
+								<p><span class="done">All required information is present.</span></p>
 							{/if}
 							{#each row.warnings as warning}
 								<p class="warning">{warning}</p>

@@ -223,7 +223,6 @@ import Skeleton from '$lib/Skeleton.svelte';
 <div class="form-narrow">
 	{#if !isAdvocate(currentUser)}
 		<LoginRequired
-			title="Contacts"
 			message="You must be logged in as an advocate to manage contacts."
 			next="/contacts"
 		/>
@@ -233,7 +232,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 		</div>
 	{:else if loadError}
 		<section class="state-card" role="alert">
-			<h1 class="state-title">Could not load this contact</h1>
+			<h2 class="state-title">Could not load</h2>
 			<p class="state-body">{loadError}</p>
 			<div class="state-actions">
 				<a class="btn btn-secondary" href="{base}/contacts">Back to contacts</a>
@@ -241,14 +240,13 @@ import Skeleton from '$lib/Skeleton.svelte';
 		</section>
 	{:else}
 		<header class="form-header">
-			<a class="back-link" href="{base}/contacts">Back to contacts</a>
 			<h1>{isEdit ? 'Edit contact' : 'New contact'}</h1>
 			<p class="form-intro">
 				{#if isEdit}
 					Update this contact's details. Edits are logged.
 				{:else}
-					People involved in cases: family, lawyers, journalists and officials. Always private, only
-					advocates see them.
+					People involved in cases — advocates, lawyers, journalists, family members, and officials.
+					Always private; visible only to advocates.
 				{/if}
 			</p>
 		</header>
@@ -270,8 +268,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 				</div>
 			{/if}
 
-			<section class="form-section" aria-labelledby="sec-who">
-				<h2 id="sec-who" class="form-section-title">Who they are</h2>
+			<section class="form-section">
 				<div class="form-grid">
 				<!-- Name — full width, primary field -->
 				<div class="field">
@@ -310,12 +307,6 @@ import Skeleton from '$lib/Skeleton.svelte';
 					{/if}
 				</div>
 
-			</div>
-			</section>
-			<section class="form-section" aria-labelledby="sec-reach">
-				<h2 id="sec-reach" class="form-section-title">How to reach them</h2>
-				<p class="form-section-desc">Fill in whatever you have.</p>
-				<div class="form-grid">
 				<!-- Email -->
 				<div class="field">
 					<label for="contact-email">Email</label>
@@ -376,14 +367,9 @@ import Skeleton from '$lib/Skeleton.svelte';
 					/>
 				</div>
 
-			</div>
-			</section>
-			<section class="form-section" aria-labelledby="sec-notes">
-				<h2 id="sec-notes" class="form-section-title">Notes</h2>
-				<div class="form-grid">
 				<!-- Notes — full width, textarea -->
 				<div class="field field-full">
-					<label for="contact-notes">Background</label>
+					<label for="contact-notes">Notes</label>
 					<textarea
 						id="contact-notes"
 						class="input--search"
@@ -401,16 +387,16 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 			<div class="form-actions">
 				<button
-					type="submit"
-					class="btn btn-primary"
-					disabled={saving}
-				>{saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create contact'}</button>
-				<button
 					type="button"
 					class="btn btn-secondary"
 					onclick={cancel}
 					disabled={saving}
 				>Cancel</button>
+				<button
+					type="submit"
+					class="btn btn-primary"
+					disabled={saving}
+				>{saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create contact'}</button>
 			</div>
 		</form>
 	{/if}

@@ -313,7 +313,7 @@
 									variant="kpi"
 									label="My open casework"
 									value={data.data.summary.my_open_casework}
-									hint="Open and in progress."
+									hint="Open + in-progress."
 									href="{base}/casework"
 								/>
 							{:else}
