@@ -152,7 +152,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 			onclick={toggle}
 		>
 			<span class="bell-icon" aria-hidden="true">
-				<Icon name="envelope" size={20} />
+				<Icon name="bell" size={20} />
 			</span>
 			{#if unread > 0}
 				<span class="bell-badge" aria-hidden="true">{unread}</span>
@@ -210,12 +210,11 @@ import Skeleton from '$lib/Skeleton.svelte';
 	}
 	.bell-btn {
 		position: relative;
-		background: rgba(0, 0, 0, 0.18);
+		background: transparent;
 		border: 0;
 		color: var(--color-text-light);
-		font-size: 1.1rem;
-		width: 38px;
-		height: 38px;
+		width: 44px;
+		height: 44px;
 		border-radius: 50%;
 		cursor: pointer;
 		display: inline-flex;
@@ -224,7 +223,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 		transition: background var(--motion-duration-fast) var(--motion-ease-overlay);
 	}
 	.bell-btn:hover {
-		background: rgba(0, 0, 0, 0.32);
+		background: var(--color-primary-deep);
 	}
 	.bell-icon {
 		display: inline-flex;
@@ -233,15 +232,15 @@ import Skeleton from '$lib/Skeleton.svelte';
 	}
 	.bell-badge {
 		position: absolute;
-		top: -2px;
-		right: -2px;
-		min-width: 18px;
-		height: 18px;
+		top: 3px;
+		right: 1px;
+		min-width: 19px;
+		height: 19px;
 		padding: 0 4px;
-		border-radius: 9px;
-		background: var(--color-danger);
-		color: white;
-		font-size: 0.7rem;
+		border-radius: 10px;
+		background: var(--color-bg-white);
+		color: var(--color-primary-deep);
+		font-size: 0.82rem;
 		font-weight: 700;
 		display: inline-flex;
 		align-items: center;
@@ -252,13 +251,12 @@ import Skeleton from '$lib/Skeleton.svelte';
 		position: absolute;
 		top: calc(100% + 8px);
 		right: 0;
-		min-width: 320px;
-		max-width: 380px;
+		width: min(380px, calc(100vw - 2rem));
 		background: var(--color-bg-white);
 		color: var(--color-text);
 		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-card-lg);
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+		box-shadow: var(--shadow-card-lg);
 		z-index: 100;
 	}
 	.bell-header {
@@ -268,13 +266,13 @@ import Skeleton from '$lib/Skeleton.svelte';
 		padding: 0.7rem 0.9rem;
 		border-bottom: 1px solid var(--color-border-subtle);
 		font-weight: 600;
-		font-size: 0.9rem;
+		font-size: 1rem;
 	}
 	.bell-link {
 		background: transparent;
 		border: 0;
-		color: var(--color-primary-light);
-		font-size: 0.78rem;
+		color: var(--color-primary);
+		font-size: 0.94rem;
 		font-weight: 500;
 		cursor: pointer;
 		text-decoration: underline;
@@ -291,7 +289,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 		margin: 0;
 		padding: 1rem 0.9rem;
 		color: var(--color-text-muted);
-		font-size: 0.88rem;
+		font-size: 0.94rem;
 	}
 	.bell-list {
 		list-style: none;
@@ -323,12 +321,12 @@ import Skeleton from '$lib/Skeleton.svelte';
 		filter: brightness(0.97);
 	}
 	.bell-item-text {
-		font-size: 0.85rem;
+		font-size: 0.94rem;
 		line-height: 1.4;
 		color: var(--color-text);
 	}
 	.bell-item-time {
-		font-size: 0.72rem;
+		font-size: 0.94rem;
 		color: var(--color-text-muted);
 	}
 	.bell-footer {
@@ -337,8 +335,8 @@ import Skeleton from '$lib/Skeleton.svelte';
 		border-top: 1px solid var(--color-border-subtle);
 	}
 	.bell-footer a {
-		font-size: 0.82rem;
-		color: var(--color-primary-light);
+		font-size: 0.94rem;
+		color: var(--color-primary);
 		text-decoration: underline;
 		text-underline-offset: 2px;
 	}
