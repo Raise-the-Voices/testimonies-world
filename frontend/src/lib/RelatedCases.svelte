@@ -84,7 +84,7 @@
 		<header class="related-cases-header">
 			<h2 class="related-cases-title">Related cases</h2>
 			<p class="related-cases-subtitle">
-				Same country or shared category — ranked by strongest match.
+				Same country or shared category.
 			</p>
 		</header>
 		<div class="related-cases-grid">
@@ -110,7 +110,7 @@
 						<span class="related-card-meta">
 							<span class="related-card-country">{person.country}</span>
 							{#if person.current_status}
-								<StatusBadge status={person.current_status} variant="default" />
+								<StatusBadge status={person.current_status} />
 							{/if}
 						</span>
 					</div>
@@ -133,50 +133,37 @@
 	}
 	.related-cases-title {
 		margin: 0;
-		font-size: 0.85rem;
+		font-size: 0.94rem;
 		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
 		color: var(--color-text-muted);
 	}
 	.related-cases-subtitle {
 		margin: 0;
-		font-size: 0.78rem;
+		font-size: 0.94rem;
 		color: var(--color-text-muted);
 	}
 	.related-cases-grid {
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
 	}
 	.related-card {
 		display: flex;
 		align-items: center;
 		gap: 0.65rem;
-		padding: 0.55rem 0.7rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
+		min-height: 60px;
+		padding: 0.6rem 0;
+		border-top: 1px solid var(--color-border-light);
 		text-decoration: none;
 		color: var(--color-text);
-		transition:
-			box-shadow var(--transition-card),
-			border-color var(--transition-card),
-			background var(--transition-card);
 	}
-	.related-card:hover {
-		box-shadow: var(--shadow-card-hover);
-		border-color: var(--color-primary-light);
-	}
-	.related-card:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
+	.related-card:hover .related-card-name {
+		text-decoration: underline;
 	}
 	.related-card-thumb {
 		flex-shrink: 0;
-		width: 40px;
-		height: 40px;
-		border-radius: 50%;
+		width: 44px;
+		height: 44px;
+		border-radius: var(--radius-card);
 		object-fit: cover;
 		background: var(--color-bg);
 		display: flex;
@@ -184,10 +171,12 @@
 		justify-content: center;
 		font-weight: 700;
 		color: var(--color-primary);
-		font-size: 0.95rem;
+		font-size: 1rem;
 	}
 	.related-card-thumb-placeholder {
-		background: var(--color-primary-tint);
+		background: var(--color-primary-deep);
+		color: var(--color-text-light);
+		font-family: var(--font-serif);
 	}
 	.related-card-body {
 		display: flex;
@@ -198,24 +187,21 @@
 	}
 	.related-card-name {
 		font-weight: 700;
-		font-size: 0.92rem;
+		font-size: 1rem;
 		color: var(--color-text);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	.related-card-meta {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0 0.75rem;
 		min-width: 0;
-		font-size: 0.78rem;
+		font-size: 0.94rem;
 		color: var(--color-text-muted);
 	}
 	.related-card-country {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	.related-card-skeleton {
 		height: 56px;
@@ -224,10 +210,6 @@
 		animation: skeleton-shimmer var(--motion-duration-shimmer) var(--motion-ease-loop) infinite;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.related-card,
-		.related-card:hover {
-			transition: none;
-		}
 		.related-card-skeleton {
 			animation: none;
 			background: var(--skeleton-bg-static);

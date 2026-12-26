@@ -116,8 +116,7 @@
 
 	{#if sortedEvents.length === 0}
 		<p class="status-history-empty">
-			No status changes yet — the initial state was recorded when
-			the case was created.
+			No status changes yet since the case was created.
 		</p>
 	{:else}
 		<ol class="status-history-list">
@@ -167,26 +166,20 @@
 	.status-history {
 		/* The accent border on each row, and the rule that links one row
 		   to the next, are the same width. */
-		--status-history-spine: 3px;
+		--status-history-spine: 2px;
 		display: flex;
 		flex-direction: column;
 		gap: 0.75rem;
-		margin-top: 1rem;
 	}
 	.status-history-heading {
 		margin: 0;
-		font-size: 0.95rem;
+		font-size: 1rem;
 		font-weight: 700;
 		color: var(--color-text);
 	}
 	.status-history-empty {
 		margin: 0;
-		padding: 0.85rem 1rem;
-		background: var(--color-surface, #f8fafb);
-		border: 1px dashed var(--color-border-light, #e2e8f0);
-		border-radius: var(--radius-input, 10px);
-		font-size: 0.88rem;
-		color: var(--color-text-muted, #666);
+		color: var(--color-text-muted);
 		line-height: 1.45;
 	}
 	.status-history-list {
@@ -197,7 +190,7 @@
 		flex-direction: column;
 		/* The gap is also the height of the rule that links one event to
 		   the next, so the two can never drift apart. */
-		--status-history-gap: 0.6rem;
+		--status-history-gap: 0.9rem;
 		gap: var(--status-history-gap);
 	}
 	.status-history-row {
@@ -205,11 +198,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.4rem;
-		padding: 0.7rem 0.9rem;
-		background: var(--color-bg-white, #fff);
-		border: 1px solid var(--color-border-subtle, #eef2f5);
-		border-left: var(--status-history-spine) solid var(--color-primary, #25646a);
-		border-radius: var(--radius-card, 8px);
+		padding: 0.1rem 0 0.1rem 1rem;
+		border-left: var(--status-history-spine) solid var(--color-border-light);
 	}
 	/* The rule that links one event to the next. It sits in the gap below
 	   a row, aligned with that row's accent border, so the accent reads as
@@ -223,7 +213,7 @@
 		top: 100%;
 		width: var(--status-history-spine);
 		height: var(--status-history-gap);
-		background: var(--color-primary, #25646a);
+		background: var(--color-border-light);
 		transform-origin: top center;
 		animation: status-history-rule var(--motion-duration-enter) var(--motion-ease-editorial) both;
 		animation-delay: calc(var(--motion-stagger-step) * min(var(--reveal-index, 0), 8));
@@ -244,14 +234,13 @@
 		flex-wrap: wrap;
 	}
 	.status-history-date {
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 		font-weight: 600;
-		color: var(--color-text-muted, #666);
+		color: var(--color-text-muted);
 	}
 	.status-history-actor {
-		font-size: 0.78rem;
-		color: var(--color-text-muted, #666);
-		font-style: italic;
+		font-size: 0.94rem;
+		color: var(--color-text-muted);
 	}
 	.status-history-change {
 		display: flex;
@@ -260,27 +249,27 @@
 		flex-wrap: wrap;
 	}
 	.status-history-text {
-		font-size: 0.88rem;
-		color: var(--color-text, #1a1a1a);
+		font-size: 0.94rem;
+		color: var(--color-text);
 		line-height: 1.45;
 		word-break: break-word;
 	}
 	.status-history-field {
 		font-weight: 600;
-		color: var(--color-text, #1a1a1a);
+		color: var(--color-text);
 	}
 	.status-history-value {
 		font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
-		font-size: 0.85rem;
-		background: var(--color-surface, #f8fafb);
+		font-size: 0.94rem;
+		background: var(--color-surface);
 		padding: 0.05rem 0.35rem;
 		border-radius: 4px;
-		border: 1px solid var(--color-border-subtle, #eef2f5);
-		color: var(--color-text, #1a1a1a);
+		border: 1px solid var(--color-border-subtle);
+		color: var(--color-text);
 	}
 	.status-history-arrow {
-		color: var(--color-text-muted, #666);
-		font-size: 1rem;
+		color: var(--color-text-muted);
+		font-size: 1.0625rem;
 		margin: 0 0.15rem;
 	}
 

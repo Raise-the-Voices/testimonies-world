@@ -81,7 +81,7 @@
 		{:else if adoption.adopter_name}
 			<span class="small muted">{adoption.adopter_name} is following this case</span>
 		{:else}
-			<button type="button" class="btn btn-primary" onclick={adopt} disabled={busy}>
+			<button type="button" class="btn btn-secondary" onclick={adopt} disabled={busy}>
 				Adopt this case
 			</button>
 		{/if}
@@ -96,9 +96,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0.75rem;
 	}
 	.case-adoption-error {
-		color: var(--color-error, #b71212);
+		color: var(--color-danger);
 	}
 </style>

@@ -652,53 +652,21 @@
 </svelte:head>
 
 {#if loading}
-	<div class="view-container" aria-busy="true" role="status" aria-label="Loading case">
-		<!-- Main content skeleton (reports column) -->
-		<div class="victim-item-container">
-			<div class="view-title"><span class="view-item-title">Summary</span></div>
-			<div class="summary-card">
-				<div class="summary-card-body">
-					<Skeleton variant="text-block" lines={4} />
-				</div>
-			</div>
-
-			<div class="view-title">
-				<span class="view-item-title">Reports</span>
-			</div>
-			<Skeleton variant="rect" height="3.5rem" />
-			<Skeleton variant="rect" height="3.5rem" />
-
-			<div class="view-title"><span class="view-item-title">Media</span></div>
-			<div class="media-list">
-				<Skeleton variant="rect" height="6rem" />
+	<div aria-busy="true" role="status" aria-label="Loading case">
+		<div class="case-hero full-bleed">
+			<div class="portrait case-portrait"></div>
+			<div class="case-intro">
+				<Skeleton variant="text" width="60%" height="3rem" />
+				<Skeleton variant="badge" width="8rem" height="1.5rem" />
+				<Skeleton variant="text-block" lines={4} />
 			</div>
 		</div>
-
-		<!-- Sidebar skeleton -->
-		<div class="sidebar-container">
-			<div class="sidebar-top">
-				<div class="sidebar-header-2">
-					<p>
-						<Skeleton variant="text" width="60%" height="1rem" />
-					</p>
-				</div>
-				<div class="sidebar-pic">
-					<Skeleton variant="circle" width="180px" height="180px" />
-				</div>
-				<div class="sidebar-content">
-					<Skeleton variant="text" width="40%" />
-					<div class="sidebar-status">
-						<Skeleton variant="badge" width="6rem" height="1.5rem" />
-					</div>
-					<Skeleton variant="text-block" lines={6} />
-				</div>
+		<div class="case-columns">
+			<div class="case-main">
+				<Skeleton variant="rect" height="6rem" />
+				<Skeleton variant="rect" height="6rem" />
 			</div>
-			<div class="meta-card">
-				<div class="meta-card-header"><p>Details</p></div>
-				<div class="meta-card-body">
-					<Skeleton variant="text-block" lines={3} />
-				</div>
-			</div>
+			<div class="case-aside"><Skeleton variant="text-block" lines={6} /></div>
 		</div>
 	</div>
 {:else if error}
@@ -707,70 +675,91 @@
 		<button type="button" class="btn btn-secondary" onclick={load}>Retry</button>
 	</div>
 {:else if person}
-	<div class="view-container">
-		<!-- Main content (reports, media) -->
-		<div class="victim-item-container">
-			<div class="case-card-trigger">
+	<!-- The person first: portrait, name, status, then their story. -->
+	<section class="case-hero full-bleed">
+		<div class="portrait case-portrait">
+			<!-- Shown when there is no photo, or when the photo fails to load. -->
+			<span class="portrait-name" aria-hidden="true">{person.name}</span>
+			{#if person.profile_image_url}
+				<MediaImage
+					src={person.profile_image_url}
+					alt={person.name}
+					class="profile-photo"
+					loading="eager"
+					fetchpriority="high"
+					decoding="sync"
+					width="380"
+					height="456"
+				/>
+			{/if}
+		</div>
+
+		<div class="case-intro">
+			<div>
+				<h1>{person.name}</h1>
+				{#if person.legal_name}
+					<p class="muted">Legal name: {person.legal_name}</p>
+				{/if}
+				{#if person.aliases}
+					<p class="muted">{person.aliases}</p>
+				{/if}
+			</div>
+			<div class="case-status"><StatusBadge status={person.current_status} /></div>
+			<!-- "What changed?": only renders when the history holds a
+			     current_status change. The full history is further down. -->
+			{#if person.status_history && person.status_history.length > 0}
+				<StatusTransitionBanner events={person.status_history} />
+			{/if}
+			{#if person.summary_narrative}
+				<div class="summary-narrative">
+					{#each paragraphs(person.summary_narrative) as para, i (i)}
+						<p>
+							{#each scanNarrativeDates(para) as part, j (j)}
+								{#if part.kind === 'date'}
+									<strong class="summary-date">{part.value}</strong>
+								{:else}
+									{part.value}
+								{/if}
+							{/each}
+						</p>
+					{/each}
+				</div>
+			{/if}
+			<div class="case-actions">
+				<button type="button" class="btn" onclick={() => (caseCardOpen = true)}>Case card</button>
 				{#if isVolunteer(currentUser)}
 					<CaseAdoption personId={person.id} />
 				{/if}
-				<button
-					type="button"
-					class="btn btn-primary case-card-trigger-btn"
-					onclick={() => (caseCardOpen = true)}
-				>
-					<Icon name="file-text" size={16} />
-					<span>Case card</span>
-				</button>
 			</div>
-			{#if person.summary_narrative}
-				<div class="view-title">
-					<span class="view-item-title">Summary</span>
-				</div>
-				<div class="summary-card" use:reveal>
-					<div class="summary-card-body">
-						<div class="summary-narrative">
-							{#each paragraphs(person.summary_narrative) as para, i (i)}
-								<p>
-									{#each scanNarrativeDates(para) as part, j (j)}
-										{#if part.kind === 'date'}
-											<strong class="summary-date">{part.value}</strong>
-										{:else}
-											{part.value}
-										{/if}
-									{/each}
-								</p>
-							{/each}
-						</div>
-					</div>
-					{#if person.authoritative_source}
-						<div class="summary-footer">
-							<span>Source:</span>
-							{#if person.authoritative_url}
-								<a
-									href={person.authoritative_url}
-									target="_blank"
-									rel="noopener noreferrer"
-									class="summary-footer-link"
-								>
-									<span>{person.authoritative_source}</span>
-									<span class="summary-footer-icon" aria-hidden="true">↗</span>
-								</a>
-							{:else}
-								<span>{person.authoritative_source}</span>
-							{/if}
-						</div>
+			{#if isVolunteer(currentUser)}
+				<!-- Edit and Delete are siblings: never nest a <button>
+				     inside an <a>. -->
+				<div class="team-actions">
+					<a
+						href="{base}/persons/{person.id}/edit"
+						class="link-btn">Edit case</a
+					>
+					{#if isAdvocate(currentUser) && isDisappearance}
+						<a href="{base}/un-files/{person.id}" class="link-btn">UN file</a>
 					{/if}
+					<button
+						type="button"
+						class="link-btn link-btn-danger"
+						onclick={startPersonDelete}
+					>Delete case</button>
 				</div>
 			{/if}
+		</div>
+	</section>
 
-			<div class="view-title">
-				<span class="view-item-title">Reports ({person.reports?.length || 0})</span>
+	<div class="case-columns">
+		<div class="case-main">
+			<div class="section-head">
+				<h2>Reports ({person.reports?.length || 0})</h2>
 				{#if isVolunteer(currentUser)}
 					<a
 						href="{base}/persons/{person.id}/report"
-						class="btn"
-						style="padding:5px 10px;font-size:0.8rem;">Add Report</a
+						class="section-link">Add report</a
 					>
 				{/if}
 			</div>
@@ -778,7 +767,7 @@
 				{#each person.reports as report, reportIndex (report.id)}
 					{@const open = expandedId === report.id}
 					{@const title = report.source_attribution || sourceTypeLabels[report.source_type] || 'Report'}
-					<div class="incident-container" use:reveal={{ index: reportIndex }}>
+					<article class="report" use:reveal={{ index: reportIndex }}>
 						<div class="report-card-header">
 							<button
 								type="button"
@@ -808,7 +797,7 @@
 										aria-label="Edit report: {title}"
 										title="Edit"
 									>
-										<Icon name="pencil-fill" size={14} filled />
+										Edit
 									</a>
 									<button
 										type="button"
@@ -817,7 +806,7 @@
 										title="Delete"
 										onclick={() => startReportDelete(report)}
 									>
-										<Icon name="trash-fill" size={14} filled />
+										Delete
 									</button>
 								</div>
 							{/if}
@@ -825,7 +814,7 @@
 						{#if open}
 							<div id="report-body-{report.id}" class="report-card-body" transition:expand>
 								{#if report.rough_location}
-									<p class="small muted">Location: {sanitizeText(report.rough_location)}</p>
+									<p class="muted">Location: {sanitizeText(report.rough_location)}</p>
 								{/if}
 								<p class="report-card-narrative">
 									{#each scanNarrative(report.narrative) as part, i (i)}
@@ -853,38 +842,22 @@
 								{/if}
 							</div>
 						{/if}
-					</div>
+					</article>
 				{/each}
 			{:else}
 				<p class="muted mt-1">No reports yet.</p>
 			{/if}
 
-			<div class="view-title media-section-header">
-				<div class="media-section-header-text">
-					<svg class="media-section-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-						<path
-							fill="currentColor"
-							d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm2 0v.4l1.6-.9 2.4 1.6 4.8-3 3.2 2V6H6zm12 2.7-3.2-2-4.8 3-2.4-1.6L6 9.4V18h12V8.7zM10 13a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"
-						/>
-					</svg>
-					<span class="view-item-title">Media</span>
-					{#if mediaList.length > 0}
-						<span class="media-section-count" aria-label="{mediaList.length} items">
-							{mediaList.length}
-						</span>
-					{/if}
-				</div>
+			<div class="section-head">
+				<h2>Links and media{#if mediaList.length > 0}{' '}({mediaList.length}){/if}</h2>
 				{#if isVolunteer(currentUser) && person}
 					<button
 						type="button"
-						class="btn btn-secondary btn-sm media-add-btn"
+						class="link-btn"
 						title="Add media link — paste a URL"
 						aria-label="Add media link"
 						onclick={openUpload}
 					>
-						<svg class="media-add-btn-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-							<path fill="currentColor" d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z" />
-						</svg>
 						Add media link
 					</button>
 				{/if}
@@ -904,23 +877,23 @@
 				<div class="media-empty">
 					<p class="muted">
 						{isVolunteer(currentUser)
-							? 'No media attached yet. Click "+ Add media link" to paste a link to external evidence.'
+							? 'No media attached yet. Use "Add media link" to paste a link to external evidence.'
 							: 'No media attached yet.'}
 					</p>
 				</div>
 			{:else}
 				<div class="media-list fade-in-stagger">
 					{#each mediaList as media (media.id)}
-						<div class="media-item-card media-item-card--link">
+						<div class="media-item">
 							<a
 								href={media.url}
 								target="_blank"
 								rel="noopener noreferrer"
-								class="media-item-tile media-item-tile--link"
+								class="media-item-link"
 								title={media.description || media.url}
 							>
-								<span class="media-item-tile-label">{domainOf(media.url ?? '')}</span>
-								<span class="media-item-tile-icon" aria-hidden="true">↗</span>
+								<span class="media-item-domain">{domainOf(media.url ?? '')}</span>
+								
 							</a>
 							<div class="media-item-body">
 								<span class="media-item-visibility visibility-{media.visibility}">
@@ -938,7 +911,7 @@
 											title="Edit"
 											onclick={() => openEdit(media)}
 										>
-											<Icon name="pencil-fill" size={14} filled />
+											Edit
 										</button>
 										<button
 											type="button"
@@ -947,7 +920,7 @@
 											title="Delete"
 											onclick={() => startDelete(media)}
 										>
-											<Icon name="trash-fill" size={14} filled />
+											Delete
 										</button>
 									</div>
 								{/if}
@@ -958,178 +931,105 @@
 			{/if}
 		</div>
 
-		<!-- Sidebar -->
-		<div class="sidebar-container">
-			{#if isVolunteer(currentUser)}
-				<!--
-					Action group: Edit and Delete are siblings inside a flex
-					container — never nest a <button> inside an <a> (HTML
-					forbids interactive descendants, and it triggers an a11y
-					warning under Svelte's a11y rules). This mirrors the
-					sibling pattern in `.report-card-header` above.
-				-->
-				<div class="mb-1 sidebar-actions">
-					<a
-						href="{base}/persons/{person.id}/edit"
-						class="btn btn-primary sidebar-actions-edit">Edit Case</a
-					>
-					{#if isAdvocate(currentUser) && isDisappearance}
-						<a href="{base}/un-files/{person.id}" class="btn btn-secondary sidebar-actions-edit">UN file</a>
-					{/if}
-					<button
-						type="button"
-						class="btn btn-danger sidebar-actions-delete"
-						onclick={startPersonDelete}
-					>Delete Case</button>
-				</div>
-			{/if}
-			<div class="sidebar-top" use:reveal>
-				<div class="sidebar-header-2">
-					<h1>{person.name}</h1>
-				</div>
-				<div class="sidebar-pic">
-					{#if person.profile_image_url}
-						<MediaImage
-							src={person.profile_image_url}
-							alt={person.name}
-							class="profile-photo"
-							loading="eager"
-							fetchpriority="high"
-							decoding="sync"
-							width="180"
-							height="180"
-						/>
-					{:else}
-						<div class="profile-photo-placeholder"></div>
-					{/if}
-				</div>
-				<div class="sidebar-content">
-					{#if person.legal_name}
-						<p class="small muted">Legal name: {person.legal_name}</p>
-					{/if}
-					{#if person.aliases}
-						<p class="sidebar-aliases">{person.aliases}</p>
-					{/if}
-					<div class="sidebar-status">
-						<StatusBadge status={person.current_status} />
+		<aside class="case-aside">
+			<section class="aside-section">
+				<h2>About {person.name}</h2>
+				<dl class="facts">
+					<div>
+						<dt>Country</dt>
+						<dd>{person.country}</dd>
 					</div>
-					<!-- Transition banner — the headline "what changed?"
-					     callout. Renders ONLY when there's a current_status
-					     flip in the history. Sibling component to the timeline
-					     below; the timeline handles the full feed including
-					     medical_status / date / source / verification rows. -->
-					{#if person.status_history && person.status_history.length > 0}
-						<StatusTransitionBanner events={person.status_history} />
-					{/if}
-					<!-- Status history — auto-captured on every PATCH that
-					     touches one of the status-ish fields. See
-					     PersonViewSet.perform_update (backend/cases/views.py)
-					     and PersonDetailSerializer.get_status_history
-					     (backend/cases/serializers.py) for the wire shape. -->
-					{#if person.status_history}
-						<StatusHistoryTimeline events={person.status_history} />
-					{/if}
-					<dl class="sidebar-fields">
-						<div class="sidebar-field">
-							<dt>Country</dt>
-							<dd>{person.country}</dd>
+					{#if person.rough_location}
+						<div>
+							<dt>Location</dt>
+							<dd>{person.rough_location}</dd>
 						</div>
-						{#if person.rough_location}
-							<div class="sidebar-field">
-								<dt>Location</dt>
-								<dd>{person.rough_location}</dd>
-							</div>
-						{/if}
-						{#if person.last_known_date}
-							<div class="sidebar-field">
-								<dt>Last known</dt>
-								<dd>{formatMonthYear(person.last_known_date)}</dd>
-							</div>
-						{/if}
-						{#if person.ethnicity}
-							<div class="sidebar-field">
-								<dt>Ethnicity</dt>
-								<dd>{person.ethnicity}</dd>
-							</div>
-						{/if}
-						{#if person.gender}
-							<div class="sidebar-field">
-								<dt>Gender</dt>
-								<dd>{person.gender}</dd>
-							</div>
-						{/if}
-						{#if person.date_of_birth}
-							<div class="sidebar-field">
-								<dt>DOB</dt>
-								<dd>{person.date_of_birth}</dd>
-							</div>
-						{/if}
-						{#if medicalLabels[person.medical_status] !== 'Deceased'}
-							<div class="sidebar-field">
-								<dt>Medical</dt>
-								<dd>{medicalLabels[person.medical_status] || person.medical_status}</dd>
-							</div>
-						{/if}
-					</dl>
+					{/if}
+					{#if person.last_known_date}
+						<div>
+							<dt>Last seen</dt>
+							<dd>{formatMonthYear(person.last_known_date)}</dd>
+						</div>
+					{/if}
+					{#if person.ethnicity}
+						<div>
+							<dt>Ethnicity</dt>
+							<dd>{person.ethnicity}</dd>
+						</div>
+					{/if}
+					{#if person.gender}
+						<div>
+							<dt>Gender</dt>
+							<dd>{person.gender}</dd>
+						</div>
+					{/if}
+					{#if person.date_of_birth}
+						<div>
+							<dt>Date of birth</dt>
+							<dd>{person.date_of_birth}</dd>
+						</div>
+					{/if}
+					{#if medicalLabels[person.medical_status] !== 'Deceased'}
+						<div>
+							<dt>Health</dt>
+							<dd>{medicalLabels[person.medical_status] || person.medical_status}</dd>
+						</div>
+					{/if}
+					{#if person.quality_tier}
+						<div>
+							<dt>Evidence tier</dt>
+							<dd>{person.quality_tier}</dd>
+						</div>
+					{/if}
 					{#if person.authoritative_source}
-						<div class="sidebar-source">
-							<span class="sidebar-source-label">Source</span>
-							{#if person.authoritative_url}
-								<a
-									href={person.authoritative_url}
-									target="_blank"
-									rel="noopener noreferrer"
-									class="sidebar-source-link"
-								>
-									<span>{person.authoritative_source}</span>
-									<span class="sidebar-source-icon" aria-hidden="true">↗</span>
-								</a>
-							{:else}
-								<span>{person.authoritative_source}</span>
-							{/if}
+						<div>
+							<dt>Source</dt>
+							<dd>
+								{#if person.authoritative_url}
+									<a href={person.authoritative_url} target="_blank" rel="noopener noreferrer"
+										>{person.authoritative_source}</a
+									>
+								{:else}
+									{person.authoritative_source}
+								{/if}
+							</dd>
 						</div>
 					{/if}
-				</div>
-			</div>
+					<div>
+						<dt>Created</dt>
+						<dd>{new Date(person.created_at).toLocaleDateString()}</dd>
+					</div>
+					<div>
+						<dt>Updated</dt>
+						<dd>{new Date(person.updated_at).toLocaleDateString()}</dd>
+					</div>
+				</dl>
+			</section>
 
 			{#if person.categories && person.categories.length > 0}
-				<div class="meta-card" use:reveal={{ index: 1 }}>
-					<div class="meta-card-body">
-						<h3 class="meta-section-title">Categories</h3>
-						<ul class="meta-list">
-							{#each person.categories as cat (cat.id)}
-								<li>{cat.name}</li>
-							{/each}
-						</ul>
-					</div>
-				</div>
-			{/if}
-
-			{#if person.quality_tier}
-				<div class="meta-card" use:reveal={{ index: 2 }}>
-					<div class="meta-card-body">
-						<h3 class="meta-section-title">Evidence Tier</h3>
-						<p class="meta-tier">{person.quality_tier}</p>
-					</div>
-				</div>
+				<section class="aside-section">
+					<h2>Categories</h2>
+					<ul>
+						{#each person.categories as cat (cat.id)}
+							<li>{cat.name}</li>
+						{/each}
+					</ul>
+				</section>
 			{/if}
 
 			{#if loadingRelationships || relationships.length > 0 || isVolunteer(currentUser)}
-				<div class="meta-card" use:reveal={{ index: 3 }}>
-					<div class="meta-card-body">
-						<div class="family-header">
-							<h3 class="meta-section-title">Family</h3>
+				<section class="aside-section">
+						<div class="section-head">
+							<h2>Family</h2>
 							{#if isVolunteer(currentUser)}
 								<button
 									type="button"
-									class="row-action row-action-add"
+									class="link-btn"
 									aria-label="Add family relationship"
 									title="Add family relationship"
 									onclick={startRelCreate}
 								>
-									<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-										<path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
-									</svg>
+									Add
 								</button>
 							{/if}
 						</div>
@@ -1164,7 +1064,7 @@
 													title="Edit"
 													onclick={() => startRelEdit(rel)}
 												>
-													<Icon name="pencil-fill" size={12} filled />
+													Edit
 												</button>
 												<button
 													type="button"
@@ -1173,7 +1073,7 @@
 													title="Delete"
 													onclick={() => startRelDelete(rel)}
 												>
-													<Icon name="trash-fill" size={12} filled />
+													Delete
 												</button>
 											</span>
 										{/if}
@@ -1181,28 +1081,17 @@
 								{/each}
 							</ul>
 						{/if}
-					</div>
-				</div>
+				</section>
 			{/if}
 
-			<div class="meta-card" use:reveal={{ index: 4 }}>
-				<div class="meta-card-body">
-					<div class="meta-row">
-						<span class="meta-label">Created</span>
-						<span class="meta-value">{new Date(person.created_at).toLocaleDateString()}</span>
-					</div>
-					<div class="meta-row">
-						<span class="meta-label">Updated</span>
-						<span class="meta-value">{new Date(person.updated_at).toLocaleDateString()}</span>
-					</div>
-				</div>
-			</div>
+			<!-- Captured on every edit that touches a status field. -->
+			{#if person.status_history}
+				<StatusHistoryTimeline events={person.status_history} />
+			{/if}
 
-			<!-- Related cases (last sidebar element). The component
-			     self-hides when the backend returns an empty list,
-			     so most-empty-case UX is just "no sidebar widget". -->
+			<!-- Hides itself when there is nothing related. -->
 			<RelatedCases personId={person.id} />
-		</div>
+		</aside>
 	</div>
 {/if}
 
@@ -1433,883 +1322,213 @@
 {/if}
 
 <style>
-	/* Case card trigger — the only action in the main column's header
-	   row. Right-aligned so it sits opposite the case's own content
-	   rather than competing with it. */
-	.case-card-trigger {
+	.case-hero {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 0.75rem;
-		margin-bottom: var(--space-card);
-	}
-	.case-card-trigger-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-	}
-
-	/* Responsive grid: profile card first on mobile (immediate scannability —
-	   photo + name + status + meta before the long-form narrative), 2-column
-	   2:1 split (Summary main / Profile sidebar) at >=50em.
-
-	   `grid-template-areas` is what makes the mobile-first ordering actually
-	   work — the previous implementation relied on DOM order alone, which
-	   meant the comment "sidebar first" was aspirational and the DOM (Summary
-	   container, then Profile container) leaked through. With named areas the
-	   order is owned by CSS regardless of where the children appear in markup.
-
-	   minmax(0, …) tracks are the canonical fix for grid/flex overflow —
-	   without them, a long URL, country name, or fixed-width child can push
-	   the column past the viewport and produce a horizontal scrollbar. */
-	.view-container {
-		margin-top: 15px;
-		margin-bottom: 15px;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'sidebar' 'main';
-		gap: 1.5rem;
-		overflow-x: clip;
-	}
-	.sidebar-container {
-		grid-area: sidebar;
-	}
-	.victim-item-container {
-		grid-area: main;
-	}
-	@media (min-width: 50em) {
-		.view-container {
-			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-			grid-template-areas: 'main sidebar';
-		}
-	}
-	.victim-item-container,
-	.sidebar-container {
-		min-width: 0; /* allow grid item to shrink below its content size */
-	}
-	.sidebar-top {
+		gap: 2rem 3.25rem;
+		margin-top: calc(-1 * clamp(1.75rem, 4vw, 2.5rem));
+		padding-block: clamp(1.5rem, 4vw, 3rem);
 		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		box-shadow: var(--shadow-card);
-		position: relative;
-		padding-bottom: 10px;
-		overflow: hidden; /* clip children to rounded corners */
-		min-width: 0;
-	}
-	.sidebar-bot {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		box-shadow: var(--shadow-card);
-		margin-top: 15px;
-		overflow: hidden;
-		min-width: 0;
-	}
-	.sidebar-header-2 {
-		background-color: var(--color-primary);
-		text-align: center;
-		padding: 5px;
-	}
-	.sidebar-header-2 p,
-	.sidebar-header-2 h1 {
-		color: var(--color-text-light);
-		margin: 0;
-	}
-	.sidebar-header-2 h1 {
-		font-size: inherit;
-		font-weight: bold;
-		line-height: inherit;
-	}
-	.sidebar-pic {
-		text-align: center;
-		padding: 10px;
-	}
-	.sidebar-content {
-		margin-left: 10px;
-		margin-right: 10px;
-		padding-bottom: 5px;
-	}
-	.photo-placeholder-sidebar {
-		width: 200px;
-		height: 200px;
-		background: var(--color-bg);
-		margin: 0 auto;
-		border-radius: 4px;
-	}
-
-	/* Profile photo — responsive: capped at 180px on wide screens,
-	   shrinks fluidly on narrow viewports so the sidebar never overflows.
-	   aspect-ratio keeps the photo square without a fixed pixel height. */
-	.profile-photo {
-		display: block;
-		width: 100%;
-		max-width: 180px;
-		aspect-ratio: 1 / 1;
-		height: auto;
-		object-fit: cover;
-		margin: 0 auto;
-		border-radius: var(--radius-card);
-		border: 1px solid var(--color-border-light);
-		box-shadow: var(--shadow-card);
-	}
-	.profile-photo-placeholder {
-		width: 100%;
-		max-width: 180px;
-		aspect-ratio: 1 / 1;
-		height: auto;
-		background: var(--color-bg);
-		margin: 0 auto;
-		border-radius: var(--radius-card);
-		border: 1px dashed var(--color-border-light);
-		box-shadow: var(--shadow-card);
-	}
-
-	/* Aliases — differentiated from legal name */
-	.sidebar-aliases {
-		font-size: 0.75rem;
-		font-style: italic;
-		color: var(--color-text-muted);
-		margin: 0.15rem 0 0 0;
-	}
-
-	/* Status badge wrapper — small breathing room */
-	.sidebar-status {
-		margin: 0.75rem 0 1rem 0;
-	}
-
-	/* Field rows — semantic label/value pairs */
-	.sidebar-fields {
-		margin: 0;
-		padding: 0;
-	}
-	.sidebar-field {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 0.75rem;
-		padding: 0.4rem 0;
 		border-bottom: 1px solid var(--color-border-light);
-		font-size: 0.88rem;
 	}
-	.sidebar-field:last-child {
-		border-bottom: none;
+	.case-portrait {
+		flex: 1 1 280px;
+		align-self: flex-start;
+		max-width: 380px;
+		aspect-ratio: 5 / 6;
+		border-radius: var(--radius-card);
 	}
-	.sidebar-field dt {
-		font-size: 0.72rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--color-text-muted);
-		flex: 0 0 auto;
-		min-width: 4.5rem;
+	.case-portrait .portrait-name {
+		padding: 1.5rem;
+		font-size: clamp(2.2rem, 4.5vw, 3.2rem);
 	}
-	.sidebar-field dd {
-		margin: 0;
-		text-align: right;
-		color: var(--color-text);
-		flex: 1 1 auto;
-		word-break: break-word;
-	}
-
-	/* Source footer — subtle separation from the metadata fields */
-	.sidebar-source {
-		margin-top: 0.75rem;
-		padding-top: 0.6rem;
-		border-top: 1px solid var(--color-border-light);
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		flex-wrap: wrap;
-		font-size: 0.8rem;
-		color: var(--color-text-muted);
-	}
-	.sidebar-source-label {
-		font-size: 0.72rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-	}
-	.sidebar-source-link {
-		color: var(--color-primary);
-		text-decoration: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.2rem;
-	}
-	.sidebar-source-link:hover {
-		text-decoration: underline;
-	}
-	.sidebar-source-icon {
-		font-size: 0.7rem;
-		opacity: 0.7;
-	}
-	/* Media list — vertical stack of polished cards (replaces old grid + .media-card) */
-	.media-list {
+	.case-intro {
+		flex: 2 1 340px;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
-		margin-top: 10px;
-	}
-	.media-item-card {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		box-shadow: var(--shadow-card);
-		padding: var(--card-padding);
-		display: flex;
-		align-items: flex-start;
+		justify-content: center;
 		gap: 1.25rem;
-		color: var(--color-text);
 	}
-	.media-item-card--link {
-		/* Link-only card: tile is a horizontal pill on the row, body
-		   flexes next to it. No thumbnail wrapper needed. */
-		align-items: center;
+	.case-intro h1 {
+		margin: 0;
+		font-size: clamp(2.4rem, 5.4vw, 3.9rem);
+		line-height: 1.04;
 	}
-	.media-item-tile {
-		flex: 0 1 auto;
-		min-width: 0;
-		max-width: 18rem;
-		display: inline-flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: flex-start;
-		gap: 0.4rem;
-		padding: 0.55rem 0.95rem;
-		text-decoration: none;
-		color: var(--color-text);
-		font-size: 0.88rem;
-		font-weight: 600;
-		background: var(--color-bg);
-		border: 1px solid var(--color-border-light);
-		border-radius: 999px;
-		transition: background var(--motion-duration-fast) var(--motion-ease-overlay);
+	.case-intro p {
+		margin: 0;
 	}
-	.media-item-tile:hover {
-		background: var(--color-border-light);
-		color: var(--color-text);
+	.case-status :global(.badge) {
+		font-size: 1.19rem;
 	}
-	.media-item-tile-icon {
-		font-size: 0.95rem;
-		line-height: 1;
-		flex-shrink: 0;
-	}
-	.media-item-tile-label {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.media-item-body {
-		flex: 1 1 auto;
-		min-width: 0;
+	.summary-narrative {
 		display: flex;
 		flex-direction: column;
-		gap: 0.4rem;
-		line-height: 1.6;
+		gap: 0.9rem;
+		max-width: 620px;
+		font-family: var(--font-serif);
+		font-size: 1.25rem;
+		line-height: 1.55;
 	}
-	.media-item-visibility {
-		align-self: flex-start;
-		font-size: 0.68rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		padding: 0.1rem 0.45rem;
-		border-radius: 3px;
-		background: var(--color-bg);
-		color: var(--color-text-muted);
-	}
-	.media-item-description {
-		margin: 0;
-		font-size: 0.92rem;
-		color: var(--color-text);
-		line-height: 1.6;
-		word-break: break-word;
-	}
-	.media-item-action {
-		display: inline-flex;
+	.case-actions,
+	.team-actions {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.4rem;
-		padding: 0.4rem 0.95rem;
-		margin-top: 0.25rem;
-		border: 1px solid var(--color-primary);
-		border-radius: 999px;
-		background: var(--color-primary);
-		color: var(--color-text-light);
-		font-size: 0.8rem;
-		font-weight: 600;
-		text-decoration: none;
-		align-self: flex-start;
-		transition:
-			background var(--motion-duration-fast) var(--motion-ease-overlay),
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.media-item-action:hover {
-		background: var(--color-primary-light);
-		border-color: var(--color-primary-light);
-	}
-	.media-item-action-icon {
-		font-size: 0.75rem;
-	}
-
-	/* Metadata cards — refined versions of .sidebar-bot for Categories, Evidence Tier, dates */
-	.meta-card {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		box-shadow: var(--shadow-card);
-		margin-top: 15px;
-		overflow: hidden;
-	}
-	.meta-card-header {
-		background-color: var(--color-primary);
-		color: var(--color-text-light);
-		text-align: center;
-		padding: 0.55rem 1rem;
-		font-size: 0.85rem;
-		font-weight: 600;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-	}
-	.meta-card-header p {
-		margin: 0;
-	}
-	.meta-card-body {
-		padding: var(--card-padding);
-		color: var(--color-text);
-		font-size: 0.92rem;
-		line-height: 1.65;
-	}
-	.meta-card-body p {
-		margin: 0;
-	}
-	.meta-section-title {
-		font-size: 0.72rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.05rem;
-		color: var(--color-text-muted);
-		margin: 0 0 0.6rem 0;
-	}
-	.meta-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	.meta-list li {
-		padding: 0.4rem 0;
-		border-bottom: 1px solid var(--color-border-light);
-	}
-	.meta-list li:last-child {
-		border-bottom: none;
-	}
-	.meta-tier {
-		font-size: 1rem;
-		font-weight: 600;
-		color: var(--color-primary);
-	}
-	.meta-family-row {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.35rem 0;
-		border-bottom: 1px solid var(--color-border-subtle);
-		font-size: 0.88rem;
-	}
-	.meta-family-row:last-child {
-		border-bottom: none;
-	}
-	.meta-family-name {
-		flex: 1 1 auto;
-		min-width: 0;
-		font-weight: 600;
-		color: var(--color-primary);
-		text-decoration: none;
-	}
-	.meta-family-name:hover {
-		text-decoration: underline;
-	}
-	.meta-family-type {
-		flex: 0 0 auto;
-		font-size: 0.78rem;
-	}
-	.meta-family-actions {
-		flex: 0 0 auto;
-		display: inline-flex;
-		gap: 0.3rem;
-	}
-	.meta-family-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	.meta-empty {
-		margin: 0.3rem 0 0 0;
-		font-size: 0.86rem;
-	}
-	.family-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		margin-bottom: 0.5rem;
-	}
-	.row-action-add {
-		color: var(--color-primary);
-	}
-	/* Form fields inside the relationship modal — reusable label/input
-	   pair styling consistent with other modals in the app. */
-	.form-field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-	}
-	.form-label {
-		font-size: 0.72rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
-		color: var(--color-text-muted);
-	}
-	.form-select,
-	.form-textarea {
-		font: inherit;
-		padding: 0.5rem 0.65rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		width: 100%;
-		box-sizing: border-box;
-	}
-	.form-select:focus-visible,
-	.form-textarea:focus-visible {
-		outline: 2px solid var(--color-primary);
-		outline-offset: 1px;
-		border-color: var(--color-primary);
-	}
-	.form-textarea {
-		resize: vertical;
-		min-height: 3rem;
-	}
-	.meta-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
 		gap: 0.75rem;
-		padding: 0.4rem 0;
-		border-bottom: 1px solid var(--color-border-light);
-		font-size: 0.88rem;
 	}
-	.meta-row:last-child {
-		border-bottom: none;
-	}
-	.meta-row .meta-label {
-		font-size: 0.72rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--color-text-muted);
-		flex: 0 0 auto;
-		min-width: 4.5rem;
-	}
-	.meta-row .meta-value {
-		text-align: right;
-		color: var(--color-text);
-		flex: 1 1 auto;
-		word-break: break-word;
+	.team-actions {
+		gap: 0 1.5rem;
 	}
 
-	.error-state {
+	.case-columns {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 3rem 4.5rem;
+		padding-top: clamp(2rem, 5vw, 3.25rem);
+	}
+	.case-main {
+		flex: 2 1 420px;
+		min-width: 0;
+	}
+	.case-aside {
+		flex: 1 1 280px;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		gap: 1rem;
-		padding: 3rem 1rem;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-left: 3px solid var(--color-danger);
-		border-radius: var(--radius-card);
-		text-align: center;
-		max-width: var(--max-w-prose);
-		margin: 2rem auto;
+		gap: 2.25rem;
 	}
-	.error-state-message {
-		margin: 0;
-		color: var(--color-text-muted);
+	.section-head:not(:first-child) {
+		margin-top: 3rem;
 	}
 
-	/* === Reports: collapsible card with edit / delete row actions ===
-	   The header is a flex container holding a full-width toggle button
-	   (left) and a small action group (right). Restructured from a
-	   single <button> to a div+button so we can nest anchor/button
-	   siblings without violating the "no nested interactive elements"
-	   rule. The .incident-container provides the card chrome. */
+	/* Reports: a ruled list; the heading opens the account below it. */
+	.report {
+		border-top: 1px solid var(--color-border-light);
+		padding: 0.6rem 0;
+	}
 	.report-card-header {
 		display: flex;
-		align-items: stretch;
-		gap: 0.25rem;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1.25rem;
 	}
 	.report-card-toggle {
-		flex: 1 1 auto;
+		flex: 1 1 260px;
 		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0;
-		background: transparent;
-		border: none;
-		text-align: left;
-		cursor: pointer;
+		min-height: 48px;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		column-gap: 1rem;
+		padding: 0.4rem 0;
+		border: 0;
+		background: none;
 		color: inherit;
 		font: inherit;
+		text-align: left;
+		cursor: pointer;
 	}
-	.report-card-toggle:focus-visible {
-		outline: 2px solid var(--color-primary);
-		outline-offset: 2px;
-		border-radius: var(--radius-card);
+	.report-card-title {
+		grid-row: 1;
+		font-size: 1.19rem;
+		font-weight: 700;
+		overflow-wrap: anywhere;
 	}
-	.report-card-actions {
-		display: flex;
-		gap: 0.4rem;
-		align-items: center;
-		flex: 0 0 auto;
-		padding-left: 0.5rem;
+	.report-card-toggle:hover .report-card-title {
+		text-decoration: underline;
+	}
+	.report-card-date {
+		grid-row: 2;
+	}
+	.report-card-toggle :global(.badge) {
+		grid-row: 3;
 	}
 	.report-card-chevron {
-		display: inline-block;
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-		/* Matches the accordion's own duration so the chevron and the
-		   panel it opens move as one gesture. */
+		grid-column: 2;
+		grid-row: 1 / span 3;
+		align-self: center;
+		color: var(--color-primary);
 		transition: transform var(--motion-duration-accordion) var(--motion-ease-editorial);
 	}
 	.report-card-chevron.open {
 		transform: rotate(90deg);
 	}
-
-	/* === Media section: interactive gallery with edit / delete === */
-	.media-section-header {
+	.report-card-actions {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.85rem;
-		/* Override .view-title's `border-bottom: 1px solid black` (legacy bug)
-		   so the header bar reads as one continuous primary surface. */
-		border-bottom: 1px solid var(--color-primary-light);
-		padding: 0.55rem 0.85rem;
+		gap: 1.25rem;
 	}
-	.media-section-header-text {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
+	.report-card-body {
+		max-width: 640px;
+		padding: 0.25rem 0 1rem;
 	}
-	.media-section-icon {
-		color: inherit;
-		opacity: 0.92;
-		flex-shrink: 0;
+	.report-card-body p {
+		margin: 0 0 0.6rem;
+		line-height: 1.6;
 	}
-	.media-section-count {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 22px;
-		height: 22px;
-		padding: 0 0.5rem;
-		border-radius: 999px;
-		background: var(--color-text-light);
-		color: var(--color-primary);
-		font-size: 0.74rem;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		line-height: 1;
+	.report-card-narrative {
+		font-size: 1.125rem;
+		white-space: pre-line;
 	}
 
-	/* Add media button — secondary on the dark header surface. Subtle hover
-	   lift + icon scale for tactile feedback. */
-	.media-add-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		transition:
-			transform var(--motion-duration-fast) var(--motion-ease-overlay),
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay),
-			background var(--motion-duration-fast) var(--motion-ease-overlay),
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.media-add-btn:hover {
-		transform: translateY(-1px);
-		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-	}
-	.media-add-btn:active {
-		transform: translateY(0);
-	}
-	.media-add-btn-icon {
-		transition: transform var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.media-add-btn:hover .media-add-btn-icon {
-		transform: scale(1.15);
-	}
-
-	.media-skeleton {
+	.media-item {
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		gap: 0.15rem;
+		padding: 0.6rem 0;
+		border-top: 1px solid var(--color-border-light);
 	}
-	.media-empty {
-		padding: 0.5rem 0;
-	}
-	.media-empty .muted {
-		font-size: 0.9rem;
-		margin: 0;
-	}
-	.media-error {
-		padding: 0.6rem 0.85rem;
-		background: #fed7d7;
-		color: #c53030;
-		border: 1px solid #feb2b2;
-		border-radius: var(--radius-card);
-		font-size: 0.88rem;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.media-error p { margin: 0; flex: 1 1 auto; }
-
-	/* Type + visibility pills inside the existing media-item-card layout */
-	.media-item-type {
+	.media-item-link {
+		align-self: flex-start;
 		display: inline-flex;
 		align-items: center;
-		padding: 0.15rem 0.55rem;
-		border-radius: 999px;
-		background: var(--color-surface);
-		color: var(--color-primary);
-		border: 1px solid var(--color-border-light);
+		min-height: 44px;
 		font-weight: 700;
-		text-transform: capitalize;
-		letter-spacing: 0.06rem;
-		line-height: 1.2;
-		box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+		overflow-wrap: anywhere;
 	}
-	.media-item-visibility {
-		padding: 0.2rem 0.6rem;
-		border-radius: 999px;
-		font-size: 0.72rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
-		line-height: 1.2;
-		box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+	.media-item-visibility,
+	.media-item-description {
+		margin: 0;
+		color: var(--color-text-muted);
 	}
-	.media-item-visibility.visibility-public {
-		background: #c6f6d5;
-		color: #22543d;
-	}
-	.media-item-visibility.visibility-restricted {
-		background: #fefcbf;
-		color: #744210;
-	}
-	.media-item-visibility.visibility-sensitive {
-		background: #fed7d7;
-		color: #742a2a;
-	}
-
-	/* Card hover — subtle lift to invite interaction */
-	.media-item-card {
-		transition:
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay),
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.media-item-card:hover {
-		box-shadow: var(--shadow-card-hover);
-		border-color: var(--color-primary-light);
-	}
-
-	/* Action group — soft top divider gives the buttons visual weight */
-	.media-item-actions {
+	.media-item-actions,
+	.meta-family-actions {
 		display: flex;
-		gap: 0.5rem;
-		margin-top: 0.6rem;
-		padding-top: 0.6rem;
-		border-top: 1px solid var(--color-border-subtle);
-		justify-content: flex-end;
+		gap: 1.25rem;
 	}
 
-	/* Row actions (Edit / Delete) — `.row-action` is scoped to /contacts/+page.svelte
-	   so we re-define it here for this page. Always-visible subtle surface;
-	   primary tint on hover; distinct danger variant for delete. */
-	.row-action {
-		display: inline-flex;
+	.aside-section h2,
+	.case-aside :global(.status-history-heading),
+	.case-aside :global(.related-cases-title) {
+		margin: 0 0 0.75rem;
+		font-family: var(--font-serif);
+		font-size: 1.375rem;
+		font-weight: 700;
+		line-height: 1.25;
+		color: var(--color-text);
+	}
+	.meta-family-row {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
 		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 32px;
-		border-radius: var(--radius-card);
-		background: var(--color-surface);
-		border: 1px solid var(--color-border-light);
-		color: var(--color-primary);
-		cursor: pointer;
-		padding: 0;
-		transition:
-			background var(--motion-duration-fast) var(--motion-ease-overlay),
-			color var(--motion-duration-fast) var(--motion-ease-overlay),
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay),
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay);
+		gap: 0 1.25rem;
+		padding: 0.7rem 0;
+		border-top: 1px solid var(--color-border-light);
 	}
-	.row-action:hover {
-		background: var(--color-primary-tint);
-		color: var(--color-primary);
-		border-color: var(--color-primary-light);
-		box-shadow: var(--focus-ring);
-	}
-	.row-action:focus-visible {
-		outline: 2px solid var(--color-primary);
-		outline-offset: 2px;
-	}
-	.row-action-danger {
-		color: var(--color-danger);
-	}
-	.row-action-danger:hover {
-		background: rgba(217, 22, 22, 0.12);
-		color: var(--color-danger);
-		border-color: var(--color-danger);
-		box-shadow: 0 0 0 3px rgba(217, 22, 22, 0.18);
+	.meta-family-name {
+		font-weight: 700;
 	}
 
+	@media (max-width: 640px) {
+		.case-portrait {
+			flex-basis: 100%;
+			max-width: none;
+			aspect-ratio: 1 / 1;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
-		.media-item-card,
-		.media-add-btn,
-		.row-action,
-		.media-add-btn-icon,
 		.report-card-chevron {
 			transition: none;
 		}
 	}
-
-	/* Sidebar action group — Edit (anchor) + Delete (button) as siblings
-	   inside a flex column. Edit keeps its full-width primary look;
-	   Delete sits below as a secondary-feeling danger action (smaller
-	   padding) so the two don't compete visually. */
-	.sidebar-actions {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	.sidebar-actions-edit {
-		display: block;
-		text-align: center;
-		width: 100%;
-	}
-	.sidebar-actions-delete {
-		width: 100%;
-		font-size: 0.88rem;
-		padding: 0.55rem 0.85rem;
-	}
-
-	/* Modal — shared styles used by both MediaUploadModal (mounted) and
-	   the inline delete-confirm dialog. Lives in this page's scope because
-	   the modal is only used here today; if a second page starts using
-	   modals, lift these to app.css. */
-	.modal-overlay {
-		position: fixed;
-		inset: 0;
-		background: rgba(0, 0, 0, 0.45);
-		backdrop-filter: blur(2px);
-		-webkit-backdrop-filter: blur(2px);
-		z-index: 80;
-	}
-	.modal {
-		position: fixed;
-		top: 1.25rem;
-		left: 50%;
-		transform: translateX(-50%);
-		width: calc(100% - 2rem);
-		max-width: 540px;
-		max-height: calc(100vh - 2.5rem);
-		overflow-y: auto;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-left: 3px solid var(--color-danger);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card-lg);
-		z-index: 90;
-		display: flex;
-		flex-direction: column;
-	}
-	.modal-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 1rem 1.25rem;
-		border-bottom: 1px solid var(--color-border-subtle);
-	}
-	.modal-header h2 {
-		margin: 0;
-		font-size: 1.1rem;
-		font-weight: 700;
-		color: var(--color-text);
-	}
-	.modal-close {
-		background: transparent;
-		border: none;
-		color: var(--color-text-muted);
-		font-size: 1.4rem;
-		line-height: 1;
-		padding: 0 0.25rem;
-		cursor: pointer;
-	}
-	.modal-close:hover { color: var(--color-text); }
-	.modal-close:disabled { opacity: 0.5; cursor: not-allowed; }
-
-	.modal-body {
-		padding: 1.25rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.85rem;
-	}
-
-	.modal-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.75rem;
-		padding-top: 0.5rem;
-		border-top: 1px solid var(--color-border-subtle);
-	}
-	.modal-actions .btn { min-width: 120px; }
-	.modal-actions .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-
-	.form-error {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.6rem 0.85rem;
-		background: #fed7d7;
-		color: #c53030;
-		border: 1px solid #feb2b2;
-		border-radius: var(--radius-card);
-		font-size: 0.88rem;
-	}
-	.form-error-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 20px;
-		height: 20px;
-		border-radius: 50%;
-		background: rgba(197, 48, 48, 0.2);
-		font-weight: 700;
-		font-size: 0.85rem;
-	}
-
-	.btn-sm {
-		padding: 0.4rem 0.85rem;
-		font-size: 0.82rem;
-	}
-	.btn-danger {
-		background: var(--color-danger);
-		color: var(--color-text-light);
-	}
-	.btn-danger:hover { background: #b71212; color: var(--color-text-light); }
 </style>
