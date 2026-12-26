@@ -82,7 +82,7 @@
 		aria-hidden="true"
 	></span>
 {:else if variant === 'card'}
-	<!-- PersonCard geometry: 4:3 image + 3 meta rows + CTA. -->
+	<!-- PersonCard geometry: square image + 3 meta rows + CTA. -->
 	<div class="skeleton-card {klass}" aria-hidden="true">
 		<div class="skeleton skeleton-card-media"></div>
 		<div class="skeleton-card-body">
@@ -206,7 +206,7 @@
 	}
 	.skeleton-card-media {
 		width: 100%;
-		aspect-ratio: 4 / 3;
+		aspect-ratio: 1 / 1;
 		border-radius: 0;
 	}
 	.skeleton-card-body {

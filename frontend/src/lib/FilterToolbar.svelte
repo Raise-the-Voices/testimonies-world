@@ -15,7 +15,6 @@
 	 *     onSearchInput={debouncedSearch}
 	 *   />
 	 */
-	import type { Snippet } from 'svelte';
 	import { STATUS_VALUES, statusLabels } from './StatusBadge.svelte';
 	import SearchInput from './SearchInput.svelte';
 	import FilterSelect from './FilterSelect.svelte';
@@ -37,8 +36,6 @@
 		onApply,
 		onClear,
 		onSearchInput,
-		summary,
-		children,
 	}: {
 		search?: string;
 		filterCountry?: string;
@@ -53,10 +50,6 @@
 		onApply: () => void;
 		onClear: () => void;
 		onSearchInput?: (e: Event) => void;
-		/** Result count, shown at the start of the second row. */
-		summary?: Snippet;
-		/** Extra filters appended to the first row. */
-		children?: Snippet;
 	} = $props();
 
 	// Build option lists — countries dropdown shows "{country} ({count})"
@@ -81,14 +74,12 @@
 		<SearchInput
 			bind:value={search}
 			oninput={onSearchInput}
-			label="Name"
-			placeholder="Search by name"
+			placeholder="Search by name…"
 			ariaLabel="Search cases by name"
 		/>
 		<FilterSelect
 			bind:value={filterStatus}
 			options={statusOptions}
-			label="Status"
 			placeholder="All statuses"
 			ariaLabel="Filter by status"
 			onchange={onApply}
@@ -96,7 +87,6 @@
 		<FilterSelect
 			bind:value={filterCountry}
 			options={countryOptions}
-			label="Country"
 			placeholder="All countries"
 			ariaLabel="Filter by country"
 			onchange={onApply}
@@ -104,18 +94,15 @@
 		<FilterSelect
 			bind:value={filterCategory}
 			options={categoryOptions}
-			label="Category"
 			placeholder="All categories"
 			ariaLabel="Filter by category"
 			onchange={onApply}
 		/>
-		{@render children?.()}
 		<button class="btn" type="submit">Search</button>
 	</form>
 
 	<div class="toolbar-row toolbar-row-secondary">
 		<div class="toolbar-row-secondary-left">
-			{@render summary?.()}
 			<label class="toolbar-sort">
 				<span class="toolbar-sort-label">Sort by</span>
 				<FilterSelect

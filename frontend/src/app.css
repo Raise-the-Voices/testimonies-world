@@ -20,6 +20,14 @@
               bundled through @fontsource (see +layout.svelte).
    ========================================================================== */
 
+/* Arial scaled to the width of PT Sans, so lines do not rewrap when the
+   web font arrives. */
+@font-face {
+	font-family: 'PT Sans Fallback';
+	src: local('Arial'), local('Liberation Sans');
+	size-adjust: 95.7%;
+}
+
 :root {
 	/* Color */
 	--color-primary: #25646a;
@@ -239,7 +247,7 @@ html {
 
 body {
 	margin: 0;
-	font-family: 'PT Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+	font-family: 'PT Sans', 'PT Sans Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
 		'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
@@ -807,6 +815,19 @@ label {
 	font-weight: 700;
 }
 
+.breadcrumb {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.5rem;
+	margin: 0 0 0.4rem;
+	color: var(--color-text-muted);
+}
+.count-pill {
+	margin-left: 0.25rem;
+	font-weight: 400;
+	color: var(--color-text-muted);
+}
+
 /* === A person's picture. The name sits underneath, set as the portrait, so
    it shows when there is no photo and when a photo fails to load. === */
 .portrait {
@@ -823,7 +844,7 @@ label {
 	object-fit: cover;
 	object-position: 50% 20%;
 }
-.portrait .media-fallback { display: none; }
+.portrait a.media-fallback { display: none; }
 .portrait-name {
 	position: absolute;
 	inset: auto 0 0 0;
@@ -1059,21 +1080,6 @@ textarea.has-error {
 }
 
 /* The form in a readable column, its outline beside it. */
-.form-layout {
-	display: grid;
-	grid-template-columns: minmax(0, 720px) minmax(0, 340px);
-	justify-content: space-between;
-	gap: 1.5rem 4rem;
-	align-items: start;
-}
-.form-layout > * { grid-row: 1; grid-column: 1; min-width: 0; }
-.form-layout > .form-aside { position: sticky; top: 1.5rem; grid-column: 2; }
-@media (max-width: 980px) {
-	.form-layout { grid-template-columns: minmax(0, 1fr); }
-	.form-layout > .form-aside { position: static; grid-row: auto; grid-column: 1; }
-	.form-layout > .form-aside:not(:has(> :not(nav))) { display: none; }
-	.form-layout > .form-aside ~ * { grid-row: 2; }
-}
 .form-narrow { max-width: 720px; }
 legend.form-section-title { float: left; width: 100%; }
 legend.form-section-title + * { clear: both; }
@@ -1110,7 +1116,6 @@ legend.form-section-title:has(+ .form-section-desc) { margin-bottom: 0.3rem; }
 }
 .notice-warning a { color: inherit; text-decoration: underline; }
 .notice-warning ul { margin: 0.4rem 0; padding: 0; list-style: none; }
-.form-aside .notice-warning { margin: 0; }
 
 /* A checkbox with its label. */
 .check-row,
@@ -1202,6 +1207,12 @@ legend.form-section-title:has(+ .form-section-desc) { margin-bottom: 0.3rem; }
 	object-fit: cover;
 	border-radius: var(--radius-card);
 	background: var(--color-surface);
+}
+.profile-image-empty {
+	display: grid;
+	place-items: center;
+	font-size: 0.94rem;
+	color: var(--color-text-muted);
 }
 .profile-image-controls { display: flex; flex: 1 1 220px; flex-direction: column; align-items: flex-start; gap: 0.5rem; min-width: 0; }
 

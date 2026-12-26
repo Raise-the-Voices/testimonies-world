@@ -38,10 +38,11 @@ Use these before writing CSS in a page:
 
 - Buttons: `.btn`, `.btn-secondary`, `.btn-danger`, `.row-action`
 - Lists: `.ruled-list`, `.record`, `.facts`, `.data-table`, `.cases-grid`
-- Page tops: `.page-header`, `.form-header`, `.back-link`, `.section-head`
-- Forms: `.form-layout` with `FormOutline`, `.form-section`, `.form-grid`,
+- Page tops: `.page-header`, `.form-header`, `.back-link`, `.breadcrumb`,
+  `.section-head`
+- Forms: `.form-narrow`, `.form-section`, `.form-grid`,
   `.field`, `.check-row`, `.chip`, `.picker`
-- Private fields: `.private-mark` (a lock and the word "private")
+- Private fields: `.private-mark` (a lock and a word)
 - Messages: `.notice`, `.notice-warning`, `.notice-error`, `.notice-success`,
   `ErrorCard`, `Banner`, `LoginRequired`
 - People: `.portrait` shows the name as the picture when there is no photo

@@ -20,12 +20,12 @@
 	export const statusLabels: Record<string, string> = {
 		detained: 'Detained',
 		disappeared: 'Disappeared',
-		restricted_movement: 'Restricted movement',
+		restricted_movement: 'Restricted Movement',
 		released: 'Released',
 		deceased: 'Deceased',
 		unknown: 'Unknown',
 		stateless: 'Stateless',
-		rights_restricted: 'Rights restricted',
+		rights_restricted: 'Rights Restricted',
 		// Documentation Form Section D added these to the backend enum
 		// (Person.Status). They are absent from STATUS_VALUES — the
 		// /persons filter dropdown still offers only the original 8 —

@@ -301,7 +301,7 @@
 				disabled={disabled}
 				aria-label="Clear selection"
 			>
-				×
+				✕
 			</button>
 		</div>
 	{:else}
