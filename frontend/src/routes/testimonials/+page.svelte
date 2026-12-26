@@ -219,7 +219,7 @@
 </svelte:head>
 
 {#snippet cardGrid(items: TestimonialPublic[], showStatus: boolean)}
-	<div class="testimonials-grid">
+	<div class="testimonials-grid ruled-list">
 		{#each items as t, i (t.id)}
 			<TestimonialCard testimonial={t} {showStatus} index={i} />
 		{/each}
@@ -251,20 +251,19 @@
 
 <div class="testimonials-page">
 	<header class="page-header">
-		<div class="page-header-text">
+		<div>
 			<h1>Testimonials</h1>
 			<p class="page-subtitle">
-				Published accounts of cases documented through the platform. Sensitive source
-				identities are protected; only roles that need to verify sources can read them.
+				Accounts in people's own words. We protect the identity of anyone who could be at risk.
 			</p>
 		</div>
 		{#if currentUser.authenticated}
-			<a class="btn btn-primary page-header-action" href="{base}/testimonials/new">
+			<a class="btn btn-primary" href="{base}/testimonials/new">
 				New testimonial
 			</a>
 		{:else}
 			<a
-				class="btn btn-secondary page-header-action"
+				class="btn btn-secondary"
 				href="{base}/accounts/google/login/?next={base}/testimonials"
 			>
 				Sign in to submit
@@ -272,13 +271,11 @@
 		{/if}
 	</header>
 
-	<div class="testimonials-tabs" role="tablist" aria-label="Testimonials sections">
+	<div class="text-tabs" role="tablist" aria-label="Testimonials sections">
 		{#each CLIENT_TABS as tab (tab.key)}
 			{#if tab.visible}
 				<button
 					type="button"
-					class="testimonials-tab"
-					class:testimonials-tab-active={activeTab === tab.key}
 					role="tab"
 					aria-selected={activeTab === tab.key}
 					aria-controls="testimonials-panel"
@@ -286,15 +283,13 @@
 					onclick={() => (activeTab = tab.key)}
 				>
 					{tab.label}
-					<span class="testimonials-tab-count">{tabState[tab.key].list.length}</span>
+					({tabState[tab.key].list.length})
 				</button>
 			{/if}
 		{/each}
 
 		<button
 			type="button"
-			class="testimonials-tab"
-			class:testimonials-tab-active={activeTab === 'published'}
 			role="tab"
 			aria-selected={activeTab === 'published'}
 			aria-controls="testimonials-panel"
@@ -302,7 +297,7 @@
 			onclick={() => (activeTab = 'published')}
 		>
 			Published
-			<span class="testimonials-tab-count">{data.count ?? data.testimonials.length}</span>
+			({data.count ?? data.testimonials.length})
 		</button>
 	</div>
 
@@ -326,7 +321,7 @@
 				<p>No published testimonials yet.</p>
 				{#if currentUser.authenticated}
 					<a class="btn btn-primary" href="{base}/testimonials/new">
-						Submit the first testimonial →
+						Submit the first testimonial
 					</a>
 				{:else}
 					<a class="btn btn-primary" href="{base}/accounts/google/login/?next={base}/testimonials/new">
@@ -337,12 +332,12 @@
 		{:else}
 			{@render cardGrid(data.testimonials, false)}
 			{#if data.prevHref || data.nextHref}
-				<nav class="testimonials-pagination" aria-label="Pagination">
+				<nav class="pagination" aria-label="Pagination">
 					{#if data.prevHref}
-						<a class="btn btn-secondary btn-sm" href={data.prevHref}>‹ Prev</a>
+						<a class="btn btn-secondary" href={data.prevHref}>‹ Prev</a>
 					{/if}
 					{#if data.nextHref}
-						<a class="btn btn-secondary btn-sm" href={data.nextHref}>Next ›</a>
+						<a class="btn btn-secondary" href={data.nextHref}>Next ›</a>
 					{/if}
 				</nav>
 			{/if}
@@ -356,7 +351,7 @@
 		{:else}
 			{@const state = tabState[tab.key]}
 			{#if state.loading}
-				<div class="testimonials-grid" aria-busy="true">
+				<div class="testimonials-grid ruled-list" aria-busy="true">
 					<Skeleton variant="card" />
 					<Skeleton variant="card" />
 					<Skeleton variant="card" />
@@ -383,7 +378,7 @@
 					{/if}
 				</div>
 			{:else}
-				<div class="testimonials-grid">
+				<div class="testimonials-grid ruled-list">
 					{#each state.list as t, i (t.id)}
 						{#if tab.key === 'rejected'}
 							{@render rejectedCard(t)}
@@ -401,183 +396,30 @@
 </div>
 
 <style>
-	.testimonials-page {
-		width: 100%;
-		max-width: var(--max-w-page);
-		margin: 0 auto;
-		display: flex;
-		flex-direction: column;
-		gap: 1.5rem;
-	}
-
-	.page-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-end;
-		gap: 1rem;
-		flex-wrap: wrap;
-		padding-bottom: 0.75rem;
-		border-bottom: 1px solid var(--color-border-light);
-	}
-	.page-header-text {
-		flex: 1 1 320px;
-		min-width: 0;
-	}
-	.page-header h1 {
-		margin: 0 0 0.25rem 0;
-		color: var(--color-primary);
-	}
-	.page-subtitle {
-		margin: 0;
-		color: var(--color-text-muted);
-		font-size: 0.95rem;
-		max-width: var(--max-w-prose);
-		line-height: 1.55;
-	}
-	.page-header-action {
-		flex: 0 0 auto;
-		white-space: nowrap;
-	}
-
-	.testimonials-pagination {
-		display: flex;
-		justify-content: center;
-		gap: 0.85rem;
-		margin-top: 1.5rem;
-	}
-
-	/* Tab nav: same segmented-control pattern used on /persons.
-	   `role="tablist"` semantics live on the parent <div>; per-button
-	   aria-current="page" tells AT users which tab is active. */
-	.testimonials-tabs {
-		display: flex;
-		gap: 0.4rem;
-		flex-wrap: wrap;
-		overflow-x: auto;
-		border-bottom: 1px solid var(--color-border-light);
-		padding-bottom: 0.4rem;
-	}
-	.testimonials-tab {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.5rem 0.85rem;
-		background: transparent;
-		border: 1px solid transparent;
-		border-radius: var(--radius-card);
-		font-size: 0.88rem;
-		font-weight: 700;
-		color: var(--color-text-muted);
-		cursor: pointer;
-	}
-	.testimonials-tab:hover {
-		background: var(--color-section-bg);
-	}
-	.testimonials-tab-active {
-		background: var(--color-bg-white);
-		border-color: var(--color-primary-light);
-		color: var(--color-primary);
-	}
-	.testimonials-tab-count {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 1.25rem;
-		padding: 0 0.4rem;
-		height: 1.25rem;
-		background: var(--color-section-bg);
-		color: var(--color-primary);
-		border-radius: 999px;
-		font-size: 0.72rem;
-	}
-	.testimonials-tab-active .testimonials-tab-count {
-		background: var(--color-primary);
-		color: var(--color-text-light);
-	}
-
-	/* Grid: 1 column on mobile (cards are already self-contained,
-	   no row alignment pressure), 2 columns >=700px, 3 columns >=1100px. */
-	.testimonials-grid {
-		display: grid;
-		grid-template-columns: 1fr;
-		gap: 1.25rem;
-	}
-	@media (min-width: 700px) {
-		.testimonials-grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
-	@media (min-width: 1100px) {
-		.testimonials-grid {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-
-	.empty-state,
-	.error-state {
-		padding: 2.5rem 1.25rem;
-		text-align: center;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		color: var(--color-text-muted);
-	}
-	.empty-state .btn {
-		margin-top: 0.75rem;
-	}
-	.error-state {
-		border-left: 3px solid var(--color-danger);
-		text-align: left;
-	}
-
-	/* Rejected tab — each card is wrapped so the rejection reason
-	   sits flush against its card and reads as a continuation of
-	   the same record rather than a separate row. */
 	.rejected-card-wrap {
 		display: flex;
 		flex-direction: column;
-		gap: 0;
+		gap: 0.9rem;
 	}
-
 	.rejection-reason {
-		margin-top: -1px; /* tuck under the card's border-radius edge */
-		padding: 0.85rem 1rem 0.95rem;
-		background: #fef2f2;
-		border: 1px solid var(--color-danger);
-		border-top: 0;
-		border-radius: 0 0 var(--radius-card) var(--radius-card);
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
+		padding: 0.9rem 1.1rem;
+		border-radius: var(--radius-card);
+		background: var(--color-danger-bg);
+		color: var(--color-danger-text);
 	}
-
 	.rejection-reason-header {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.5rem;
 		flex-wrap: wrap;
-	}
-
-	.rejection-reason-label {
-		font-size: 0.72rem;
+		gap: 0 0.6rem;
 		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
-		color: var(--color-danger);
 	}
-
-	.rejection-reason-date {
-		font-size: 0.72rem;
-		color: #9b2c2c;
-		font-variant-numeric: tabular-nums;
-	}
-
 	.rejection-reason-text {
-		margin: 0;
-		font-size: 0.92rem;
-		line-height: 1.5;
-		color: #7b1f1f;
+		margin: 0.2rem 0 0;
 		white-space: pre-line;
+	}
+	@media (min-width: 721px) {
+		.rejection-reason {
+			margin-left: calc((100% - 1.75rem) * 0.294 + 1.75rem);
+		}
 	}
 </style>
