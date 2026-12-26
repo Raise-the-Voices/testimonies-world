@@ -173,14 +173,6 @@
 {/if}
 
 <style>
-	.modal-overlay {
-		position: fixed;
-		inset: 0;
-		background: var(--color-overlay);
-		backdrop-filter: blur(2px);
-		-webkit-backdrop-filter: blur(2px);
-		z-index: 80;
-	}
 
 	/* Poster variant — a full-page artefact needs a deeper scrim and a
 	   heavier blur, so the card reads as a separate surface rather than
@@ -189,25 +181,6 @@
 		background: var(--color-overlay-deep);
 		backdrop-filter: blur(8px);
 		-webkit-backdrop-filter: blur(8px);
-	}
-
-	.modal {
-		position: fixed;
-		top: 1.25rem;
-		left: 50%;
-		transform: translateX(-50%);
-		width: calc(100% - 2rem);
-		max-width: 540px;
-		max-height: calc(100vh - 2.5rem);
-		overflow-y: auto;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-left: 3px solid var(--color-primary);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card-lg);
-		z-index: 90;
-		display: flex;
-		flex-direction: column;
 	}
 
 	/* Poster variant — centred on the viewport, and the artefact inside
@@ -235,31 +208,5 @@
 		.modal--poster {
 			padding: 3rem 1rem 1.25rem;
 		}
-	}
-
-	.modal-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 1rem 1.25rem;
-		border-bottom: 1px solid var(--color-border-subtle);
-	}
-	.modal-header h2 {
-		margin: 0;
-		font-size: 1.1rem;
-		font-weight: 700;
-		color: var(--color-text);
-	}
-	.modal-close {
-		background: transparent;
-		border: none;
-		color: var(--color-text-muted);
-		font-size: 1.4rem;
-		line-height: 1;
-		padding: 0 0.25rem;
-		cursor: pointer;
-	}
-	.modal-close:hover {
-		color: var(--color-text);
 	}
 </style>
