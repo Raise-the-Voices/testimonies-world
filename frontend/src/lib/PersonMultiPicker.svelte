@@ -272,7 +272,7 @@
 						disabled={disabled}
 						aria-label={`Remove ${person?.name ?? `person ${id}`}`}
 					>
-						×
+						✕
 					</button>
 				</li>
 			{/each}

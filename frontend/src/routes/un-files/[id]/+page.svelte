@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import FormOutline from '$lib/FormOutline.svelte';
 	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -251,7 +250,6 @@
 <div>
 	{#if !allowed}
 		<LoginRequired
-			title="UN file"
 			message="You must be logged in as an advocate to view UN files."
 			next="/un-files/{personId}"
 		/>
@@ -263,26 +261,14 @@
 		{/if}
 	{:else}
 		<header class="form-header">
-			<a class="back-link" href="{base}/un-files">All UN files</a>
+			<a class="back-link" href="{base}/un-files">← All UN files</a>
 			<h1>UN file: {record.name}</h1>
 			<p class="form-intro">
-				Private. Write in English, French or Spanish. Answers marked * are required.
+				Private.
 				<a href="{base}/persons/{personId}" target="_blank">Open the case page</a> to read the reports.
 			</p>
 		</header>
 
-		<div class="form-layout">
-		<FormOutline
-			sections={[
-				['un-person', 'The disappeared person'],
-				['un-what', 'What happened'],
-				['un-steps', 'What was done to find them'],
-				['un-submitter', 'The submitter'],
-				['un-consent', 'Family consent'],
-				['un-privacy', 'Confidentiality'],
-				['un-notes', 'Team notes'],
-			]}
-		>
 		<div class={outstanding.length || refused || nonState ? 'notice-warning' : 'notice'}>
 			{#if outstanding.length}
 				<strong>Still missing</strong>
@@ -319,11 +305,11 @@
 			{/each}
 		</div>
 
-		</FormOutline>
-
+		<div class="form-narrow">
 		<form novalidate onsubmit={(e) => { e.preventDefault(); save(); }}>
+			<p class="muted">Write in English, French or Spanish. Answers marked * are required.</p>
 			<section class="form-section" aria-labelledby="un-person">
-				<h2 id="un-person" class="form-section-title">The disappeared person</h2>
+				<h2 id="un-person" class="form-section-title">1. The disappeared person</h2>
 				<div class="form-grid">
 			{@render text('given_names', 'Given names *', { max: 255, hint: 'If there is a family name, put it in the next box.' })}
 			{@render text('family_names', 'Family names', { max: 255 })}
@@ -356,7 +342,7 @@
 			</section>
 
 			<section class="form-section" aria-labelledby="un-what">
-				<h2 id="un-what" class="form-section-title">What happened</h2>
+				<h2 id="un-what" class="form-section-title">2. What happened</h2>
 				<div class="form-grid">
 			{@render date('disappearance_date', 'Day they disappeared *', 'If unknown, the day they were last seen.')}
 			<div class="field">
@@ -383,7 +369,7 @@
 			</section>
 
 			<section class="form-section" aria-labelledby="un-steps">
-				<h2 id="un-steps" class="form-section-title">What was done to find them *</h2>
+				<h2 id="un-steps" class="form-section-title">3. What was done to find them *</h2>
 				<p class="form-section-desc">Answer at least one. Say when, by whom, to which authority, and the result.</p>
 				<div class="form-grid">
 			{@render area('complaints', 'Complaints', 'Police reports, court petitions, commissions')}
@@ -394,7 +380,7 @@
 			</section>
 
 			<section class="form-section" aria-labelledby="un-submitter">
-				<h2 id="un-submitter" class="form-section-title">Who is submitting</h2>
+				<h2 id="un-submitter" class="form-section-title">4. Who is submitting</h2>
 				<div class="form-grid">
 			{#if record.last_submitter}
 				<p class="field-help field-full">
@@ -433,7 +419,7 @@
 			</section>
 
 			<section class="form-section" aria-labelledby="un-privacy">
-				<h2 id="un-privacy" class="form-section-title">Confidentiality</h2>
+				<h2 id="un-privacy" class="form-section-title">5. Confidentiality</h2>
 				<div class="form-grid">
 			{@render select('keep_name_confidential', "Keep the person's name out of public UN reports?", { yes: 'Yes, keep it confidential', no: 'No, the name can appear' })}
 

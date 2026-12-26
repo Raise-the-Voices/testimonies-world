@@ -68,14 +68,14 @@
 {#each entries as entry, i (entry.uid)}
 	<div class="repeatable-entry" data-index={i}>
 		<div class="repeatable-entry-header">
-			<h4 class="repeatable-entry-title">Link {i + 1}</h4>
+			<h4 class="repeatable-entry-title">Media #{i + 1}</h4>
 			<button
 				type="button"
 				class="repeatable-entry-remove"
 				aria-label="Remove media {i + 1}"
 				onclick={() => remove(i)}
 				disabled={disabled}
-			>Remove</button>
+			>✕ Remove</button>
 		</div>
 
 		<div class="grid-2">
@@ -110,7 +110,7 @@
 
 			<div class="field field-full">
 				<label for="med-{entry.uid}-desc">
-					Description <span class="optional-mark">optional</span>
+					Description <span class="optional-mark">(optional)</span>
 				</label>
 				<input
 					id="med-{entry.uid}-desc"
@@ -132,4 +132,4 @@
 	class="repeatable-add"
 	onclick={add}
 	disabled={disabled}
->Add a link</button>
+>+ Add another Media</button>

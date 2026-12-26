@@ -52,13 +52,6 @@ import ErrorCard from '$lib/ErrorCard.svelte';
 		if (days >= 30) return 'stale';
 		return 'fresh';
 	}
-
-	/** The colour of the "without news" cell, said in words. */
-	const recencyWord: Record<string, string> = {
-		urgent: 'Urgent',
-		stale: 'Getting old',
-		fresh: 'Recent',
-	};
 </script>
 
 <svelte:head>
@@ -72,8 +65,11 @@ import ErrorCard from '$lib/ErrorCard.svelte';
 <div class="watchdog-page">
 	<header class="page-header">
 		<div>
-			<h1>Watchdog</h1>
-			<p class="page-subtitle">Cases that have gone longest without news. The oldest come first.</p>
+		<h1>Watchdog</h1>
+		<p class="page-subtitle">
+			Cases most urgently needing an update — sorted by time since the last
+			report. Older entries are louder so volunteers can spot them first.
+		</p>
 		</div>
 	</header>
 
@@ -105,9 +101,16 @@ import ErrorCard from '$lib/ErrorCard.svelte';
 		</section>
 	{:else}
 		<section aria-label="Watchdog cases">
-			<p class="watchdog-count">
-				<strong>{persons.length} case{persons.length === 1 ? '' : 's'}</strong> waiting for an update.
-			</p>
+			<header class="watchdog-card-header">
+				<span class="card-count" aria-label="{persons.length} cases">
+					<strong>{persons.length}</strong> case{persons.length === 1 ? '' : 's'} waiting
+				</span>
+				<span class="card-legend">
+					<span class="legend-item"><span class="legend-dot legend-dot-fresh" aria-hidden="true"></span> Fresh (&lt;30 days)</span>
+					<span class="legend-item"><span class="legend-dot legend-dot-stale" aria-hidden="true"></span> Stale (30–89 days)</span>
+					<span class="legend-item"><span class="legend-dot legend-dot-urgent" aria-hidden="true"></span> Urgent (90+ days)</span>
+				</span>
+			</header>
 			<div class="data-table-wrap" use:reveal>
 				<table class="data-table">
 					<thead>
@@ -115,8 +118,8 @@ import ErrorCard from '$lib/ErrorCard.svelte';
 							<th scope="col">Name</th>
 							<th scope="col">Country</th>
 							<th scope="col">Status</th>
-							<th scope="col">Health</th>
-							<th scope="col">Without news</th>
+							<th scope="col">Medical</th>
+							<th scope="col">Last Report</th>
 							<th scope="col">Reports</th>
 						</tr>
 					</thead>
@@ -139,10 +142,10 @@ import ErrorCard from '$lib/ErrorCard.svelte';
 										<span class="muted">—</span>
 									{/if}
 								</td>
-								<td data-label="Health" class="cell-labelled cell-medical">{person.medical_status?.replace(/_/g, ' ') || '—'}</td>
-								<td data-label="Without news" class="cell-recency cell-{recency}">
-									<strong>{daysSince(person.last_known_date)}</strong>
-									{#if recencyWord[recency]}<span class="recency-word">{recencyWord[recency]}</span>{/if}
+								<td data-label="Medical" class="cell-labelled">{person.medical_status || '—'}</td>
+								<td data-label="Last Report" class="cell-recency cell-{recency}">
+									<span class="recency-dot" aria-hidden="true"></span>
+									<span class="recency-text">{daysSince(person.last_known_date)}</span>
 								</td>
 								<td data-label="Reports" class="cell-labelled">{person.report_count ?? 0}</td>
 							</tr>
@@ -155,24 +158,48 @@ import ErrorCard from '$lib/ErrorCard.svelte';
 </div>
 
 <style>
-	.watchdog-count {
-		margin: 0 0 1rem;
+	.watchdog-card-header {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.5rem 2rem;
+		margin-bottom: 1rem;
+	}
+	.card-legend {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 1.25rem;
+		color: var(--color-text-muted);
+	}
+	.legend-dot,
+	.recency-dot {
+		display: inline-block;
+		width: 0.625rem;
+		height: 0.625rem;
+		border-radius: 50%;
+		background: var(--color-text-muted);
+	}
+	.legend-item {
+		white-space: nowrap;
+	}
+	.legend-dot-stale,
+	.cell-stale .recency-dot {
+		background: var(--status-disappeared);
+	}
+	.legend-dot-urgent,
+	.cell-urgent .recency-dot {
+		background: var(--status-detained);
 	}
 	.person-link {
 		font-weight: 700;
 	}
-	.cell-medical::first-letter {
-		text-transform: uppercase;
-	}
-	.cell-urgent strong {
-		color: var(--status-detained);
-	}
-	.cell-stale strong {
+	.cell-stale .recency-text {
 		color: var(--status-disappeared);
+		font-weight: 700;
 	}
-	.recency-word {
-		display: block;
-		font-size: 0.94rem;
-		color: var(--color-text-muted);
+	.cell-urgent .recency-text {
+		color: var(--status-detained);
+		font-weight: 700;
 	}
 </style>

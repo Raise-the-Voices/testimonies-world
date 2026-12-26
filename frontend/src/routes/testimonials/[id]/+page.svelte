@@ -84,7 +84,7 @@
 </svelte:head>
 
 <div class="testimonial-detail">
-	<a href="{base}/testimonials" class="back-link">Back to testimonials</a>
+	<a href="{base}/testimonials" class="back-link">← Back to testimonials</a>
 
 	{#if data.error || !t || isRowCorrupt}
 		<div class="error-state" role="alert">
@@ -99,18 +99,71 @@
 			<a class="btn btn-secondary" href="{base}/testimonials">Return to list</a>
 		</div>
 	{:else}
-		<article>
+		<article class="testimonial-text">
 			<header class="testimonial-header" use:reveal={{ index: 0 }}>
+				{#if safeLocationDisplay || safeCountry}
+					<p class="muted">
+						{safeLocationDisplay || safeCountry}{#if safeCountry && safeRegion && safeRegion !== safeLocationDisplay}, {safeRegion}{/if}
+					</p>
+				{/if}
 				<h1>{safeTitle || 'Untitled testimonial'}</h1>
-				<p class="muted">
-					{#if safeLocationDisplay || safeCountry}
-						{safeLocationDisplay || safeCountry}{#if safeCountry && safeRegion && safeRegion !== safeLocationDisplay}, {safeRegion}{/if}.
-					{/if}
-					{#if t.incident_date}
-						Incident on <time datetime={t.incident_date}>{formatDate(t.incident_date)}</time>.
-					{/if}
-				</p>
+				{#if t.incident_date}
+					<p class="muted">
+						Incident on
+						<time datetime={t.incident_date}>{formatDate(t.incident_date)}</time>
+					</p>
+				{/if}
 			</header>
+
+			{#if safeSummary}
+				<section use:reveal={{ index: 1 }}>
+					<h2>Summary</h2>
+					<p class="testimonial-summary">{safeSummary}</p>
+				</section>
+			{/if}
+
+			{#if safeNarrative}
+				<section use:reveal={{ index: 2 }}>
+					<h2>Narrative</h2>
+					<p class="testimonial-narrative">{safeNarrative}</p>
+				</section>
+			{/if}
+
+			{#if safeOutcome}
+				<section use:reveal={{ index: 3 }}>
+					<h2>Outcome</h2>
+					<p class="testimonial-narrative">{safeOutcome}</p>
+				</section>
+			{/if}
+
+			<dl class="testimonial-meta" use:reveal={{ index: 4 }}>
+				{#if t.source_visible && safeSourceLabel}
+					<dt>Source</dt>
+					<dd>{safeSourceLabel}</dd>
+				{/if}
+				{#if t.verification_level}
+					<dt>Verification</dt>
+					<dd class="first-capital">{(t.verification_level ?? '').replace(/level_/g, '').replace(/_/g, ' ')}</dd>
+				{/if}
+				{#if t.published_at}
+					<dt>Published</dt>
+					<dd>{formatDate(t.published_at)}</dd>
+				{/if}
+				{#if t.language && t.language !== 'en'}
+					<dt>Language</dt>
+					<dd>{t.language}</dd>
+				{/if}
+				{#if t.tags && t.tags.length > 0}
+					<dt>Tags</dt>
+					<dd>
+						<ul class="testimonial-tags-list">
+							{#each t.tags as tag (tag.id)}
+								<li>{safeText(tag.name)}</li>
+							{/each}
+						</ul>
+					</dd>
+				{/if}
+			</dl>
 
 			<!-- Workflow action bar — role-aware state-machine
 			     controls. Rendered just above the privacy aside per
@@ -124,64 +177,19 @@
 				}}
 			/>
 
-			<div class="testimonial-columns">
-				<div class="testimonial-text">
-					{#if safeSummary}
-						<p class="testimonial-summary" use:reveal={{ index: 1 }}>{safeSummary}</p>
-					{/if}
-					{#if safeNarrative}
-						<p class="testimonial-narrative" use:reveal={{ index: 2 }}>{safeNarrative}</p>
-					{/if}
-					{#if safeOutcome}
-						<section use:reveal={{ index: 3 }}>
-							<h2>What happened afterwards</h2>
-							<p class="testimonial-narrative">{safeOutcome}</p>
-						</section>
-					{/if}
-				</div>
-
-				<aside class="testimonial-aside" use:reveal={{ index: 4 }}>
-					<section>
-						<h2>About this account</h2>
-						<dl class="facts">
-							{#if t.source_visible && safeSourceLabel}
-								<div><dt>Source</dt><dd>{safeSourceLabel}</dd></div>
-							{/if}
-							{#if t.verification_level}
-								<div>
-									<dt>Verification</dt>
-									<dd class="first-capital">
-										{(t.verification_level ?? '').replace(/level_/g, '').replace(/_/g, ' ')}
-									</dd>
-								</div>
-							{/if}
-							{#if t.published_at}
-								<div><dt>Published</dt><dd>{formatDate(t.published_at)}</dd></div>
-							{/if}
-							{#if t.language && t.language !== 'en'}
-								<div><dt>Language</dt><dd>{t.language}</dd></div>
-							{/if}
-							{#if t.tags && t.tags.length > 0}
-								<div>
-									<dt>Tags</dt>
-									<dd>{t.tags.map((tag) => safeText(tag.name)).join(', ')}</dd>
-								</div>
-							{/if}
-						</dl>
-					</section>
-
-					{#if t.family_protected || t.contact_protected}
-						<section class="testimonial-privacy" aria-label="Privacy protections in effect">
-							{#if t.family_protected}
-								<p>Family member identities are replaced with role labels throughout.</p>
-							{/if}
-							{#if t.contact_protected}
-								<p>Contact details are withheld.</p>
-							{/if}
-						</section>
-					{/if}
+			{#if t.family_protected || t.contact_protected}
+				<aside class="testimonial-privacy" aria-label="Privacy protections in effect" use:reveal={{ index: 5 }}>
+					<h3>Privacy protections</h3>
+					<ul>
+						{#if t.family_protected}
+							<li>Family member identities are replaced with role labels throughout.</li>
+						{/if}
+						{#if t.contact_protected}
+							<li>Contact details are withheld.</li>
+						{/if}
+					</ul>
 				</aside>
-			</div>
+			{/if}
 		</article>
 	{/if}
 </div>
@@ -197,22 +205,15 @@
 		line-height: 1.08;
 	}
 	.testimonial-header p {
-		margin: 0.75rem 0 0;
-	}
-	.testimonial-columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 2.5rem 4rem;
+		margin: 0.5rem 0;
 	}
 	.testimonial-text {
-		flex: 2 1 420px;
-		min-width: 0;
 		max-width: 680px;
-		font-family: var(--font-serif);
-		line-height: 1.65;
 	}
-	.testimonial-text p {
-		margin: 0 0 1.25rem;
+	.testimonial-summary,
+	.testimonial-narrative {
+		margin: 0;
+		font-family: var(--font-serif);
 		white-space: pre-line;
 		overflow-wrap: anywhere;
 	}
@@ -222,20 +223,32 @@
 	}
 	.testimonial-narrative {
 		font-size: 1.1875rem;
+		line-height: 1.65;
 	}
 	.testimonial-text h2 {
-		margin: 1.75rem 0 0.6rem;
+		margin: 2rem 0 0.6rem;
 	}
-	.testimonial-aside {
-		flex: 1 1 260px;
-		min-width: 0;
+	.testimonial-meta {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.5rem 1.75rem;
+		margin: 2rem 0;
+		padding-top: 1.25rem;
+		border-top: 1px solid var(--color-border-light);
+	}
+	.testimonial-meta dt {
+		color: var(--color-text-muted);
+	}
+	.testimonial-meta dd {
+		margin: 0;
+	}
+	.testimonial-tags-list {
 		display: flex;
-		flex-direction: column;
-		gap: 2rem;
-	}
-	.testimonial-aside h2 {
-		margin: 0 0 0.75rem;
-		font-size: 1.375rem;
+		flex-wrap: wrap;
+		gap: 0 1rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
 	}
 	.first-capital::first-letter {
 		text-transform: uppercase;
@@ -245,7 +258,13 @@
 		border-radius: var(--radius-card);
 		background: var(--color-surface);
 	}
-	.testimonial-privacy p {
+	.testimonial-privacy h3 {
+		margin: 0 0 0.4rem;
+		font-size: 1.125rem;
+	}
+	.testimonial-privacy ul {
 		margin: 0;
+		padding-left: 1.2rem;
+		list-style: disc;
 	}
 </style>

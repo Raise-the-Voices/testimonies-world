@@ -6,6 +6,7 @@
 	import { user, isAdvocate } from '$lib/session';
 	import { allPages } from '$lib/allPages';
 	import { getContacts, deleteContact } from '$lib/api';
+	import Icon from '$lib/Icon.svelte';
 	import LoginRequired from '$lib/LoginRequired.svelte';
 	import Banner from '$lib/Banner.svelte';
 	import ConfirmModal from '$lib/ConfirmModal.svelte';
@@ -181,8 +182,7 @@
 <div class="contacts-page">
 	{#if !isAdvocate(currentUser)}
 		<LoginRequired
-			title="Contacts"
-			message="Contacts are private. Only advocates can see them. Log in to continue."
+			message="You must be logged in as an advocate to view contacts."
 			next="/contacts"
 		/>
 	{:else}
@@ -190,10 +190,11 @@
 			<div>
 				<h1>Contacts</h1>
 				<p class="page-subtitle">
-					Family, lawyers, journalists and officials. Always private: only advocates can see this page.
+					People involved in cases — advocates, lawyers, journalists, family members, and
+					officials. Always private; visible only to advocates.
 				</p>
 			</div>
-			<a class="btn" href="{base}/contacts/new">New contact</a>
+			<a class="btn" href="{base}/contacts/new">+ New contact</a>
 		</header>
 
 		{#if bannerMsg}
@@ -222,7 +223,7 @@
 		<section aria-label="Contacts list">
 			<div class="contacts-toolbar">
 				<label class="field" for="role-filter">
-					<span class="form-label">Role</span>
+					<span class="form-label">Filter by role</span>
 					<select
 						id="role-filter"
 						bind:value={filterRole}
@@ -271,7 +272,7 @@
 							Add the first contact and they'll appear here.
 						{/if}
 					</p>
-					<a class="btn btn-primary" href="{base}/contacts/new">New contact</a>
+					<a class="btn btn-primary" href="{base}/contacts/new">+ New contact</a>
 				</div>
 			{:else}
 				<div class="data-table-wrap">
@@ -303,7 +304,7 @@
 											aria-label="Edit {contact.name}"
 											title="Edit"
 										>
-											Edit
+											<Icon name="pencil-fill" size={18} filled />
 										</a>
 										<button
 											type="button"
@@ -312,7 +313,7 @@
 											title="Delete"
 											onclick={() => startDelete(contact.id, contact.name)}
 										>
-											Delete
+											<Icon name="trash-fill" size={18} filled />
 										</button>
 									</td>
 								</tr>

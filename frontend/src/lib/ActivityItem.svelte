@@ -51,7 +51,6 @@
 		secondary = null,
 	}: Props = $props();
 
-	const targetName = $derived(targetType.replace(/_/g, ' ').toLowerCase());
 </script>
 
 <li class="activity-item">
@@ -61,11 +60,11 @@
 			<span class="activity-action">{action}</span>
 			{#if targetHref}
 				<a href={targetHref} class="activity-target activity-target-link">
-					{targetName} <span class="target-id">{targetId}</span>
+					{targetType} <span class="target-id">#{targetId}</span>
 				</a>
 			{:else}
 				<span class="activity-target">
-					{targetName} <span class="target-id">{targetId}</span>
+					{targetType} <span class="target-id">#{targetId}</span>
 				</span>
 			{/if}
 		</span>

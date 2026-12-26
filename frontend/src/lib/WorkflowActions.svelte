@@ -330,7 +330,7 @@
 			{/each}
 			{#if canEditDraft}
 				<a class="row-action" href="{base}/testimonials/{id}/edit">
-					Edit draft
+					Edit draft →
 				</a>
 			{/if}
 		</div>
@@ -340,13 +340,19 @@
 {#if rejectOpen}
 	<Modal
 		open={rejectOpen}
-		title="Reject this testimonial?"
 		onClose={closeRejectModal}
 	>
+		{#snippet header()}
+			<div class="reject-header">
+				<h2>Reject testimonial #{id}</h2>
+				<p>This action sends the draft back to the submitter.</p>
+			</div>
+		{/snippet}
+
 		<div class="modal-body">
 			<p>
-				It goes back to the person who submitted it. They will see your reason, so they can fix it
-				and submit again.
+				Rejection requires a reason. The submitter will see this note on their draft so they can
+				address it before re-submitting.
 			</p>
 
 			<div class="field">
@@ -412,5 +418,9 @@
 	.action-success {
 		color: var(--color-success);
 		font-weight: 700;
+	}
+	.reject-header h2,
+	.reject-header p {
+		margin: 0;
 	}
 </style>

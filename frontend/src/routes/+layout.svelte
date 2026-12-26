@@ -4,14 +4,13 @@
 	import { clearDraft } from '$lib/submitDraft';
 	import { fade } from '$lib/motion';
 	import Bell from '$lib/Bell.svelte';
-	import Icon from '$lib/Icon.svelte';
 	import Toast from '$lib/Toast.svelte';
 	import '../app.css';
 	import '@fontsource/pt-sans/400.css';
 	import '@fontsource/pt-sans/700.css';
 	import '@fontsource/pt-serif/400.css';
 	import '@fontsource/pt-serif/700.css';
-	import { page } from '$app/stores';
+	import { navigating, page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { onMount, type Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
@@ -114,20 +113,20 @@
 		}
 	});
 
-	// Two groups of destinations. Everyone sees the public ones; the team
-	// pages follow the same role checks as before. The desktop bars and the
-	// mobile drawer render from these lists, so they cannot drift apart.
+	// The desktop bar and the mobile drawer render from this one list, so
+	// they cannot drift apart.
 	type NavItem = { href: string; label: string };
-	const publicNav: NavItem[] = [
-		{ href: `${base}/persons`, label: 'Cases' },
-		{ href: `${base}/statistics`, label: 'Statistics' },
-		{ href: `${base}/testimonials`, label: 'Testimonials' },
-	];
-	let teamNav = $derived.by<NavItem[]>(() => {
+	let navItems = $derived.by<NavItem[]>(() => {
 		const items: NavItem[] = [];
 		if (currentUser.authenticated) items.push({ href: `${base}/dashboard`, label: 'Dashboard' });
+		items.push(
+			{ href: `${base}/persons`, label: 'Cases' },
+			{ href: `${base}/statistics`, label: 'Statistics' },
+			{ href: `${base}/testimonials`, label: 'Testimonials' },
+		);
 		if (isVolunteer(currentUser)) {
 			items.push(
+				{ href: `${base}/submit`, label: 'Submit' },
 				{ href: `${base}/reports`, label: 'Reports' },
 				{ href: `${base}/watchdog`, label: 'Watchdog' },
 			);
@@ -141,7 +140,10 @@
 		}
 		return items;
 	});
-	const isCurrent = (href: string) => $page.url.pathname.startsWith(href);
+	// While the next page's data loads, the menu already marks where you are
+	// going, so a click answers at once however slow the connection is.
+	let pathname = $derived($navigating?.to?.url.pathname ?? $page.url.pathname);
+	const isCurrent = (href: string) => pathname.startsWith(href);
 
 	// Close drawer on Escape.
 	onMount(() => {
@@ -181,14 +183,30 @@
 {/snippet}
 
 <header class="header-container">
-	<div class="main-header container-app" class:has-team={currentUser.authenticated}>
-		<a href="{base}/" class="logo">Raise the Voices<span class="sr-only"> Cases</span></a>
+	{#if $navigating}<div class="nav-progress" data-nav-pending aria-hidden="true"></div>{/if}
+	<div class="main-header container-app">
+		<a href="{base}/" class="logo">
+			<p>Raise the Voices</p>
+			<p class="logo-sub">Cases</p>
+		</a>
 
-		<!-- Public pages. For visitors this row stays visible on phones too
-		     (three links fit); signed-in users get the drawer instead. -->
+		<!-- Hamburger: phones only. Toggles the drawer. -->
+		<button
+			type="button"
+			class="nav-toggle"
+			aria-label={drawerOpen ? 'Close navigation' : 'Open navigation'}
+			aria-expanded={drawerOpen}
+			aria-controls="primary-nav-drawer"
+			onclick={() => (drawerOpen = !drawerOpen)}
+		>
+			<span class="nav-toggle-bar" aria-hidden="true"></span>
+			<span class="nav-toggle-bar" aria-hidden="true"></span>
+			<span class="nav-toggle-bar" aria-hidden="true"></span>
+		</button>
+
 		<nav class="main-navigation" aria-label="Primary">
 			<ul>
-				{#each publicNav as item (item.href)}{@render navLink(item)}{/each}
+				{#each navItems as item (item.href)}{@render navLink(item)}{/each}
 			</ul>
 		</nav>
 
@@ -197,82 +215,40 @@
 		<div class="nav-actions">
 			{#if currentUser.authenticated}
 				<span class="nav-bell-slot"><Bell /></span>
-				<a href="{base}/settings" class="nav-avatar" title={currentUser.username} aria-label="Your settings"
-					>{currentUser.username?.charAt(0).toUpperCase()}</a
-				>
-				<!-- Phones only. Toggles the drawer. -->
-				<button
-					type="button"
-					class="nav-toggle"
-					aria-label={drawerOpen ? 'Close navigation' : 'Open navigation'}
-					aria-expanded={drawerOpen}
-					aria-controls="primary-nav-drawer"
-					onclick={() => (drawerOpen = !drawerOpen)}
-				>
-					<span class="nav-toggle-bars" aria-hidden="true"><i></i><i></i><i></i></span>
-					Menu
-				</button>
+				<span class="nav-avatar" title={currentUser.username}>{currentUser.username?.charAt(0).toUpperCase()}</span>
 			{:else}
-				<a href="{base}/accounts/google/login/?next={base}/" class="nav-login">Log in</a>
+				<a href="{base}/accounts/google/login/?next={base}/" class="nav-login">Login</a>
 			{/if}
 		</div>
 	</div>
-
-	{#if teamNav.length > 0}
-		<div class="team-bar">
-			<div class="container-app team-bar-inner">
-				<nav class="team-navigation" aria-label="Team pages">
-					<ul>
-						{#each teamNav as item (item.href)}{@render navLink(item)}{/each}
-					</ul>
-				</nav>
-				{#if isVolunteer(currentUser)}
-					<a href="{base}/submit" class="team-submit" aria-current={isCurrent(`${base}/submit`) ? 'page' : undefined}
-						>Submit a case</a
-					>
-				{/if}
-			</div>
-		</div>
-	{/if}
 </header>
 
-<!-- Mobile drawer: the same destinations in a slide-in panel. A scrim
-     covers the rest of the viewport so tapping outside closes it. -->
-{#if currentUser.authenticated}
-	{#if drawerOpen}
-		<button
-			type="button"
-			class="nav-scrim"
-			aria-label="Close navigation"
-			onclick={closeDrawer}
-			transition:fade
-		></button>
-	{/if}
-	<nav
-		id="primary-nav-drawer"
-		class="nav-drawer"
-		class:nav-drawer-open={drawerOpen}
-		aria-label="Menu"
-		aria-hidden={!drawerOpen}
-		inert={!drawerOpen}
-	>
-		<button type="button" class="nav-drawer-close" onclick={closeDrawer}>
-			Close <Icon name="x" size={20} />
-		</button>
-		{#if isVolunteer(currentUser)}
-			<a href="{base}/submit" class="team-submit" onclick={closeDrawer}>Submit a case</a>
-		{/if}
-		<ul>
-			{#each teamNav as item (item.href)}{@render navLink(item, closeDrawer)}{/each}
-		</ul>
-		<ul>
-			{#each publicNav as item (item.href)}{@render navLink(item, closeDrawer)}{/each}
-		</ul>
-		<ul>
-			<li><a href="{base}/settings" onclick={closeDrawer}>Settings</a></li>
-		</ul>
-	</nav>
+<!-- Mobile drawer: the same items in a slide-in panel. A scrim covers the
+     rest of the viewport so tapping outside closes it. -->
+{#if drawerOpen}
+	<button
+		type="button"
+		class="nav-scrim"
+		aria-label="Close navigation"
+		onclick={closeDrawer}
+		transition:fade
+	></button>
 {/if}
+<nav
+	id="primary-nav-drawer"
+	class="nav-drawer"
+	class:nav-drawer-open={drawerOpen}
+	aria-label="Primary"
+	aria-hidden={!drawerOpen}
+	inert={!drawerOpen}
+>
+	<ul>
+		{#each navItems as item (item.href)}{@render navLink(item, closeDrawer)}{/each}
+		{#if !currentUser.authenticated}
+			<li><a href="{base}/accounts/google/login/?next={base}/" onclick={closeDrawer}>Login</a></li>
+		{/if}
+	</ul>
+</nav>
 
 <Toast />
 
@@ -283,12 +259,8 @@
 </main>
 
 <footer>
-	<div class="container-app footer-inner">
-		<p class="footer-line">Every person matters.</p>
-		<p>
-			Part of <a href="https://raisethevoices.org">RaisetheVoices.org</a>. Journalists and NGOs can
-			ask us for data exports.
-		</p>
+	<div class="container-app">
+		<p><a href="https://raisethevoices.org">RaisetheVoices.org</a> — Every person matters.</p>
 	</div>
 </footer>
 
@@ -296,45 +268,69 @@
 	.header-container {
 		background: var(--color-primary);
 	}
+	/* Loading line across the top of the window between two pages. Only
+	   `transform` moves; it sweeps, since the time left is unknown. */
+	.nav-progress {
+		position: fixed;
+		inset: 0 auto auto 0;
+		width: 40%;
+		z-index: 1000;
+		height: 3px;
+		background: var(--color-text-light);
+		/* Keeps the line visible over pale content once the header scrolls away. */
+		box-shadow: 0 2px 0 var(--color-primary-deep);
+		animation: nav-progress var(--motion-duration-shimmer) var(--motion-ease-loop) infinite;
+	}
+	@keyframes nav-progress {
+		from { transform: translateX(-100%); }
+		to { transform: translateX(250%); }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.nav-progress { width: 100%; animation: none; }
+	}
 	.main-header {
 		display: flex;
 		align-items: center;
-		gap: 0.25rem 2.5rem;
-		padding-block: 0.625rem;
+		justify-content: space-between;
+		gap: 0.75rem;
+		min-height: 72px;
+		padding-block: 0.5rem;
 	}
 	.logo {
 		flex: 0 0 auto;
-		display: inline-flex;
-		align-items: center;
-		min-height: 44px;
 		font-family: var(--font-serif);
-		font-size: 1.44rem;
+		font-size: 1.3rem;
 		font-weight: 700;
+		line-height: 1.2;
 		white-space: nowrap;
 		text-decoration: none;
+	}
+	.logo p { margin: 0; }
+	.logo .logo-sub {
+		font-family: 'PT Sans', sans-serif;
+		font-size: 0.9375rem;
 	}
 	.logo,
 	.logo:hover {
 		color: var(--color-text-light);
 	}
 
-	/* Both bars share one link style: plain words, underlined where you are. */
-	.main-navigation,
-	.team-navigation {
+	.main-navigation {
 		min-width: 0;
+		margin-left: auto;
 	}
-	.main-navigation ul,
-	.team-navigation ul {
+	.main-navigation ul {
 		display: flex;
-		gap: clamp(0.9rem, 2vw, 1.5rem);
+		gap: clamp(0.6rem, 1.3vw, 1.25rem);
+		overflow-x: auto;
+		scrollbar-width: thin;
 	}
-	.main-navigation a,
-	.team-navigation a {
+	.main-navigation a {
 		display: inline-flex;
 		align-items: center;
 		min-height: 44px;
 		color: var(--color-text-light);
-		font-size: 1rem;
+		font-size: 0.9375rem;
 		font-weight: 700;
 		white-space: nowrap;
 		text-decoration: none;
@@ -342,14 +338,11 @@
 		text-decoration-thickness: 2px;
 	}
 	.main-navigation a:hover,
-	.main-navigation a.active,
-	.team-navigation a:hover,
-	.team-navigation a.active {
+	.main-navigation a.active {
 		text-decoration-line: underline;
 	}
 
 	.nav-actions {
-		margin-left: auto;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -359,11 +352,9 @@
 		display: inline-flex;
 		align-items: center;
 	}
-	.nav-login,
-	.nav-toggle {
+	.nav-login {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.6rem;
 		min-height: 44px;
 		padding: 0 1rem;
 		border: 1px solid #9fc0c2;
@@ -376,8 +367,7 @@
 		text-decoration: none;
 		white-space: nowrap;
 	}
-	.nav-login:hover,
-	.nav-toggle:hover {
+	.nav-login:hover {
 		background: var(--color-primary-deep);
 		color: var(--color-text-light);
 	}
@@ -391,54 +381,28 @@
 		background: var(--color-primary-deep);
 		font-size: 1rem;
 		font-weight: 700;
-		text-decoration: none;
-	}
-	.nav-avatar,
-	.nav-avatar:hover {
 		color: var(--color-text-light);
+		cursor: default;
 	}
 	.nav-toggle {
 		display: none;
-		padding: 0 0.75rem;
-	}
-	.nav-toggle-bars {
-		display: flex;
+		flex: 0 0 auto;
 		flex-direction: column;
-		gap: 4px;
-		width: 18px;
-	}
-	.nav-toggle-bars i {
-		height: 2px;
-		background: currentColor;
-	}
-
-	/* Second bar: the team's own pages. */
-	.team-bar {
-		background: var(--color-primary-deep);
-	}
-	.team-bar-inner {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1.5rem;
-		min-height: 60px;
-	}
-	.team-submit {
-		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		min-height: 44px;
-		padding: 0 1rem;
+		gap: 5px;
+		width: 44px;
+		height: 44px;
+		margin-left: auto;
+		padding: 0;
+		border: 0;
 		border-radius: var(--radius-control);
-		background: var(--color-bg-white);
-		color: var(--color-primary-deep);
-		font-size: 1rem;
-		font-weight: 700;
-		white-space: nowrap;
-		text-decoration: none;
+		background: var(--color-primary-deep);
 	}
-	.team-submit:hover {
-		background: var(--color-surface);
+	.nav-toggle-bar {
+		width: 20px;
+		height: 2px;
+		background: var(--color-text-light);
 	}
 
 	/* Drawer */
@@ -446,10 +410,8 @@
 		position: fixed;
 		inset: 0 0 0 auto;
 		width: min(86vw, 340px);
-		padding: 0.625rem 1.25rem 2rem;
+		padding: 1.25rem 1.25rem 2rem;
 		display: none;
-		flex-direction: column;
-		gap: 1.5rem;
 		background: var(--color-primary-deep);
 		color: var(--color-text-light);
 		transform: translateX(100%);
@@ -464,23 +426,6 @@
 		transform: translateX(0);
 		visibility: visible;
 		transition: transform var(--motion-duration-drawer) var(--motion-ease-editorial);
-	}
-	.nav-drawer-close {
-		align-self: flex-end;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: 44px;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: inherit;
-		font: inherit;
-		font-weight: 700;
-	}
-	.nav-drawer .team-submit {
-		min-height: 50px;
-		flex: none;
 	}
 	.nav-drawer li a {
 		display: flex;
@@ -508,36 +453,27 @@
 		cursor: pointer;
 	}
 
-	@media (max-width: 899px) {
+	@media (max-width: 767px) {
 		.nav-toggle {
-			display: inline-flex;
-		}
-		.nav-drawer {
 			display: flex;
 		}
+		.nav-drawer,
 		.nav-scrim {
 			display: block;
 		}
-		.team-bar,
-		.nav-avatar,
-		.has-team .main-navigation {
+		.main-navigation {
 			display: none;
 		}
-	}
-	/* Visitors on a phone: name and Log in on one row, pages on the next. */
-	@media (max-width: 639px) {
-		.main-header:not(.has-team) {
-			flex-wrap: wrap;
-			justify-content: space-between;
+		.main-header {
+			gap: 0.5rem;
 		}
-		.main-header:not(.has-team) .main-navigation {
-			order: 3;
-			flex: 1 0 100%;
+		.logo {
+			font-size: 1.15rem;
 		}
 	}
 	@media (max-width: 359px) {
 		.logo {
-			font-size: 1.2rem;
+			font-size: 1rem;
 		}
 	}
 
@@ -553,23 +489,11 @@
 	footer {
 		background: var(--color-primary-deep);
 		color: var(--color-text-light);
-		padding: 2.5rem 0;
+		padding: 2rem 0;
 	}
-	.footer-inner {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.75rem 2rem;
-		font-size: 1rem;
-	}
-	.footer-inner p {
+	footer p {
 		margin: 0;
-	}
-	.footer-inner .footer-line {
-		font-family: var(--font-serif);
-		font-size: 1.375rem;
-		font-weight: 700;
+		font-size: 1rem;
 	}
 	footer a {
 		color: inherit;

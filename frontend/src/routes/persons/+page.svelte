@@ -389,6 +389,24 @@
 <div class="page-surface">
 	<header class="catalog-header">
 		<h1>Cases</h1>
+		<p class="muted">
+			{#if !initialLoadComplete && loading}
+				<Skeleton variant="text" width="8rem" />
+			{:else}
+				{totalCount} case{totalCount !== 1 ? 's' : ''} recorded
+			{/if}
+		</p>
+		{#if search.length > 0 && search.length < MIN_SEARCH_LENGTH}
+			<!--
+				Mid-type guard hint. Tells the user the search isn't
+				firing yet, which matches what they're seeing (the list
+				stays on the previous results). role="status" + polite
+				live region so screen readers announce the transition.
+			-->
+			<p class="muted" role="status" aria-live="polite">
+				Keep typing — search needs at least {MIN_SEARCH_LENGTH} characters.
+			</p>
+		{/if}
 	</header>
 
 	{#if bannerMsg}
@@ -422,21 +440,7 @@
 		onApply={applyFilters}
 		onClear={clearFilters}
 		onSearchInput={debouncedSearch}
-	>
-		{#snippet summary()}
-			<p class="result-count" role="status" aria-live="polite">
-				{#if !initialLoadComplete && loading}
-					<Skeleton variant="text" width="8rem" />
-				{:else if search.length > 0 && search.length < MIN_SEARCH_LENGTH}
-					<!-- Mid-type guard: the search is not firing yet, and the
-					     list still shows the previous results. -->
-					Keep typing. Search needs at least {MIN_SEARCH_LENGTH} characters.
-				{:else}
-					<strong>{totalCount} case{totalCount !== 1 ? 's' : ''}</strong>
-				{/if}
-			</p>
-		{/snippet}
-	</FilterToolbar>
+	/>
 
 	<!-- Activity is specific to the case list: contacts and casework have no
 	     activity date to filter on. -->
@@ -460,7 +464,7 @@
 			<div class="data-table-wrap" aria-busy="true" role="status" aria-label="Loading cases">
 				<div class="cases-table-skeleton">
 					{#each Array.from({ length: PAGE_SIZE }, (_, i) => i) as i (i)}
-						<Skeleton variant="table-row" cols={6} />
+						<Skeleton variant="table-row" cols={7} />
 					{/each}
 				</div>
 			</div>
@@ -480,8 +484,7 @@
 			readers announce the transition once the search settles.
 		-->
 		<div class="empty-state" role="status" aria-live="polite" in:fade>
-			<h2>No cases match</h2>
-			<p>{hasActiveFilters ? 'Try another spelling, or remove a filter.' : 'Nothing has been recorded yet.'}</p>
+			<p>No cases found matching your criteria.</p>
 			{#if hasActiveFilters}
 				<button type="button" class="btn" onclick={clearFilters}>
 					Clear filters
@@ -499,6 +502,7 @@
 						<th>Status</th>
 						<th>Last known</th>
 						<th>Reports</th>
+						<th></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -516,6 +520,7 @@
 							</td>
 							<td data-label="Last known" class="cell-labelled">{formatMonthYear(person.last_known_date) || '—'}</td>
 							<td data-label="Reports" class="cell-labelled">{person.report_count ?? 0}</td>
+							<td data-label="" class="cell-actions"><a href="{base}/persons/{person.id}">View »</a></td>
 						</tr>
 					{/each}
 				</tbody>
@@ -574,8 +579,8 @@
 		margin: 0;
 		border: 0;
 	}
-	.result-count {
-		margin: 0;
+	.catalog-header p {
+		margin: 0.4rem 0 0;
 	}
 
 	.cases-table-skeleton {
@@ -583,9 +588,6 @@
 		flex-direction: column;
 	}
 
-	.empty-state h2 {
-		margin: 0;
-	}
 	.empty-state p {
 		margin: 0;
 	}

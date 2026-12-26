@@ -254,7 +254,8 @@
 		<div>
 			<h1>Testimonials</h1>
 			<p class="page-subtitle">
-				Accounts in people's own words. We protect the identity of anyone who could be at risk.
+				Published accounts of cases documented through the platform. Sensitive source identities
+				are protected; only roles that need to verify sources can read them.
 			</p>
 		</div>
 		{#if currentUser.authenticated}
@@ -283,7 +284,7 @@
 					onclick={() => (activeTab = tab.key)}
 				>
 					{tab.label}
-					({tabState[tab.key].list.length})
+					<span class="count-pill">{tabState[tab.key].list.length}</span>
 				</button>
 			{/if}
 		{/each}
@@ -297,7 +298,7 @@
 			onclick={() => (activeTab = 'published')}
 		>
 			Published
-			({data.count ?? data.testimonials.length})
+			<span class="count-pill">{data.count ?? data.testimonials.length}</span>
 		</button>
 	</div>
 
@@ -321,7 +322,7 @@
 				<p>No published testimonials yet.</p>
 				{#if currentUser.authenticated}
 					<a class="btn btn-primary" href="{base}/testimonials/new">
-						Submit the first testimonial
+						Submit the first testimonial →
 					</a>
 				{:else}
 					<a class="btn btn-primary" href="{base}/accounts/google/login/?next={base}/testimonials/new">

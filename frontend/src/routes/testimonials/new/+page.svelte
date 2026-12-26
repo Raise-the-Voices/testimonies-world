@@ -15,7 +15,7 @@
 
 <div>
 	<header class="form-header">
-		<a href="{base}/testimonials" class="back-link">Back to testimonials</a>
+		<a href="{base}/testimonials" class="back-link">← Back to testimonials</a>
 		<h1>New testimonial</h1>
 		<p class="form-intro">
 			{#if !currentUser.authenticated}

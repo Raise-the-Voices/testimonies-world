@@ -86,7 +86,7 @@
 
 	const actionLabels: Record<string, string> = {
 		outreach: 'Outreach',
-		legal_filing: 'Legal filing',
+		legal_filing: 'Legal Filing',
 		media: 'Media',
 		advocacy: 'Advocacy',
 		investigation: 'Investigation',
@@ -95,7 +95,7 @@
 
 	const statusLabels: Record<string, string> = {
 		open: 'Open',
-		in_progress: 'In progress',
+		in_progress: 'In Progress',
 		done: 'Done',
 	};
 
@@ -238,22 +238,20 @@
 <div class="casework-page">
 	{#if !isAdvocate(currentUser)}
 		<LoginRequired
-			title="Casework"
-			message="Casework is only for advocates. Log in to continue."
+			message="You must be logged in as an advocate to view casework."
 			next="/casework"
 		/>
 	{:else}
 		<header class="page-header">
 			<div>
-				<h1>Casework</h1>
-				<p class="page-subtitle">
-					What the team has done for each person, and what comes next.
+				<h1>
+					Casework
 					{#if !loading && records.length > 0 && !loadError}
-						{records.length} record{records.length === 1 ? '' : 's'}.
+						<span class="count-pill" aria-label="{records.length} records">· {records.length}</span>
 					{/if}
-				</p>
+				</h1>
 			</div>
-			<a href="{base}/casework/new" class="btn">New record</a>
+			<a href="{base}/casework/new" class="btn">+ New record</a>
 		</header>
 
 		{#if bannerMsg}
@@ -363,7 +361,7 @@
 							<p class="state-body">Try clearing the filters, or log a new advocacy action.</p>
 							<div class="state-actions">
 								<button type="button" class="btn btn-secondary" onclick={clearFilters}>Clear filters</button>
-								<a href="{base}/casework/new" class="btn btn-primary">New record</a>
+								<a href="{base}/casework/new" class="btn btn-primary">+ New Record</a>
 							</div>
 						{:else}
 							<h2 class="state-title">No casework yet</h2>
@@ -372,7 +370,7 @@
 								a meeting — log it here so the next advocate can pick up where you left off.
 							</p>
 							<div class="state-actions">
-								<a href="{base}/casework/new" class="btn btn-primary">Log the first record</a>
+								<a href="{base}/casework/new" class="btn btn-primary">+ Log first record</a>
 							</div>
 						{/if}
 					</div>
@@ -387,9 +385,18 @@
 									<span class="badge badge-{record.status}">
 										{statusLabels[record.status] || record.status}
 									</span>
-									<span class="muted">{formatDate(record.date)}</span>
+									<span class="muted">— {formatDate(record.date)}</span>
 								</div>
 								<div class="record-main">
+									<div class="record-actions">
+										<a href="{base}/casework/new?id={record.id}" class="row-action">Edit</a>
+										<button
+											type="button"
+											class="row-action row-action-danger"
+											onclick={() => startDelete(record.id, record.action_type, record.date)}
+											aria-label="Delete this record">Delete</button
+										>
+									</div>
 									<p>{sanitizeText(record.description)}</p>
 									{#if record.next_steps}
 										<p><strong>Next steps:</strong> {sanitizeText(record.next_steps)}</p>
@@ -402,23 +409,14 @@
 									{/if}
 									{#if record.performed_by_name}
 										<p class="small muted">
-											By {record.performed_by_name}.
+											· By {record.performed_by_name}
 											{#if record.seen_by && record.seen_by.length > 0}
 												<span aria-label="Seen by {record.seen_by.length} advocate{record.seen_by.length === 1 ? '' : 's'}">
-													Seen by {record.seen_by.slice(0, 3).map((s: { name: string }) => s.name).join(', ')}{record.seen_by.length > 3 ? ` +${record.seen_by.length - 3}` : ''}
+													· Seen by {record.seen_by.slice(0, 3).map((s: { name: string }) => s.name).join(', ')}{record.seen_by.length > 3 ? ` +${record.seen_by.length - 3}` : ''}
 												</span>
 											{/if}
 										</p>
 									{/if}
-									<div class="record-actions">
-										<a href="{base}/casework/new?id={record.id}" class="row-action">Edit</a>
-										<button
-											type="button"
-											class="row-action row-action-danger"
-											onclick={() => startDelete(record.id, record.action_type, record.date)}
-											aria-label="Delete this record">Delete</button
-										>
-									</div>
 								</div>
 							</article>
 						{/each}

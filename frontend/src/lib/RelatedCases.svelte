@@ -84,7 +84,7 @@
 		<header class="related-cases-header">
 			<h2 class="related-cases-title">Related cases</h2>
 			<p class="related-cases-subtitle">
-				Same country or shared category.
+				Same country or shared category — ranked by strongest match.
 			</p>
 		</header>
 		<div class="related-cases-grid">

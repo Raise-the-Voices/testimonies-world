@@ -188,7 +188,6 @@
 					>
 						<span class="row-text">{summary(n)}</span>
 						<span class="row-time">
-							{#if !n.is_read}Unread,{/if}
 							<time datetime={n.created_at}>{formatTime(n.created_at)}</time>
 						</span>
 					</button>

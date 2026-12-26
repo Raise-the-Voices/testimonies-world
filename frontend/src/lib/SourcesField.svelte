@@ -81,14 +81,14 @@
 {#each entries as entry, i (entry.uid)}
 	<div class="repeatable-entry" data-index={i}>
 		<div class="repeatable-entry-header">
-			<h4 class="repeatable-entry-title">Source {i + 1}</h4>
+			<h4 class="repeatable-entry-title">Source #{i + 1}</h4>
 			<button
 				type="button"
 				class="repeatable-entry-remove"
 				aria-label="Remove source {i + 1}"
 				onclick={() => remove(i)}
 				disabled={disabled}
-			>Remove</button>
+			>✕ Remove</button>
 		</div>
 
 		<div class="grid-2">
@@ -173,4 +173,4 @@
 	class="repeatable-add"
 	onclick={add}
 	disabled={disabled}
->Add another source</button>
+>+ Add another</button>

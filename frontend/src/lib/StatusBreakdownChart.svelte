@@ -14,11 +14,9 @@
 	interface Props {
 		/** Map of status -> count. Missing keys are treated as 0. */
 		counts: Partial<Record<StatusValue, number>>;
-		/** A tall bar with large numbers, for the statistics page. */
-		large?: boolean;
 	}
 
-	let { counts, large = false }: Props = $props();
+	let { counts }: Props = $props();
 
 	// Order and labels. The order is locked so the bar reads the same across
 	// reloads, with `unknown` last: it is the catch-all, not the story. The
@@ -68,7 +66,7 @@
 {#if total === 0}
 	<p class="chart-empty">No published cases yet.</p>
 {:else}
-	<div class="chart-wrap" class:large role="img" aria-label="Case status breakdown: {total} total cases">
+	<div class="chart-wrap" role="img" aria-label="Case status breakdown: {total} total cases">
 		<svg
 			class="chart-svg"
 			viewBox="0 0 100 12"
@@ -147,28 +145,5 @@
 	.legend-count {
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
-	}
-
-	.large .chart-svg {
-		height: clamp(44px, 7vw, 72px);
-	}
-	.large .chart-legend {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-		gap: 1rem 1.25rem;
-	}
-	.large .legend-item {
-		flex-wrap: wrap;
-		align-content: flex-start;
-		gap: 0 0.5rem;
-		padding: 0;
-		border: 0;
-	}
-	.large .legend-count {
-		order: -1;
-		flex: 1 0 100%;
-		font-family: var(--font-serif);
-		font-size: 2.1rem;
-		line-height: 1.25;
 	}
 </style>

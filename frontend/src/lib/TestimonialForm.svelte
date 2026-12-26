@@ -25,7 +25,6 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import Icon from '$lib/Icon.svelte';
-	import FormOutline from '$lib/FormOutline.svelte';
 	import { extractCreatedId } from '$lib/api/drfCompat';
 	import {
 		testimonialsCreate,
@@ -259,19 +258,10 @@
 </script>
 
 {#if currentUser?.authenticated}
-	<div class="form-layout">
-	<FormOutline
-		sections={[
-			['tf-identity', 'Identity'],
-			['tf-narrative', 'Narrative'],
-			['tf-source', 'Source privacy'],
-			['tf-location', 'Location privacy'],
-			['tf-flags', 'Automatic protection'],
-		]}
-	/>
+	<div class="form-narrow">
 	<form onsubmit={(e) => e.preventDefault()}>
 		<fieldset class="form-section">
-			<legend id="tf-identity" class="form-section-title">Identity</legend>
+			<legend class="form-section-title">Identity</legend>
 			<div class="field-stack">
 
 			<div class="field">
@@ -335,7 +325,7 @@
 		</fieldset>
 
 		<fieldset class="form-section">
-			<legend id="tf-narrative" class="form-section-title">Narrative</legend>
+			<legend class="form-section-title">Narrative</legend>
 			<div class="field-stack">
 
 			<div class="field">
@@ -362,7 +352,7 @@
 			<div class="field">
 				<label for="verification">Verification level</label>
 				<select id="verification" bind:value={verificationLevel}>
-					<option value="">Not set</option>
+					<option value="">— not set —</option>
 					<option value="level_1_reported">Level 1 — Reported</option>
 					<option value="level_2_partially_verified">Level 2 — Partially verified</option>
 					<option value="level_3_corroborated">Level 3 — Corroborated</option>
@@ -373,7 +363,7 @@
 		</fieldset>
 
 		<fieldset class="form-section">
-			<legend id="tf-source" class="form-section-title">Source privacy</legend>
+			<legend class="form-section-title">Source privacy</legend>
 			<p class="form-section-desc">
 				The real source identity stays encrypted on the server and is
 				never shown to the public. The label below is what readers see.
@@ -389,7 +379,7 @@
 						<option value="public_named">Public — named (requires Advocate role)</option>
 					{/if}
 				</select>
-				<p class="field-help private-mark"><Icon name="lock" size={15} /> Encrypted on the server</p>
+				<p class="field-help private-mark"><Icon name="lock" size={15} /> Encrypted</p>
 			</div>
 
 			<div class="field">
@@ -402,7 +392,7 @@
 		</fieldset>
 
 		<fieldset class="form-section">
-			<legend id="tf-location" class="form-section-title">Location privacy</legend>
+			<legend class="form-section-title">Location privacy</legend>
 			<div class="field-stack">
 			<div class="field">
 				<label for="location-visibility">Location visibility</label>
@@ -412,13 +402,13 @@
 					<option value="public_region">Public — region only</option>
 					<option value="public_precise">Public — precise</option>
 				</select>
-				<p class="field-help private-mark"><Icon name="lock" size={15} /> Encrypted on the server</p>
+				<p class="field-help private-mark"><Icon name="lock" size={15} /> Encrypted</p>
 			</div>
 			</div>
 		</fieldset>
 
 		<fieldset class="form-section">
-			<legend id="tf-flags" class="form-section-title">Automatic protection</legend>
+			<legend class="form-section-title">Auto-protection flags</legend>
 			<div>
 			<label class="check-row">
 				<input type="checkbox" bind:checked={familyProtected} />
