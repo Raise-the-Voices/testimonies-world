@@ -154,12 +154,12 @@
 		justify-content: center;
 		gap: 0.4rem;
 		padding: 0.5rem 0.75rem;
-		background: var(--color-section-bg, #f5f5f5);
-		border: 1px solid var(--color-border-light, #e0e0e0);
-		border-radius: var(--radius-input, 6px);
-		color: var(--color-text, #222);
+		background: var(--color-section-bg);
+		border: 1px solid var(--color-border-light);
+		border-radius: var(--radius-input);
+		color: var(--color-text);
 		text-decoration: none;
-		font-size: 0.85rem;
+		font-size: 0.94rem;
 		font-weight: 600;
 		min-height: 2.5rem;
 		min-width: 6rem;
@@ -169,21 +169,17 @@
 	}
 
 	.media-fallback:hover {
-		background: var(--color-bg-white, #fff);
-		border-color: var(--color-primary, #256);
+		background: var(--color-bg-white);
+		border-color: var(--color-primary);
 	}
 
-	.media-fallback:focus-visible {
-		outline: 2px solid var(--color-primary, #256);
-		outline-offset: 2px;
-	}
 
 	.media-fallback-domain {
 		font-variant-numeric: tabular-nums;
 	}
 
 	.media-fallback-icon {
-		font-size: 0.95rem;
+		font-size: 1rem;
 		line-height: 1;
 	}
 

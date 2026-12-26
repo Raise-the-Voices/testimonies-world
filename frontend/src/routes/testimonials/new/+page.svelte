@@ -13,11 +13,11 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="new-testimonial-page">
-	<header class="page-header">
-		<a href="{base}/testimonials" class="back-link">← Back to testimonials</a>
+<div>
+	<header class="form-header">
+		<a href="{base}/testimonials" class="back-link">Back to testimonials</a>
 		<h1>New testimonial</h1>
-		<p class="page-subtitle">
+		<p class="form-intro">
 			{#if !currentUser.authenticated}
 				You need to be signed in to submit a testimonial.
 				<a href={data.anonHref}>Sign in with Google</a> to continue.
@@ -39,29 +39,3 @@
 		anonHref={data.anonHref}
 	/>
 </div>
-
-<style>
-	.new-testimonial-page {
-		max-width: var(--max-w-prose);
-		margin: 0 auto;
-		display: flex;
-		flex-direction: column;
-		gap: 1.5rem;
-	}
-	.page-header h1 {
-		margin: 0.25rem 0 0.5rem 0;
-		color: var(--color-primary);
-	}
-	.page-subtitle {
-		margin: 0;
-		color: var(--color-text-muted);
-		max-width: var(--max-w-prose);
-		line-height: 1.55;
-	}
-	.back-link {
-		color: var(--color-primary);
-		text-decoration: none;
-		font-size: 0.9rem;
-	}
-	.back-link:hover { text-decoration: underline; }
-</style>

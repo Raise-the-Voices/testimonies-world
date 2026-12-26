@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import FormOutline from '$lib/FormOutline.svelte';
+	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { user, isVolunteer, isAdmin, loadSession } from '$lib/session';
@@ -359,25 +361,22 @@ import Skeleton from '$lib/Skeleton.svelte';
 	<meta name="twitter:description" content="Edit this person — name, status, location, dates. Edits are recorded in the audit log." />
 </svelte:head>
 
-<div class="container">
+<div>
 	{#if loading}
-		<div class="edit-skeleton" role="status" aria-label="Loading case">
+		<div class="field-stack" role="status" aria-label="Loading case">
 			<Skeleton variant="circle" width="180px" height="180px" />
 			<Skeleton variant="text-block" lines={6} />
 			<Skeleton variant="rect" width="100%" height="8rem" />
 		</div>
 	{:else if !isVolunteer(currentUser)}
-		<p class="muted">
-			You must be logged in as a volunteer to edit cases.
-			<a href="{base}/accounts/google/login/?next={base}/persons/{personId}/edit">Login</a>
-		</p>
+		<LoginRequired
+			title="Edit case"
+			message="You must be logged in as a volunteer to edit cases."
+			next="/persons/{personId}/edit"
+		/>
 	{:else}
 		<header class="form-header">
-			<p class="breadcrumb">
-				<a href="{base}/persons/{personId}">Case</a>
-				<span class="breadcrumb-sep" aria-hidden="true">›</span>
-				<span>Edit</span>
-			</p>
+			<a class="back-link" href="{base}/persons/{personId}">Back to the case</a>
 			<h1>Edit case</h1>
 			<p class="form-intro">
 				Update information for this person. Fields marked <span class="required-mark" aria-hidden="true">*</span> are required.
@@ -396,11 +395,11 @@ import Skeleton from '$lib/Skeleton.svelte';
 						<div class="form-error-actions">
 							<button
 								type="button"
-								class="btn btn-secondary btn-sm"
+								class="btn btn-secondary"
 								onclick={doRefreshSession}
 								disabled={refreshing}
 							>{refreshing ? 'Refreshing…' : 'Refresh session'}</button>
-							<a href="{base}/accounts/google/login/?next={base}/persons/{personId}/edit" class="btn btn-primary btn-sm">
+							<a href="{base}/accounts/google/login/?next={base}/persons/{personId}/edit" class="btn">
 								Log in again
 							</a>
 						</div>
@@ -415,6 +414,15 @@ import Skeleton from '$lib/Skeleton.svelte';
 			</div>
 		{/if}
 
+		<div class="form-layout">
+		<FormOutline
+			sections={[
+				['sec-person', 'Person information'],
+				['sec-privacy', 'Privacy'],
+				['sec-verify', 'Verification and publication'],
+				['sec-summary', 'Summary and categories'],
+			]}
+		/>
 		<form onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} novalidate>
 			<!-- ============== Section 1: Person Information ============== -->
 			<section class="form-section" aria-labelledby="sec-person">
@@ -465,7 +473,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 					</div>
 
 					<div class="field" class:has-error={errors.legal_name}>
-						<label for="legal_name">Legal name <span class="optional-mark">(optional)</span></label>
+						<label for="legal_name">Legal name <span class="optional-mark">optional</span></label>
 						<input
 							id="legal_name"
 							type="text"
@@ -487,7 +495,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 					<!-- Aliases — tag input -->
 					<div class="field field-full" class:has-error={errors.aliases}>
 						<label for="aliases-input">
-							Aliases <span class="optional-mark">(optional)</span>
+							Aliases <span class="optional-mark">optional</span>
 						</label>
 						<input
 							id="aliases-input"
@@ -518,13 +526,13 @@ import Skeleton from '$lib/Skeleton.svelte';
 							aria-describedby="aliases-help"
 						/>
 						{#if getAliases().length > 0}
-							<div class="alias-pills" role="list" aria-label="Aliases">
+							<div class="chips" role="list" aria-label="Aliases">
 								{#each getAliases() as alias (alias)}
-									<span class="alias-pill" role="listitem">
+									<span class="chip" role="listitem">
 										{alias}
 										<button
 											type="button"
-											class="alias-pill-remove"
+											class="chip-remove"
 											aria-label={`Remove alias "${alias}"`}
 											onclick={() => removeAlias(alias)}
 										>×</button>
@@ -542,7 +550,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 					<!-- Occupation / profession (Section B). Optional. -->
 					<div class="field">
 						<label for="occupation">
-							Profession / Occupation <span class="optional-mark">(optional)</span>
+							Profession or occupation <span class="optional-mark">optional</span>
 						</label>
 						<input
 							id="occupation"
@@ -558,48 +566,45 @@ import Skeleton from '$lib/Skeleton.svelte';
 					</div>
 
 					<div class="field">
-						<label for="status">Current Status</label>
+						<label for="status">Current status</label>
 						<select id="status" bind:value={currentStatus}>
 							<option value="unknown" disabled hidden>Select current status…</option>
 							<option value="detained">Detained</option>
 							<option value="disappeared">Disappeared</option>
-							<option value="restricted_movement">Restricted Movement</option>
+							<option value="restricted_movement">Restricted movement</option>
 							<option value="released">Released</option>
 							<option value="deceased">Deceased</option>
 							<option value="stateless">Stateless</option>
-							<option value="rights_restricted">Rights Restricted</option>
+							<option value="rights_restricted">Rights restricted</option>
 						</select>
 					</div>
 
 					<div class="field">
-						<label for="medical">Medical Status</label>
+						<label for="medical">Medical status</label>
 						<select id="medical" bind:value={medicalStatus}>
 							<option value="unknown">Unknown</option>
 							<option value="healthy">Healthy</option>
-							<option value="health_concerns">Health Concerns</option>
+							<option value="health_concerns">Health concerns</option>
 							<option value="critical">Critical</option>
 							<option value="deceased">Deceased</option>
 						</select>
 					</div>
 
 					<div class="field">
-						<label for="rough_location">Location <span class="field-tag">public</span></label>
+						<label for="rough_location">Location <span class="optional-mark">public</span></label>
 						<input id="rough_location" type="text" bind:value={roughLocation} placeholder="Region or city" />
 					</div>
 
 					<div class="field">
 						<label for="precise_location">
-							Precise Location
-							<span class="field-tag-private">
-								<Icon name="lock-fill" size={11} filled />
-								private
-							</span>
+							Precise location
+							<span class="private-mark"><Icon name="lock" size={15} /> private</span>
 						</label>
 						<input id="precise_location" type="text" bind:value={preciseLocation} placeholder="Street address or coordinates" />
 					</div>
 
 					<div class="field" class:has-error={errors.last_known_date}>
-						<label for="last_known_date">Last Known Date</label>
+						<label for="last_known_date">Last known date</label>
 						<input
 							id="last_known_date"
 							type="month"
@@ -634,7 +639,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 					<div class="field" class:has-error={!!errors.age_at_incident}>
 						<label for="age_at_incident">
-							Age at incident <span class="optional-mark">(optional)</span>
+							Age at incident <span class="optional-mark">optional</span>
 						</label>
 						<input
 							id="age_at_incident"
@@ -656,7 +661,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 					</div>
 
 					<div class="field">
-						<label for="quality_tier">Evidence tier <span class="optional-mark">(optional)</span></label>
+						<label for="quality_tier">Evidence tier <span class="optional-mark">optional</span></label>
 						<select id="quality_tier" bind:value={qualityTier}>
 							<option value={''}>Not yet rated</option>
 							<option value={1}>Tier 1 — strong evidence</option>
@@ -669,7 +674,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 					<!-- Profile image — show existing OR preview OR placeholder -->
 					<div class="field field-full" class:has-error={errors.profile_image}>
 						<label for="profile_image">
-							Profile image <span class="optional-mark">(optional)</span>
+							Profile image <span class="optional-mark">optional</span>
 						</label>
 						<div class="profile-image-row">
 							{#if profileImagePreview}
@@ -691,9 +696,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 									height="96"
 								/>
 							{:else}
-								<div class="profile-image-placeholder" aria-hidden="true">
-									<span>No image</span>
-								</div>
+								<div class="profile-image-preview" aria-hidden="true"></div>
 							{/if}
 							<div class="profile-image-controls">
 								<input
@@ -706,7 +709,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 								{#if profileImageFile || existingProfileImageUrl}
 									<button
 										type="button"
-										class="btn btn-secondary btn-sm"
+										class="btn btn-secondary"
 										onclick={clearProfileImage}
 									>{profileImageFile ? 'Discard new upload' : 'Remove image'}</button>
 								{/if}
@@ -731,10 +734,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 				<div class="field" class:has-error={errors.medical_notes}>
 					<label for="medical_notes">
 						Medical notes
-						<span class="field-tag-private">
-							<Icon name="lock-fill" size={11} filled />
-							private
-						</span>
+						<span class="private-mark"><Icon name="lock" size={15} /> private</span>
 					</label>
 					<textarea
 						id="medical_notes"
@@ -758,7 +758,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 			<!-- ============== Section 1c: Verification & publication ============== -->
 			<section class="form-section" aria-labelledby="sec-verify">
-				<h2 id="sec-verify" class="form-section-title">Verification &amp; publication</h2>
+				<h2 id="sec-verify" class="form-section-title">Verification and publication</h2>
 				<p class="form-section-desc">
 					Where did the case come from, and who should see it?
 				</p>
@@ -766,7 +766,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 				<div class="form-grid">
 					<div class="field" class:has-error={errors.authoritative_source}>
 						<label for="authoritative_source">
-							Authoritative source <span class="optional-mark">(optional)</span>
+							Authoritative source <span class="optional-mark">optional</span>
 						</label>
 						<input
 							id="authoritative_source"
@@ -782,7 +782,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 					<div class="field" class:has-error={errors.authoritative_url}>
 						<label for="authoritative_url">
-							Source URL <span class="optional-mark">(optional)</span>
+							Source URL <span class="optional-mark">optional</span>
 						</label>
 						<input
 							id="authoritative_url"
@@ -801,13 +801,13 @@ import Skeleton from '$lib/Skeleton.svelte';
 					<!-- is_published — admin only -->
 					{#if isAdminUser}
 						<div class="field field-full">
-							<label class="toggle-row">
+							<label class="check-row">
 								<input
 									id="is_published"
 									type="checkbox"
 									bind:checked={isPublished}
 								/>
-								<span class="toggle-row-text">
+								<span>
 									<strong>Published on the public site</strong>
 									<span class="field-help">
 										When off, the case is hidden from public listings and search. Admins only.
@@ -821,12 +821,12 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 			<!-- ============== Section 2: Summary & Categories ============== -->
 			<section class="form-section" aria-labelledby="sec-summary">
-				<h2 id="sec-summary" class="form-section-title">Summary &amp; categories</h2>
+				<h2 id="sec-summary" class="form-section-title">Summary and categories</h2>
 				<p class="form-section-desc">A short overview and the categories that apply.</p>
 
 				<div class="field-stack">
 					<div class="field">
-						<label for="summary">Summary Narrative</label>
+						<label for="summary">Summary</label>
 						<textarea
 							id="summary"
 							bind:value={summaryNarrative}
@@ -839,19 +839,19 @@ import Skeleton from '$lib/Skeleton.svelte';
 					</div>
 
 					<div class="field">
-						<span class="field-label">Categories</span>
+						<span class="form-label">Categories</span>
 						{#if categories.length === 0}
 							<p class="field-help">No categories configured yet.</p>
 						{:else}
-							<div class="categories-grid" role="group" aria-label="Categories">
+							<div class="check-grid" role="group" aria-label="Categories">
 								{#each categories as cat (cat.id)}
-									<label class="category-pill" class:is-selected={selectedCategories.includes(cat.id)}>
+									<label class="check-row">
 										<input
 											type="checkbox"
 											checked={selectedCategories.includes(cat.id)}
 											onchange={() => toggleCategory(cat.id)}
 										/>
-										<span class="category-name">{cat.name}</span>
+										<span>{cat.name}</span>
 									</label>
 								{/each}
 							</div>
@@ -864,14 +864,8 @@ import Skeleton from '$lib/Skeleton.svelte';
 			<div class="form-actions">
 				<p class="form-actions-note">You'll be taken back to the case page after saving.</p>
 				<button
-					type="button"
-					class="btn btn-secondary"
-					onclick={cancel}
-					disabled={saving}
-				>Cancel</button>
-				<button
 					type="submit"
-					class="btn btn-primary submit-btn"
+					class="btn"
 					disabled={saving}
 				>
 					{#if saving}
@@ -881,476 +875,14 @@ import Skeleton from '$lib/Skeleton.svelte';
 						Save changes
 					{/if}
 				</button>
+				<button
+					type="button"
+					class="btn btn-secondary"
+					onclick={cancel}
+					disabled={saving}
+				>Cancel</button>
 			</div>
 		</form>
+		</div>
 	{/if}
 </div>
-
-<style>
-	/* Match the /submit form's design language exactly — the rest of the
-	   app expects these two forms to feel like the same product. */
-
-	.form-header {
-		margin-bottom: 1.75rem;
-	}
-	.form-header h1 {
-		margin: 0 0 0.4rem 0;
-		color: var(--color-primary);
-		font-size: 1.85rem;
-		font-weight: 700;
-		letter-spacing: -0.01em;
-	}
-	.form-intro {
-		margin: 0;
-		max-width: var(--max-w-prose);
-		color: var(--color-text);
-		font-size: 1rem;
-		line-height: 1.6;
-	}
-	.breadcrumb {
-		margin: 0 0 0.4rem 0;
-		font-size: 0.88rem;
-		color: var(--color-text-muted);
-	}
-	.breadcrumb a {
-		color: var(--color-text-muted);
-		text-decoration: underline;
-		text-decoration-color: var(--color-border-light);
-		text-underline-offset: 2px;
-	}
-	.breadcrumb a:hover { color: var(--color-primary); }
-	.breadcrumb-sep {
-		margin: 0 0.4rem;
-		color: var(--color-text-muted);
-	}
-
-	.required-mark {
-		color: var(--color-danger);
-		font-weight: 700;
-		margin-left: 0.1rem;
-	}
-	.optional-mark {
-		color: var(--color-text-muted);
-		font-size: 0.78rem;
-		font-weight: 400;
-	}
-
-	/* Top-level error banner — mirrors /submit */
-	.form-error-banner {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.75rem;
-		padding: 0.9rem 1rem;
-		margin-bottom: 1.5rem;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-danger);
-		border-left: 4px solid var(--color-danger);
-		border-radius: var(--radius-input);
-		box-shadow: var(--shadow-card);
-	}
-	.form-error-body {
-		flex: 1 1 auto;
-		min-width: 0;
-	}
-	.form-error-message {
-		margin: 0 0 0.6rem 0;
-		color: var(--color-text);
-		font-size: 0.95rem;
-		line-height: 1.5;
-	}
-	.form-error-actions {
-		display: flex;
-		gap: 0.5rem;
-		flex-wrap: wrap;
-	}
-	.btn-sm {
-		padding: 0.4rem 0.85rem;
-		font-size: 0.85rem;
-		min-width: 0;
-	}
-	.form-error-dismiss {
-		flex: 0 0 auto;
-		background: transparent;
-		border: 0;
-		color: var(--color-text-muted);
-		font-size: 1.4rem;
-		line-height: 1;
-		cursor: pointer;
-		padding: 0 0.25rem;
-		margin-left: auto;
-	}
-	.form-error-dismiss:hover { color: var(--color-text); }
-
-	.field-error {
-		margin: 0;
-		font-size: 0.82rem;
-		color: var(--color-danger);
-		font-weight: 500;
-	}
-	.field.has-error input,
-	.field.has-error textarea {
-		border-color: var(--color-danger);
-		background: rgba(217, 22, 22, 0.03);
-	}
-
-	.form-section {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-left: 3px solid var(--color-primary);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-		padding: 1.5rem 1.75rem 1.75rem;
-		margin-bottom: 1.5rem;
-	}
-	.form-section-title {
-		margin: 0 0 0.4rem 0;
-		color: var(--color-primary);
-		font-size: 1.2rem;
-		font-weight: 700;
-		letter-spacing: -0.005em;
-	}
-	.form-section-desc {
-		margin: 0 0 1.25rem 0;
-		color: var(--color-text-muted);
-		font-size: 0.92rem;
-		line-height: 1.5;
-	}
-
-	.form-grid {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 1.25rem 1.5rem;
-	}
-	.field-stack {
-		display: flex;
-		flex-direction: column;
-		gap: 1.25rem;
-	}
-	.field-full {
-		grid-column: 1 / -1;
-	}
-
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-		min-width: 0;
-	}
-	.field label,
-	.field-label {
-		font-size: 0.85rem;
-		font-weight: 600;
-		color: var(--color-primary);
-		line-height: 1.3;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.field-tag {
-		display: inline-block;
-		margin-left: 0.35rem;
-		font-size: 0.72rem;
-		font-weight: 500;
-		color: var(--color-text-muted);
-		text-transform: lowercase;
-		letter-spacing: 0.02em;
-	}
-	.field-tag-private {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		margin-left: 0.35rem;
-		padding: 0.1rem 0.5rem 0.1rem 0.4rem;
-		border-radius: 999px;
-		background: #fefcbf;
-		color: #744210;
-		font-size: 0.68rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04rem;
-		line-height: 1.2;
-	}
-
-	.field-help {
-		margin: 0;
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		line-height: 1.45;
-	}
-
-	.field input,
-	.field select,
-	.field textarea {
-		appearance: none;
-		-webkit-appearance: none;
-		width: 100%;
-		padding: 0.65rem 0.85rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		font-family: inherit;
-		font-size: 0.95rem;
-		line-height: 1.45;
-		transition:
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay),
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay),
-			background var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.field textarea {
-		min-height: 5rem;
-		resize: vertical;
-		font-family: inherit;
-	}
-	.field select {
-		padding-right: 2.25rem;
-		background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2325646a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-		background-repeat: no-repeat;
-		background-position: right 0.85rem center;
-		background-size: 12px 12px;
-	}
-	.field input:focus,
-	.field select:focus,
-	.field textarea:focus {
-		outline: none;
-		border-color: var(--color-primary);
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-	}
-	.field input::placeholder,
-	.field textarea::placeholder {
-		color: var(--color-text-muted);
-		opacity: 0.6;
-	}
-
-	/* === Aliases — pill list under the input === */
-	.alias-pills {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin: 0.1rem 0 0.25rem 0;
-	}
-	.alias-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		padding: 0.3rem 0.4rem 0.3rem 0.7rem;
-		background: var(--color-primary-tint);
-		color: var(--color-primary);
-		border-radius: 999px;
-		font-size: 0.82rem;
-		font-weight: 600;
-		line-height: 1.2;
-	}
-	.alias-pill-remove {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 18px;
-		height: 18px;
-		border-radius: 50%;
-		border: 0;
-		background: transparent;
-		color: var(--color-primary);
-		font-size: 1rem;
-		line-height: 1;
-		padding: 0;
-		cursor: pointer;
-	}
-	.alias-pill-remove:hover {
-		background: rgba(37, 100, 106, 0.2);
-	}
-
-	/* === Profile image preview === */
-	.profile-image-row {
-		display: flex;
-		align-items: flex-start;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-	.profile-image-preview {
-		width: 96px;
-		height: 96px;
-		object-fit: cover;
-		border-radius: var(--radius-card);
-		border: 1px solid var(--color-border-light);
-		background: var(--color-surface);
-		flex: 0 0 96px;
-	}
-	.profile-image-placeholder {
-		width: 96px;
-		height: 96px;
-		border-radius: var(--radius-card);
-		border: 1px dashed var(--color-border-light);
-		background: var(--color-surface);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		flex: 0 0 96px;
-	}
-	.profile-image-controls {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		min-width: 0;
-		flex: 1 1 220px;
-	}
-	.profile-image-controls input[type='file'] {
-		padding: 0.45rem 0.6rem;
-		font-size: 0.88rem;
-	}
-
-	/* === Toggle row === */
-	.toggle-row {
-		display: inline-flex;
-		align-items: flex-start;
-		gap: 0.65rem;
-		cursor: pointer;
-		padding: 0.85rem 1rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		background: var(--color-surface);
-		width: 100%;
-	}
-	.toggle-row:hover { border-color: var(--color-primary-light); }
-	.toggle-row input[type='checkbox'] {
-		width: 18px;
-		height: 18px;
-		margin-top: 0.15rem;
-		flex: 0 0 18px;
-		accent-color: var(--color-primary);
-	}
-	.toggle-row-text {
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-		min-width: 0;
-	}
-	.toggle-row-text strong {
-		font-size: 0.92rem;
-		font-weight: 600;
-		color: var(--color-text);
-	}
-
-	/* === Categories as pills === */
-	.categories-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-		gap: 0.5rem;
-	}
-	.category-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.55rem 0.9rem 0.55rem 0.7rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		font-size: 0.88rem;
-		font-weight: 500;
-		cursor: pointer;
-		user-select: none;
-		transition:
-			background var(--motion-duration-fast) var(--motion-ease-overlay),
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay),
-			color var(--motion-duration-fast) var(--motion-ease-overlay),
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.category-pill:hover {
-		border-color: var(--color-primary-light);
-		background: var(--color-surface);
-	}
-	.category-pill.is-selected {
-		background: var(--color-primary-tint);
-		border-color: var(--color-primary);
-		color: var(--color-primary);
-		font-weight: 600;
-	}
-	.category-pill input[type='checkbox'] {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
-	}
-	.category-pill:focus-within {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-	}
-
-	/* === Actions === */
-	.form-actions {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 1rem;
-		margin-top: 0.5rem;
-		padding: 1.5rem 2rem;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-		flex-wrap: wrap;
-	}
-	.form-actions-note {
-		margin: 0;
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-		flex: 1 1 auto;
-	}
-	.submit-btn {
-		min-width: 160px;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.5rem;
-	}
-	.spinner {
-		display: inline-block;
-		width: 14px;
-		height: 14px;
-		border: 2px solid currentColor;
-		border-right-color: transparent;
-		border-radius: 50%;
-		animation: spin var(--motion-duration-spin) var(--motion-ease-spin) infinite;
-	}
-
-	@media (max-width: 720px) {
-		.form-section { padding: 1.25rem 1.25rem; }
-		.form-grid { grid-template-columns: 1fr; gap: 1rem; }
-		.categories-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-		.form-actions {
-			padding: 1.25rem;
-			flex-direction: column;
-			align-items: stretch;
-		}
-		.form-actions-note { text-align: center; }
-		.submit-btn { width: 100%; }
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.field input,
-		.field select,
-		.field textarea,
-		.category-pill,
-		.spinner {
-			transition: none;
-			animation: none;
-		}
-	}
-
-	.edit-skeleton {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		max-width: 640px;
-		margin: 2rem auto;
-	}
-</style>

@@ -1,8 +1,7 @@
 <!--
-  QuickActions - 2x3 (or smaller, on narrow screens) grid of shortcut
-  tiles that jump straight into the right CRUD workflow.
+  QuickActions - a ruled list of shortcuts that jump straight into the right CRUD workflow.
 
-  Each tile is a real <a> so it's keyboard-focusable, middle-clickable,
+  Each row is a real <a> so it's keyboard-focusable, middle-clickable,
   and gets the same underline-on-hover treatment as any nav link.
 
   Role gating: each action declares which role gates it. The page that
@@ -25,7 +24,7 @@
 	let { actions }: Props = $props();
 </script>
 
-<div class="quick-actions">
+<div class="quick-actions ruled-list">
 	{#each actions as action (action.href)}
 		<a class="quick-action" href="{base}{action.href}">
 			<span class="qa-text">
@@ -37,58 +36,27 @@
 </div>
 
 <style>
-	.quick-actions {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.75rem;
-	}
-	@media (min-width: 720px) {
-		.quick-actions {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
 	.quick-action {
 		display: block;
-		padding: 0.9rem 1rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		background: var(--color-bg-white);
+		padding: 0.8rem 0;
 		text-decoration: none;
 		color: var(--color-text);
-		transition:
-			box-shadow var(--transition-card),
-			border-color var(--transition-card),
-			background var(--transition-card);
-	}
-	.quick-action:hover {
-		box-shadow: var(--shadow-card-hover);
-		border-color: var(--color-primary-light);
-	}
-	.quick-action:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
 	}
 	.qa-text {
 		display: flex;
 		flex-direction: column;
-		gap: 0.15rem;
-		min-width: 0;
 	}
 	.qa-label {
+		color: var(--color-primary);
 		font-weight: 700;
-		font-size: 0.95rem;
-		color: var(--color-text);
-		line-height: 1.3;
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+	}
+	.quick-action:hover .qa-label {
+		color: var(--color-primary-deep);
 	}
 	.qa-desc {
-		font-size: 0.78rem;
+		font-size: 0.94rem;
 		color: var(--color-text-muted);
-		line-height: 1.4;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.quick-action,
-		.quick-action:hover {
-			transition: none;
-		}
 	}
 </style>

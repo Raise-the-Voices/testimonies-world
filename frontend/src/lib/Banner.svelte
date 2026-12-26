@@ -29,7 +29,7 @@
 		onDismiss,
 	}: Props = $props();
 
-	const icon = $derived(kind === 'success' ? '✓' : kind === 'error' ? '!' : 'i');
+	const tones = { success: 'notice-success', error: 'notice-error', info: 'notice' };
 
 	function dismiss() {
 		onDismiss?.();
@@ -51,17 +51,16 @@
 	     speech to announce them; role="status" for success/info —
 	     polite, announces after current speech finishes. -->
 	<div
-		class="banner banner-{kind}"
+		class="banner {tones[kind]}"
 		role={kind === 'error' ? 'alert' : 'status'}
 		aria-live={kind === 'error' ? 'assertive' : 'polite'}
 		transition:drop
 	>
-		<span class="banner-icon" aria-hidden="true">{icon}</span>
 		<span class="banner-text">{message}</span>
 		{#if dismissable}
 			<button
 				type="button"
-				class="banner-dismiss"
+				class="form-error-dismiss"
 				aria-label="Dismiss"
 				onclick={dismiss}
 			>×</button>
@@ -73,60 +72,8 @@
 	.banner {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		padding: 0.65rem 0.9rem;
-		border-radius: var(--radius-card);
-		font-size: 0.92rem;
-		margin-bottom: 1rem;
-	}
-	.banner-success {
-		background: var(--color-success-bg);
-		color: var(--color-success-text);
-		border: 1px solid var(--color-success-border);
-	}
-	.banner-error {
-		background: var(--color-danger-bg);
-		color: var(--color-danger-text);
-		border: 1px solid var(--color-danger-border);
-	}
-	.banner-info {
-		background: var(--color-surface);
-		color: var(--color-text);
-		border: 1px solid var(--color-border-light);
-	}
-	.banner-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
-		font-weight: 700;
-		font-size: 0.85rem;
-		flex: 0 0 auto;
-	}
-	.banner-success .banner-icon {
-		background: var(--color-success-icon-bg);
-		color: var(--color-success-text);
-	}
-	.banner-error .banner-icon {
-		background: var(--color-danger-icon-bg);
-		color: var(--color-danger-text);
-	}
-	.banner-info .banner-icon {
-		background: var(--color-primary-tint);
-		color: var(--color-primary);
-	}
-	.banner-text {
-		flex: 1 1 auto;
-	}
-	.banner-dismiss {
-		background: transparent;
-		border: none;
-		color: inherit;
-		font-size: 1.1rem;
-		padding: 0 0.25rem;
-		line-height: 1;
-		cursor: pointer;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 1.25rem;
 	}
 </style>

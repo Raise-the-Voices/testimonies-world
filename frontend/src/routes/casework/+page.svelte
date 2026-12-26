@@ -34,6 +34,7 @@
 	import { isAdvocate, user } from '$lib/session';
 	import { allPages } from '$lib/allPages';
 	import { getCasework, deleteCasework } from '$lib/api';
+	import LoginRequired from '$lib/LoginRequired.svelte';
 	import Banner from '$lib/Banner.svelte';
 	import ConfirmModal from '$lib/ConfirmModal.svelte';
 	import Skeleton from '$lib/Skeleton.svelte';
@@ -85,7 +86,7 @@
 
 	const actionLabels: Record<string, string> = {
 		outreach: 'Outreach',
-		legal_filing: 'Legal Filing',
+		legal_filing: 'Legal filing',
 		media: 'Media',
 		advocacy: 'Advocacy',
 		investigation: 'Investigation',
@@ -94,15 +95,10 @@
 
 	const statusLabels: Record<string, string> = {
 		open: 'Open',
-		in_progress: 'In Progress',
+		in_progress: 'In progress',
 		done: 'Done',
 	};
 
-	const statusKind: Record<string, 'detained' | 'unknown' | 'released'> = {
-		open: 'detained',
-		in_progress: 'unknown',
-		done: 'released',
-	};
 
 	async function consumeUrlBanner() {
 		const url = $page.url;
@@ -241,19 +237,23 @@
 
 <div class="casework-page">
 	{#if !isAdvocate(currentUser)}
-		<p class="muted">
-			You must be logged in as an advocate to view casework.
-			<a href="{base}/accounts/google/login/?next={base}/casework">Login</a>
-		</p>
+		<LoginRequired
+			title="Casework"
+			message="Casework is only for advocates. Log in to continue."
+			next="/casework"
+		/>
 	{:else}
 		<header class="page-header">
-			<h1 class="page-title">
-				Casework
-				{#if !loading && records.length > 0 && !loadError}
-					<span class="page-title-count" aria-label="{records.length} records">· {records.length}</span>
-				{/if}
-			</h1>
-			<a href="{base}/casework/new" class="btn btn-primary header-cta">+ New record</a>
+			<div>
+				<h1>Casework</h1>
+				<p class="page-subtitle">
+					What the team has done for each person, and what comes next.
+					{#if !loading && records.length > 0 && !loadError}
+						{records.length} record{records.length === 1 ? '' : 's'}.
+					{/if}
+				</p>
+			</div>
+			<a href="{base}/casework/new" class="btn">New record</a>
 		</header>
 
 		{#if bannerMsg}
@@ -296,8 +296,8 @@
 		     rendered across data-load transitions so the user never
 		     loses their selection. min-height matches the filter row. -->
 		<div class="casework-section filters-section">
-			<div class="filters" in:fade>
-				<div class="filter-group">
+			<div class="filter-bar" in:fade>
+				<div class="field">
 					<label for="filter-status">Status</label>
 					<select id="filter-status" bind:value={filterStatus} onchange={loadRecords}>
 						<option value="">All</option>
@@ -306,7 +306,7 @@
 						<option value="done">Done</option>
 					</select>
 				</div>
-				<div class="filter-group">
+				<div class="field">
 					<label for="filter-action">Action type</label>
 					<select id="filter-action" bind:value={filterAction} onchange={loadRecords}>
 						<option value="">All</option>
@@ -316,7 +316,7 @@
 					</select>
 				</div>
 				{#if hasActiveFilters}
-					<button type="button" class="filter-clear" onclick={clearFilters}>
+					<button type="button" class="link-btn" onclick={clearFilters}>
 						Clear filters
 					</button>
 				{/if}
@@ -333,7 +333,7 @@
 				<div class="section-inner" transition:fade aria-busy="true" role="status" aria-label="Loading casework records">
 					<div class="records-skel" aria-hidden="true">
 						{#each Array(3) as _, i (i)}
-							<div class="record-card-skel">
+							<div >
 								<div class="record-skel-row">
 									<Skeleton variant="badge" width="6rem" />
 									<Skeleton variant="badge" width="5rem" />
@@ -363,7 +363,7 @@
 							<p class="state-body">Try clearing the filters, or log a new advocacy action.</p>
 							<div class="state-actions">
 								<button type="button" class="btn btn-secondary" onclick={clearFilters}>Clear filters</button>
-								<a href="{base}/casework/new" class="btn btn-primary">+ New Record</a>
+								<a href="{base}/casework/new" class="btn btn-primary">New record</a>
 							</div>
 						{:else}
 							<h2 class="state-title">No casework yet</h2>
@@ -372,65 +372,53 @@
 								a meeting — log it here so the next advocate can pick up where you left off.
 							</p>
 							<div class="state-actions">
-								<a href="{base}/casework/new" class="btn btn-primary">+ Log first record</a>
+								<a href="{base}/casework/new" class="btn btn-primary">Log the first record</a>
 							</div>
 						{/if}
 					</div>
 				</div>
 			{:else}
 				<div class="section-inner" transition:fade>
-					<section class="records-list" aria-label="Casework records">
+					<section class="ruled-list" aria-label="Casework records">
 						{#each records as record (record.id)}
-							<article class="record-card">
+							<article class="record">
+								<div class="record-side">
+									<strong>{actionLabels[record.action_type] || record.action_type}</strong>
+									<span class="badge badge-{record.status}">
+										{statusLabels[record.status] || record.status}
+									</span>
+									<span class="muted">{formatDate(record.date)}</span>
+								</div>
 								<div class="record-main">
-									<div class="record-head">
-										<div class="record-badges">
-											<span class="badge badge-action">
-												{actionLabels[record.action_type] || record.action_type}
-											</span>
-											<span class="badge badge-status badge-{statusKind[record.status] || 'unknown'}">
-												{statusLabels[record.status] || record.status}
-											</span>
-											<span class="record-date">— {formatDate(record.date)}</span>
-										</div>
-										<div class="record-actions">
-											<a href="{base}/casework/new?id={record.id}" class="btn btn-secondary btn-sm">
-												Edit
-											</a>
-											<button
-												type="button"
-												class="btn btn-danger-soft btn-sm"
-												onclick={() => startDelete(record.id, record.action_type, record.date)}
-												aria-label="Delete this record"
-											>Delete</button>
-										</div>
-									</div>
-
-									<p class="record-description">{sanitizeText(record.description)}</p>
-
+									<p>{sanitizeText(record.description)}</p>
 									{#if record.next_steps}
-										<p class="record-meta">
-											<strong>Next steps:</strong> {sanitizeText(record.next_steps)}
-										</p>
+										<p><strong>Next steps:</strong> {sanitizeText(record.next_steps)}</p>
 									{/if}
-
 									{#if record.notes}
 										<details class="record-notes">
 											<summary>Internal notes</summary>
 											<p>{sanitizeText(record.notes)}</p>
 										</details>
 									{/if}
-
 									{#if record.performed_by_name}
-										<footer class="record-footer">
-											<span class="record-author"><span class="record-author-mark" aria-hidden="true">·</span> By {record.performed_by_name}</span>
+										<p class="small muted">
+											By {record.performed_by_name}.
 											{#if record.seen_by && record.seen_by.length > 0}
-												<span class="record-seen" aria-label="Seen by {record.seen_by.length} advocate{record.seen_by.length === 1 ? '' : 's'}">
-													· Seen by {record.seen_by.slice(0, 3).map((s: { name: string }) => s.name).join(', ')}{record.seen_by.length > 3 ? ` +${record.seen_by.length - 3}` : ''}
+												<span aria-label="Seen by {record.seen_by.length} advocate{record.seen_by.length === 1 ? '' : 's'}">
+													Seen by {record.seen_by.slice(0, 3).map((s: { name: string }) => s.name).join(', ')}{record.seen_by.length > 3 ? ` +${record.seen_by.length - 3}` : ''}
 												</span>
 											{/if}
-										</footer>
+										</p>
 									{/if}
+									<div class="record-actions">
+										<a href="{base}/casework/new?id={record.id}" class="row-action">Edit</a>
+										<button
+											type="button"
+											class="row-action row-action-danger"
+											onclick={() => startDelete(record.id, record.action_type, record.date)}
+											aria-label="Delete this record">Delete</button
+										>
+									</div>
 								</div>
 							</article>
 						{/each}
@@ -442,417 +430,28 @@
 </div>
 
 <style>
-	/* === Page outer wrapper ===
-	   Standardized rhythm: full-width up to --max-w-page (1100px) with
-	   --page-px horizontal gutter, --space-section between sections.
-	   Replaces the legacy global .container (85% width, 1140px max)
-	   so all authenticated pages share the same vertical / horizontal
-	   grid lines. */
-	.casework-page {
-		width: 100%;
-		max-width: var(--max-w-page);
-		padding: 0 var(--page-px);
-		margin: 0 auto;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-section);
-	}
-
-	.page-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 1rem;
-		margin-bottom: var(--space-section);
-		flex-wrap: wrap;
-	}
-	.page-title {
-		margin: 0;
-		color: var(--color-primary);
-		font-size: 1.85rem;
-		font-weight: 700;
-		letter-spacing: -0.01em;
-		line-height: 1.2;
-	}
-	.page-title-count {
-		color: var(--color-text-muted);
-		font-weight: 500;
-		font-size: 1.05rem;
-		margin-left: 0.4rem;
-		font-variant-numeric: tabular-nums;
-	}
-	.header-cta {
-		flex: 0 0 auto;
-		white-space: nowrap;
-		align-self: center;
-	}
-
-	/* Each section gets a fixed min-height matching its real content
-	   so the swap never reflows. */
-	.casework-section {
-		display: block;
-	}
 	.filters-section {
-		min-height: 5.5rem;
+		margin-bottom: 1.75rem;
 	}
-	.records-section {
-		/* Floor for ~3 record cards; grows naturally with more records. */
-		min-height: 18rem;
+	.filters-section .filter-bar {
+		max-width: 520px;
 	}
-	.section-inner {
-		display: block;
-		width: 100%;
-	}
-
-	.filters {
-		display: flex;
-		gap: 1rem;
-		align-items: flex-end;
-		flex-wrap: wrap;
-		margin-bottom: var(--space-section);
-		padding: var(--card-padding);
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-	}
-	.filter-group {
-		display: flex;
-		flex-direction: column;
-		gap: 0.3rem;
-		min-width: 180px;
-		flex: 0 1 auto;
-	}
-	.filter-group label {
-		font-size: 0.78rem;
-		font-weight: 600;
-		color: var(--color-primary);
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-	}
-	.filter-group select {
-		appearance: none;
-		-webkit-appearance: none;
-		padding: 0.5rem 2rem 0.5rem 0.75rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		font-family: inherit;
-		font-size: 0.92rem;
-		background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2325646a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-		background-repeat: no-repeat;
-		background-position: right 0.7rem center;
-		background-size: 11px 11px;
-		transition:
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay),
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.filter-group select:focus {
-		outline: none;
-		border-color: var(--color-primary);
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-	}
-	.filter-clear {
-		background: transparent;
-		border: 0;
-		color: var(--color-primary-light);
-		font-size: 0.88rem;
-		font-weight: 500;
-		cursor: pointer;
-		padding: 0.55rem 0.4rem;
-		text-decoration: underline;
-		text-underline-offset: 2px;
-		margin-bottom: 2px;
-	}
-	.filter-clear:hover { color: var(--color-primary); }
-
-	.records-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-card);
-	}
-	.record-card {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-		padding: var(--card-padding);
-		/* Smooth hover lift — shadow + border tint together so the card
-		   feels responsive without being noisy. */
-		transition:
-			box-shadow 0.18s ease,
-			border-color 0.18s ease,
-			transform 0.18s ease;
-	}
-	.record-card:hover {
-		box-shadow: var(--shadow-card-hover);
-		border-color: var(--color-primary-light, var(--color-border-subtle));
-	}
-
-	.record-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-bottom: 0.55rem;
-		flex-wrap: wrap;
-	}
-	.record-badges {
-		display: flex;
-		align-items: center;
-		gap: 0.45rem;
-		flex-wrap: wrap;
-	}
-	.badge {
-		display: inline-flex;
-		align-items: center;
-		padding: 0.18rem 0.5rem;
-		font-size: 0.74rem;
-		font-weight: 600;
-		border-radius: 4px;
-		letter-spacing: 0.02em;
-	}
-	.badge-action {
-		background: var(--color-primary-tint);
-		color: var(--color-primary);
-	}
-	.badge-status { color: white; }
-	.badge-detained { background: var(--color-danger); }
-	.badge-released { background: var(--color-success); }
-	.badge-unknown { background: #9a5b08; }
-
-	/* Date inside the badge row — plain, muted, prefixed with an em-dash so
-	   it reads as metadata, not as a separate status pill. */
-	.record-date {
-		font-size: 0.82rem;
-		color: var(--color-text-muted);
-		font-weight: 500;
-		letter-spacing: 0.01em;
-	}
-
-	.record-actions {
-		display: flex;
-		gap: 0.4rem;
-		flex: 0 0 auto;
-	}
-	.btn-sm {
-		padding: 0.35rem 0.8rem;
-		font-size: 0.82rem;
-		min-width: 0;
-	}
-	:global(.btn.btn-danger-soft) {
-		background: transparent;
-		color: var(--color-danger);
-		border: 1px solid var(--color-border-light);
-	}
-	:global(.btn.btn-danger-soft:hover) {
-		background: rgba(217, 22, 22, 0.08);
-		border-color: var(--color-danger);
-	}
-	:global(.btn.btn-danger) {
-		background: var(--color-danger);
-		color: var(--color-text-light);
-		border: 1px solid var(--color-danger);
-	}
-	:global(.btn.btn-danger:hover:not(:disabled)) {
-		background: #b51313;
-		border-color: #b51313;
-	}
-	:global(.btn.btn-danger:disabled) {
-		opacity: 0.7;
-		cursor: not-allowed;
-	}
-	.spinner-inline {
-		display: inline-block;
-		width: 11px;
-		height: 11px;
-		border: 2px solid currentColor;
-		border-right-color: transparent;
-		border-radius: 50%;
-		animation: spin var(--motion-duration-spin) var(--motion-ease-spin) infinite;
-		vertical-align: middle;
-		margin-right: 0.2rem;
-	}
-
-	.record-description {
-		margin: 0 0 0.45rem 0;
-		color: var(--color-text);
-		font-size: 0.95rem;
-		line-height: 1.55;
-		/* Long pasted descriptions (or runs of dashes / paths with no
-		   spaces) would otherwise blow out the card and hide the
-		   Edit/Delete buttons. Wrap aggressively and cap the height
-		   with a scroll affordance for very long records. */
-		overflow-wrap: anywhere;
-		word-break: break-word;
-		max-height: 150px;
-		overflow-y: auto;
-		padding-right: 0.4rem;
-		/* Tabular scrollbar in Firefox; thin, neutral color in WebKit so
-		   it doesn't fight with the card border. */
-		scrollbar-width: thin;
-		scrollbar-color: var(--color-border-light) transparent;
-	}
-	.record-description::-webkit-scrollbar {
-		width: 6px;
-	}
-	.record-description::-webkit-scrollbar-thumb {
-		background: var(--color-border-light);
-		border-radius: 3px;
-	}
-	.record-description::-webkit-scrollbar-track {
-		background: transparent;
-	}
-	.record-meta {
-		margin: 0.3rem 0 0;
-		color: var(--color-text);
-		font-size: 0.88rem;
-		line-height: 1.5;
-	}
-	.record-notes {
-		margin-top: 0.4rem;
-		font-size: 0.85rem;
-	}
-	.record-notes summary {
-		cursor: pointer;
-		color: var(--color-text-muted);
-		font-weight: 500;
-		padding: 0.25rem 0;
-	}
-	.record-notes summary:hover { color: var(--color-primary); }
-	.record-notes p {
-		margin: 0.4rem 0 0;
-		padding: 0.6rem 0.8rem;
-		background: var(--color-surface);
-		border-radius: var(--radius-input);
-		color: var(--color-text);
-		line-height: 1.5;
-		white-space: pre-wrap;
-	}
-	/* Byline at the bottom of the card — far right, plenty of breathing room
-	   above so it sits clearly as metadata, not part of the description. */
-	.record-footer {
-		display: flex;
-		justify-content: flex-end;
-		flex-wrap: wrap;
-		gap: 0.25rem 0.6rem;
-		margin-top: 1rem;
-		padding-top: 0.6rem;
-		border-top: 1px solid var(--color-border-subtle);
-	}
-	.record-author {
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		font-weight: 500;
-		letter-spacing: 0.01em;
-	}
-	.record-author-mark {
-		margin-right: 0.35rem;
-		opacity: 0.6;
-	}
-	.record-seen {
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		font-weight: 500;
-		letter-spacing: 0.01em;
-	}
-
-	/* Records skeleton: same outer shape as a real record-card so the
-	   swap doesn't reflow. */
 	.records-skel {
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
-	}
-	.record-card-skel {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-		padding: 1rem 1.25rem 1.1rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
+		gap: 2rem;
 	}
 	.record-skel-row {
 		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		flex-wrap: wrap;
+		gap: 1rem;
 	}
-
-	.state-card {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-card-lg);
-		padding: 2.5rem 2rem;
-		text-align: center;
-		box-shadow: var(--shadow-card);
-		max-width: 540px;
-		margin: 1.5rem auto;
-	}
-	.state-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 48px;
-		height: 48px;
-		border-radius: 50%;
-		font-family: 'Georgia', serif;
-		font-style: italic;
-		font-weight: 700;
-		font-size: 1.4rem;
-		color: white;
-		margin-bottom: 1rem;
-	}
-	.state-icon-empty { background: var(--color-success); }
-	.state-icon-error { background: var(--color-danger); }
-	.state-title {
-		margin: 0 0 0.5rem 0;
-		color: var(--color-text);
-		font-size: 1.15rem;
-		font-weight: 700;
-	}
-	.state-body {
-		margin: 0 0 1.25rem 0;
-		color: var(--color-text-muted);
-		font-size: 0.95rem;
-		line-height: 1.55;
-	}
-	.state-actions {
+	.record-notes summary {
 		display: flex;
-		justify-content: center;
-		gap: 0.5rem;
-		flex-wrap: wrap;
-	}
-
-	@media (max-width: 720px) {
-		.page-header {
-			flex-direction: column;
-			align-items: stretch;
-		}
-		.header-cta { width: 100%; }
-		.filter-group { min-width: 100%; }
-		.record-head {
-			flex-direction: column;
-			align-items: stretch;
-		}
-		.record-actions { justify-content: flex-end; flex-wrap: wrap; }
-		.delete-toast {
-			top: 0.75rem;
-			padding: 0.95rem 1rem;
-			gap: 0.7rem;
-		}
-		.delete-toast-actions { width: 100%; }
-		.delete-toast-actions :global(.btn) { flex: 1 1 0; }
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.record-card,
-		.spinner-inline {
-			transition: none;
-			animation: none;
-		}
+		align-items: center;
+		min-height: 44px;
+		color: var(--color-primary);
+		font-weight: 700;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 </style>

@@ -2,8 +2,8 @@
 	/**
 	 * /persons — the cases catalog page.
 	 *
-	 * Composes the floating FilterToolbar + the PersonCard grid + a
-	 * legacy list-view table for users who prefer tabular browsing.
+	 * Composes the FilterToolbar + the PersonCard grid + a
+	 * list-view table for users who prefer tabular browsing.
 	 * Owns all filter / sort / pagination state; view-mode persistence
 	 * is delegated to <ViewToggle>.
 	 *
@@ -24,7 +24,6 @@
 	import PersonCard from '$lib/PersonCard.svelte';
 	import { formatMonthYear } from '$lib/dateFormat';
 	import { prefersReducedMotion, fade } from '$lib/motion';
-	import Icon from '$lib/Icon.svelte';
 	import Skeleton from '$lib/Skeleton.svelte';
 	import ErrorCard from '$lib/ErrorCard.svelte';
 	import type { PageData } from './$types';
@@ -328,14 +327,6 @@
 
 	const debouncedSearch = debounce(() => applyFilters(), SEARCH_DEBOUNCE_MS);
 
-	// Stale-filter change handler. Setting `stale` directly is enough
-	// to drive applyFilters via the existing change flow; we wrap it
-	// in a named function so the inline onclick stays readable.
-	function onStaleChange(value: string) {
-		stale = value;
-		void applyFilters();
-	}
-
 	// Re-sync filter state on same-route Back/Forward (e.g. /persons?country=USA
 	// → /persons?country=FR → Back). SvelteKit re-runs `+page.ts` load() but
 	// keeps this component mounted, so without this block the bound <select>
@@ -377,6 +368,14 @@
 			Object.entries(currentCountryParams()).sort(([a], [b]) => a.localeCompare(b)),
 		);
 	});
+
+	// Stale-filter change handler. Setting `stale` directly is enough
+	// to drive applyFilters via the existing change flow; we wrap it
+	// in a named function so the inline onclick stays readable.
+	function onStaleChange(value: string) {
+		stale = value;
+		void applyFilters();
+	}
 </script>
 
 <svelte:head>
@@ -390,24 +389,6 @@
 <div class="page-surface">
 	<header class="catalog-header">
 		<h1>Cases</h1>
-		<p class="muted">
-			{#if !initialLoadComplete && loading}
-				<Skeleton variant="text" width="8rem" />
-			{:else}
-				{totalCount} case{totalCount !== 1 ? 's' : ''} recorded
-			{/if}
-		</p>
-		{#if search.length > 0 && search.length < MIN_SEARCH_LENGTH}
-			<!--
-				Mid-type guard hint. Tells the user the search isn't
-				firing yet, which matches what they're seeing (the list
-				stays on the previous results). role="status" + polite
-				live region so screen readers announce the transition.
-			-->
-			<p class="muted small search-hint" role="status" aria-live="polite">
-				Keep typing — search needs at least {MIN_SEARCH_LENGTH} characters.
-			</p>
-		{/if}
 	</header>
 
 	{#if bannerMsg}
@@ -441,21 +422,30 @@
 		onApply={applyFilters}
 		onClear={clearFilters}
 		onSearchInput={debouncedSearch}
-	/>
+	>
+		{#snippet summary()}
+			<p class="result-count" role="status" aria-live="polite">
+				{#if !initialLoadComplete && loading}
+					<Skeleton variant="text" width="8rem" />
+				{:else if search.length > 0 && search.length < MIN_SEARCH_LENGTH}
+					<!-- Mid-type guard: the search is not firing yet, and the
+					     list still shows the previous results. -->
+					Keep typing. Search needs at least {MIN_SEARCH_LENGTH} characters.
+				{:else}
+					<strong>{totalCount} case{totalCount !== 1 ? 's' : ''}</strong>
+				{/if}
+			</p>
+		{/snippet}
+	</FilterToolbar>
 
-	<!-- Stale / inactivity quick filter. Inlined here (not in the
-	     shared FilterToolbar) because contacts/cases don't have an
-	     "activity" axis — this control is /persons-specific. Segmented
-	     buttons rather than a select because the buckets are short and
-	     a click-target that fits a thumb is faster to scan on mobile. -->
+	<!-- Activity is specific to the case list: contacts and casework have no
+	     activity date to filter on. -->
 	<div class="stale-filter" role="group" aria-label="Inactivity quick filter">
-		<span class="stale-filter-label">Activity</span>
-		<div class="stale-filter-buttons">
+		<strong>Activity</strong>
+		<div class="text-tabs">
 			{#each staleOptions as opt (opt.value)}
 				<button
 					type="button"
-					class="stale-btn"
-					class:active={stale === opt.value}
 					aria-pressed={stale === opt.value}
 					onclick={() => onStaleChange(opt.value)}
 				>
@@ -467,10 +457,10 @@
 
 	{#if !initialLoadComplete && loading}
 		{#if viewMode === 'list'}
-			<div class="cases-table-wrap" aria-busy="true" role="status" aria-label="Loading cases">
+			<div class="data-table-wrap" aria-busy="true" role="status" aria-label="Loading cases">
 				<div class="cases-table-skeleton">
 					{#each Array.from({ length: PAGE_SIZE }, (_, i) => i) as i (i)}
-						<Skeleton variant="table-row" cols={7} />
+						<Skeleton variant="table-row" cols={6} />
 					{/each}
 				</div>
 			</div>
@@ -490,17 +480,17 @@
 			readers announce the transition once the search settles.
 		-->
 		<div class="empty-state" role="status" aria-live="polite" in:fade>
-			<Icon name="cases" size={48} />
-			<p>No cases found matching your criteria.</p>
+			<h2>No cases match</h2>
+			<p>{hasActiveFilters ? 'Try another spelling, or remove a filter.' : 'Nothing has been recorded yet.'}</p>
 			{#if hasActiveFilters}
-				<button type="button" class="btn btn-secondary" onclick={clearFilters}>
+				<button type="button" class="btn" onclick={clearFilters}>
 					Clear filters
 				</button>
 			{/if}
 		</div>
 	{:else if viewMode === 'list'}
-		<div class="cases-table-wrap" in:fade>
-			<table class="cases-table">
+		<div class="data-table-wrap" in:fade>
+			<table class="data-table cases-table">
 				<thead>
 					<tr>
 						<th>Name</th>
@@ -509,7 +499,6 @@
 						<th>Status</th>
 						<th>Last known</th>
 						<th>Reports</th>
-						<th></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -518,16 +507,15 @@
 							<td data-label="Name"><strong><a href="{base}/persons/{person.id}">{person.name}</a></strong></td>
 							<td data-label="Country">{person.country || '—'}</td>
 							<td data-label="Location">{person.rough_location || '—'}</td>
-							<td data-label="Status">
+							<td data-label="Status" class="cell-key">
 								{#if person.current_status}
 									<span class="badge badge-{person.current_status}">
 										{statusLabels[person.current_status] ?? person.current_status}
 									</span>
 								{/if}
 							</td>
-							<td data-label="Last known">{formatMonthYear(person.last_known_date) || '—'}</td>
-							<td data-label="Reports">{person.report_count ?? 0}</td>
-							<td data-label="" class="cell-actions"><a href="{base}/persons/{person.id}" class="view-link">View »</a></td>
+							<td data-label="Last known" class="cell-labelled">{formatMonthYear(person.last_known_date) || '—'}</td>
+							<td data-label="Reports" class="cell-labelled">{person.report_count ?? 0}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -545,7 +533,7 @@
 		<nav class="pagination" aria-label="Pagination">
 			<button
 				type="button"
-				class="page-btn"
+				class="btn btn-secondary"
 				disabled={!canPrev || loading}
 				onclick={() => goToPage(currentPage - 1)}
 			>
@@ -553,11 +541,11 @@
 			</button>
 			<div class="page-indicator">
 				Page <strong>{currentPage}</strong> of {totalPages}
-				<span class="muted small">— showing {pageStart}–{pageEnd} of {totalCount}</span>
+				<span class="muted">— showing {pageStart}–{pageEnd} of {totalCount}</span>
 			</div>
 			<button
 				type="button"
-				class="page-btn"
+				class="btn btn-secondary"
 				disabled={!canNext || loading}
 				onclick={() => goToPage(currentPage + 1)}
 			>
@@ -568,270 +556,37 @@
 </div>
 
 <style>
-	.catalog-header {
+	.page-surface {
 		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 1rem;
-		flex-wrap: wrap;
-		padding-bottom: 1rem;
-		margin-bottom: var(--space-section);
-		border-bottom: 1px solid var(--color-border-light);
+		flex-direction: column;
+		gap: 1.75rem;
 	}
 	.catalog-header h1 {
 		margin: 0;
-		color: var(--color-primary);
 	}
-
-	/* Page outer wrapper — standardized rhythm (matches dashboard/casework).
-	   Replaces the legacy .page-surface (which inherited the global
-	   85%-width .container). */
-	.page-surface {
-		width: 100%;
-		max-width: var(--max-w-page);
-		padding: 0 var(--page-px);
-		margin: 0 auto;
+	.stale-filter {
 		display: flex;
-		flex-direction: column;
-		gap: var(--space-section);
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1.5rem;
+	}
+	.stale-filter .text-tabs {
+		margin: 0;
+		border: 0;
+	}
+	.result-count {
+		margin: 0;
 	}
 
-	.cases-table-wrap {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card-lg);
-		/* overflow-x: auto lets wide tables scroll horizontally on
-		   phones instead of clipping. The previous `overflow: hidden`
-		   silently dropped columns off the right edge — a real
-		   accessibility bug for mobile advocates. vertical overflow
-		   stays clipped (round corners + sticky shadows still work).
-		   -webkit-overflow-scrolling: touch enables momentum
-		   scrolling on iOS Safari where it's otherwise janky. */
-		overflow-x: auto;
-		overflow-y: hidden;
-		-webkit-overflow-scrolling: touch;
-		box-shadow: var(--shadow-card);
-	}
 	.cases-table-skeleton {
 		display: flex;
 		flex-direction: column;
 	}
-	.cases-table {
-		width: 100%;
-		border-collapse: collapse;
-	}
-	.cases-table th,
-	.cases-table td {
-		padding: 0.75rem 1rem;
-		text-align: left;
-		border-bottom: 1px solid var(--color-border-light);
-	}
-	.cases-table th {
-		background: var(--color-surface);
-		font-size: 0.78rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05rem;
-		color: var(--color-text-muted);
-	}
-	.cases-table tbody tr:hover {
-		background: var(--color-surface);
-	}
-	.cases-table tbody tr:last-child td {
-		border-bottom: none;
-	}
 
-	/* Mobile card reflow — same pattern as /watchdog + /contacts +
-	   /reports. At <768px the table re-flows into stacked cards
-	   using data-label pseudo-elements; horizontal scroll remains
-	   the fallback at very narrow widths. */
-	@media (max-width: 768px) {
-		.cases-table,
-		.cases-table thead,
-		.cases-table tbody,
-		.cases-table tr,
-		.cases-table td {
-			display: block;
-			width: 100%;
-		}
-		.cases-table thead {
-			display: none;
-		}
-		.cases-table tbody tr {
-			background: var(--color-bg-white);
-			border: 1px solid var(--color-border-light);
-			border-left: 3px solid var(--color-primary-light);
-			border-radius: var(--radius-card);
-			margin-bottom: 0.75rem;
-			padding: 0.65rem 0.85rem;
-			box-shadow: var(--shadow-card);
-			/* Containment on table rows is partially supported —
-			   `layout`/`paint` work but `content-visibility: auto`
-			   interferes with the table's intrinsic sizing on
-			   some engines, so we scope only the layout+paint
-			   containment here. */
-			contain: layout paint;
-		}
-		.cases-table tbody tr:hover {
-			background: var(--color-bg-white);
-		}
-		.cases-table td {
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-			gap: 0.75rem;
-			padding: 0.4rem 0;
-			border-bottom: 1px solid var(--color-border-subtle);
-		}
-		.cases-table td:last-child {
-			border-bottom: none;
-		}
-		.cases-table td::before {
-			content: attr(data-label);
-			flex: 0 0 auto;
-			font-size: 0.72rem;
-			text-transform: uppercase;
-			letter-spacing: 0.06rem;
-			color: var(--color-text-muted);
-			font-weight: 700;
-		}
-		/* Name is the card "title" — full width, larger, no label. */
-		.cases-table td[data-label='Name'] {
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 0.15rem;
-			padding-bottom: 0.55rem;
-			margin-bottom: 0.25rem;
-			border-bottom: 1px solid var(--color-border-light);
-		}
-		.cases-table td[data-label='Name']::before {
-			content: none;
-		}
-		.cases-table td.cell-actions {
-			justify-content: flex-end;
-			padding-top: 0.55rem;
-		}
-		.cases-table td.cell-actions::before {
-			content: none;
-		}
-		.view-link {
-			min-width: 44px;
-			min-height: 44px;
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-		}
+	.empty-state h2 {
+		margin: 0;
 	}
-
-	.pagination {
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		gap: 1.5rem;
-		margin-top: 2rem;
-	}
-	.page-btn {
-		padding: 0.55rem 1.1rem;
-		border: 1px solid var(--color-primary);
-		background: var(--color-bg-white);
-		color: var(--color-primary);
-		border-radius: var(--radius-input);
-		font-weight: 600;
-		font-size: 0.85rem;
-		cursor: pointer;
-		/* Perf: no transition here. The previous `background` /
-		   `color` transition was paint-only and added 0.15s of
-		   paint work per hover with no perceptible UX benefit
-		   over a snap. The mobile trace showed hover state
-		   paints contending with card-list paints. */
-	}
-	.page-btn:hover:not(:disabled) {
-		background: var(--color-primary);
-		color: var(--color-text-light);
-	}
-	.page-btn:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-	.page-indicator {
-		text-align: center;
-	}
-
-	.text-center {
-		text-align: center;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.page-btn {
-			transition: none;
-		}
-	}
-
-	/* === Stale / inactivity quick filter ============================
-	   Segmented control rendered just below the FilterToolbar so the
-	   user can scan "All / Inactive 30+ d / 90+ d / 180+ d / 1y+"
-	   as a single visual row. Keyboard-accessible via tab + space/enter
-	   (native <button>); aria-pressed reflects the toggle state.
-	   ============================================================ */
-
-	.stale-filter {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		flex-wrap: wrap;
-		padding: 0.5rem 0.85rem;
-		background: var(--color-surface);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-	}
-	.stale-filter-label {
-		font-size: 0.72rem;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
-		color: var(--color-text-muted);
-		font-weight: 700;
-	}
-	.stale-filter-buttons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.35rem;
-	}
-	.stale-btn {
-		font: inherit;
-		font-size: 0.78rem;
-		font-weight: 600;
-		padding: 0.35rem 0.7rem;
-		border-radius: 999px;
-		border: 1px solid var(--color-border-light);
-		background: var(--color-bg-white);
-		color: var(--color-text-muted);
-		cursor: pointer;
-		transition:
-			background var(--transition-card),
-			color var(--transition-card),
-			border-color var(--transition-card);
-	}
-	.stale-btn:hover {
-		border-color: var(--color-primary-light);
-		color: var(--color-text);
-	}
-	.stale-btn:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-	}
-	.stale-btn.active {
-		background: var(--color-primary);
-		border-color: var(--color-primary);
-		color: var(--color-bg-white);
-	}
-	.stale-btn.active:hover {
-		background: var(--color-primary-light);
-		border-color: var(--color-primary-light);
-		color: var(--color-bg-white);
-	}
-	@media (max-width: 600px) {
-		.stale-filter {
-			flex-direction: column;
-			align-items: flex-start;
-		}
+	.empty-state p {
+		margin: 0;
 	}
 </style>

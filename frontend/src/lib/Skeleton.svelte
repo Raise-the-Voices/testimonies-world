@@ -191,7 +191,7 @@
 		min-height: 1rem;
 	}
 	.skeleton-rect.rounded {
-		border-radius: 999px;
+		border-radius: var(--radius-card);
 	}
 
 	/* === card (PersonCard) === */
@@ -286,13 +286,13 @@
 	.skeleton-stat-card-pill {
 		height: 1.7rem;
 		width: 2.4rem;
-		border-radius: 999px;
+		border-radius: var(--radius-card);
 	}
 	.skeleton-stat-card-bar {
 		grid-column: 1 / -1;
 		grid-row: 2;
 		height: 4px;
-		border-radius: 999px;
+		border-radius: var(--radius-card);
 	}
 
 	/* === stat-row === */
@@ -315,13 +315,13 @@
 	.skeleton-stat-row-pill {
 		height: 1.7rem;
 		width: 2.4rem;
-		border-radius: 999px;
+		border-radius: var(--radius-card);
 	}
 	.skeleton-stat-row-bar {
 		grid-column: 1 / -1;
 		grid-row: 2;
 		height: 4px;
-		border-radius: 999px;
+		border-radius: var(--radius-card);
 	}
 
 	/* === table-row === */
@@ -343,7 +343,7 @@
 
 	/* === badge === */
 	.skeleton-badge {
-		border-radius: 999px;
+		border-radius: var(--radius-card);
 		height: 1.25rem;
 	}
 

@@ -17,6 +17,8 @@
 -->
 <script lang="ts">
 	import { base } from '$app/paths';
+	import FormOutline from '$lib/FormOutline.svelte';
+	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { drop } from '$lib/motion';
@@ -114,10 +116,10 @@
 </svelte:head>
 
 {#if loadingPerson}
-	<div class="report-page-skeleton" role="status" aria-label="Loading case">
+	<div class="field-stack" role="status" aria-label="Loading case">
 		<Skeleton variant="rect" width="60%" height="2rem" />
 		<Skeleton variant="rect" width="40%" height="1rem" />
-		<div class="report-page-skeleton-form">
+		<div class="field-stack">
 			<Skeleton variant="rect" width="100%" height="2.5rem" />
 			<Skeleton variant="rect" width="100%" height="2.5rem" />
 			<Skeleton variant="rect" width="100%" height="8rem" />
@@ -125,118 +127,40 @@
 	</div>
 {:else if personError}
 	<div class="form-error form-error-server" role="alert" transition:drop>
-		<span class="form-error-icon" aria-hidden="true">!</span>
 		<span>{personError}</span>
 	</div>
 {:else if !isVolunteer(currentUser)}
-	<p class="muted">
-		You must be logged in as a volunteer to add reports.
-		<a href="{base}/accounts/google/login/?next={base}/persons/{page.params.id}/report">Login</a>
-	</p>
+	<LoginRequired
+		title="Add a report"
+		message="You must be logged in as a volunteer to add reports."
+		next="/persons/{page.params.id}/report"
+	/>
 {:else if person}
-	<header class="report-page-header">
-		<p class="breadcrumb">
-			<a href="{base}/persons/{person.id}">{person.name}</a>
-			<span class="breadcrumb-sep" aria-hidden="true">›</span>
-			<span>{isEdit ? 'Edit report' : 'Add report'}</span>
-		</p>
+	<header class="form-header">
+		<a class="back-link" href="{base}/persons/{person.id}">Back to {person.name}</a>
 		<h1>{isEdit ? 'Edit report' : 'Add a report'}</h1>
-		<p class="muted">
+		<p class="form-intro">
 			{isEdit
-				? 'Update the report below. Only the author, an advocate, or staff can edit a report.'
-				: 'Reports are chronological updates — what happened, when, and where. The more detail, the stronger the case. Required fields are marked with'}
-			{#if !isEdit}
-				<span class="required-mark" aria-hidden="true">*</span>.
-			{/if}
+				? 'Only the author, an advocate, or staff can edit a report.'
+				: 'What happened, when and where. Only the narrative is required.'}
 		</p>
 	</header>
 
-	<ReportForm
-		{person}
-		{reportId}
-		{onSuccess}
-		{onCancel}
-	/>
+	<div class="form-layout">
+		<FormOutline
+			sections={[
+				['rf-sec-source', 'Source information'],
+				['rf-sec-event', 'Event timeline and location'],
+				['rf-sec-report', 'Report details'],
+				['rf-sec-privacy', 'Privacy'],
+				...(isEdit
+					? []
+					: ([
+							['rf-sec-sources', 'Sources'],
+							['rf-sec-media', 'Media'],
+						] as [string, string][])),
+			]}
+		/>
+		<ReportForm {person} {reportId} {onSuccess} {onCancel} />
+	</div>
 {/if}
-
-<style>
-	/* === Page-level chrome (header / breadcrumb / errors) ===
-	   The form chrome itself lives in ReportForm.svelte. */
-	.report-page-header {
-		width: 100%;
-		max-width: 880px;
-		margin: 0 auto 1.25rem auto;
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-	.report-page-header h1 {
-		margin: 0;
-		color: var(--color-primary);
-		font-size: 1.85rem;
-		font-weight: 700;
-		letter-spacing: -0.01em;
-	}
-	.breadcrumb {
-		margin: 0;
-		font-size: 0.88rem;
-		color: var(--color-text-muted);
-	}
-	.breadcrumb a {
-		color: var(--color-text-muted);
-		text-decoration: underline;
-		text-decoration-color: var(--color-border-light);
-		text-underline-offset: 2px;
-	}
-	.breadcrumb a:hover { color: var(--color-primary); }
-	.breadcrumb-sep {
-		margin: 0 0.4rem;
-		color: var(--color-text-muted);
-	}
-
-	.required-mark { color: var(--color-danger); font-weight: 700; }
-
-	/* Page-level error (Person failed to load — distinct from
-	   ReportForm's own per-field errors). */
-	.form-error {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 0.85rem;
-		padding: 0.7rem 0.95rem;
-		background: #fed7d7;
-		color: #c53030;
-		border: 1px solid #feb2b2;
-		border-radius: var(--radius-card);
-		font-size: 0.9rem;
-		max-width: 880px;
-		margin: 1rem auto;
-	}
-	.form-error-server { background: #fed7d7; color: #c53030; border-color: #feb2b2; }
-	.form-error-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
-		background: rgba(197, 48, 48, 0.2);
-		font-weight: 700;
-		font-size: 0.85rem;
-	}
-
-	.report-page-skeleton {
-		display: flex;
-		flex-direction: column;
-		gap: 0.8rem;
-		width: 100%;
-		max-width: 880px;
-		margin: 0 auto;
-	}
-	.report-page-skeleton-form {
-		display: flex;
-		flex-direction: column;
-		gap: 0.8rem;
-		margin-top: 1rem;
-	}
-</style>

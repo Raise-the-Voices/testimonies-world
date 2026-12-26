@@ -41,7 +41,7 @@
 	import { base } from '$app/paths';
 	import { invalidateAll } from '$app/navigation';
 	import { fade } from '$lib/motion';
-	import Icon from '$lib/Icon.svelte';
+	import StatusBadge from '$lib/StatusBadge.svelte';
 	import DashboardCard from '$lib/DashboardCard.svelte';
 	import StatisticsCard from '$lib/StatisticsCard.svelte';
 	import QuickActions from '$lib/QuickActions.svelte';
@@ -238,18 +238,17 @@
 		</div>
 		<div class="header-actions">
 			{#if scopeLabel}
-				<span class="scope-badge scope-{scopeLabel}" title="Your access scope">
+				<span class="muted" title="Your access scope">
 					{scopeLabel === 'staff' ? 'Admin' : scopeLabel === 'advocate' ? 'Advocate' : 'Volunteer'}
 				</span>
 			{/if}
 			<button
 				type="button"
-				class="btn btn-secondary refresh-btn"
+				class="btn btn-secondary"
 				onclick={refresh}
 				disabled={refreshing}
 				aria-label="Refresh dashboard"
 			>
-				<Icon name="refresh" size={16} />
 				<span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
 			</button>
 		</div>
@@ -314,7 +313,7 @@
 									variant="kpi"
 									label="My open casework"
 									value={data.data.summary.my_open_casework}
-									hint="Open + in-progress."
+									hint="Open and in progress."
 									href="{base}/casework"
 								/>
 							{:else}
@@ -406,8 +405,8 @@
 					>
 						{#snippet trailing()}
 							{#if isAdmin(currentUser)}
-								<a href="{base}/dashboard/audit-logs" class="view-all-link">
-									View all <Icon name="arrow-right" size={14} />
+								<a href="{base}/dashboard/audit-logs" class="section-link">
+									View all
 								</a>
 							{/if}
 						{/snippet}
@@ -490,20 +489,20 @@
 				<div class="section-inner" transition:fade>
 					<DashboardCard title="Recently updated cases" subtitle="Latest five published cases.">
 						{#snippet trailing()}
-							<a href="{base}/persons" class="view-all-link">
-								Browse all <Icon name="arrow-right" size={14} />
+							<a href="{base}/persons" class="section-link">
+								Browse all
 							</a>
 						{/snippet}
 						{#if data.data.recent_persons.length === 0}
 							<p class="empty-state">No published cases yet.</p>
 						{:else}
-							<ul class="person-list">
+							<ul class="ruled-list">
 								{#each data.data.recent_persons as p (p.id)}
 									<li class="person-row">
 										<a href={personHref(p.id)}>
 											<span class="person-name">{p.name}</span>
 											<span class="person-country">{p.country}</span>
-											<span class="person-status status-{p.current_status}">{p.current_status.replace(/_/g, ' ')}</span>
+											<StatusBadge status={p.current_status} />
 											<span class="person-when">{formatRelative(p.updated_at)}</span>
 										</a>
 									</li>
@@ -544,14 +543,14 @@
 							subtitle="Latest five advocacy actions."
 						>
 							{#snippet trailing()}
-								<a href="{base}/casework" class="view-all-link">
-									View all <Icon name="arrow-right" size={14} />
+								<a href="{base}/casework" class="section-link">
+									View all
 								</a>
 							{/snippet}
 							{#if data.data.recent_casework.length === 0}
 								<p class="empty-state">No recent casework records.</p>
 							{:else}
-								<ul class="casework-list">
+								<ul class="ruled-list">
 									{#each data.data.recent_casework as cw (cw.id)}
 										<li class="casework-row">
 											<a href={caseworkHref(cw.id)}>
@@ -563,7 +562,7 @@
 												<span class="cw-meta">
 													<span>{cw.date}</span>
 													{#if cw.performed_by_name}
-														<span>* {cw.performed_by_name}</span>
+														<span>{cw.performed_by_name}</span>
 													{/if}
 												</span>
 											</a>
@@ -582,296 +581,124 @@
 
 <style>
 	.dashboard-page {
-		width: 100%;
-		max-width: var(--max-w-page);
-		padding: 0 var(--page-px);
-		margin: 0 auto;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-section);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2.75rem 4rem;
+	}
+	.dashboard-page > .page-header {
+		margin: 0;
+	}
+	/* Two columns on a desktop: what happened, and what to do next. */
+	@media (min-width: 960px) {
+		.dashboard-page {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+			align-items: start;
+		}
+		.dashboard-page > :global(*) {
+			grid-column: 1;
+		}
+		.dashboard-page > .page-header,
+		.summary-section {
+			grid-column: 1 / -1;
+		}
+		.quick-actions-section,
+		.status-section {
+			grid-column: 2;
+		}
+		.quick-actions-section,
+		.activity-section {
+			grid-row: 3;
+		}
+		.status-section,
+		.recent-persons-section {
+			grid-row: 4;
+		}
 	}
 
-	/* Each section gets a fixed min-height matching its real content.
-	   This is the load-bearing piece of the no-shift design: when
-	   skeleton → content swaps, the section's box doesn't move. */
-	.dashboard-section {
-		display: block;
-	}
-	.summary-section { min-height: 6rem; }
-	.quick-actions-section { min-height: 11rem; }
-	.activity-section { min-height: 17rem; }
-	.status-section { min-height: 16rem; }
-	.recent-persons-section { min-height: 17rem; }
-	.recent-casework-section { min-height: 18rem; }
-
-	/* Inner wrapper holds the transitioning content. Its own height is
-	   driven by the children; the outer .dashboard-section's min-height
-	   keeps the slot the right size. */
-	.section-inner {
-		display: block;
-		width: 100%;
-	}
-
-	/* === Summary row === */
 	.summary-row {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--gap-card);
+		grid-template-columns: repeat(auto-fit, minmax(min(45%, 170px), 1fr));
+		gap: 1.5rem;
+		padding: 1.5rem 0;
+		border-block: 1px solid var(--color-border-light);
 	}
-	@media (min-width: 720px) {
-		.summary-row {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
-	}
-
-	/* === Feed skeletons (activity, recent persons, recent casework) ===
-	   All three share the same vertical list geometry; reuse the same
-	   skeleton so the swap pattern stays consistent across sections. */
-	.feed-skel {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-
-	/* === Status breakdown skeleton ===
-	   Mirrors the chart bar + auto-fill legend grid. */
-	.status-skel {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-	}
-	.status-legend-skel {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-		gap: 0.4rem 1rem;
-	}
-
-	/* === Quick actions skeleton ===
-	   Same grid geometry as QuickActions so the layout matches. */
+	.feed-skel,
+	.status-skel,
+	.status-legend-skel,
 	.quick-actions {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		display: flex;
+		flex-direction: column;
 		gap: 0.75rem;
 	}
-	@media (min-width: 720px) {
-		.quick-actions {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-
-	/* === Page header === */
-	.page-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-end;
-		gap: 1rem;
-		flex-wrap: wrap;
-		padding-bottom: 0.75rem;
-		border-bottom: 1px solid var(--color-border-light);
-	}
-	.page-header h1 {
-		margin: 0 0 0.25rem 0;
-		font-size: 1.5rem;
-		color: var(--color-primary);
-	}
-	.page-subtitle {
-		margin: 0;
-		font-size: 0.95rem;
-		color: var(--color-text-muted);
-		max-width: var(--max-w-prose);
-	}
-
 	.header-actions {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: 1rem;
 	}
-	.scope-badge {
-		display: inline-flex;
-		align-items: center;
-		padding: 0.25rem 0.65rem;
-		border-radius: 999px;
-		font-size: 0.78rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
-		background: var(--color-primary-tint);
-		color: var(--color-primary);
-		white-space: nowrap;
-	}
-	.scope-badge.scope-staff {
-		background: rgba(217, 22, 22, 0.1);
-		color: #b31212;
-	}
-	.scope-badge.scope-advocate {
-		background: var(--color-primary-tint);
-		color: var(--color-primary);
-	}
-	.scope-badge.scope-volunteer {
-		background: var(--color-bg);
-		color: var(--color-text-muted);
-	}
-	.refresh-btn {
-		min-height: 36px;
-		padding: 0.4rem 0.85rem;
-		font-size: 0.85rem;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-
-	.view-all-link {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		text-decoration: none;
-		color: var(--color-primary);
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-	.view-all-link:hover {
-		text-decoration: underline;
-	}
-
 	.empty-state {
-		margin: 0;
-		padding: 1rem 0 0.25rem 0;
-		text-align: center;
-		color: var(--color-text-muted);
-		font-size: 0.9rem;
-	}
-
-	/* === Activity feed ===
-	   The list wrapper (.activity-feed) is now a global utility in
-	   app.css; row geometry + action-chip colors live in the
-	   shared ActivityItem component. */
-
-	/* === Person list === */
-	.person-list,
-	.casework-list {
-		list-style: none;
-		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-	.person-row a {
-		display: grid;
-		grid-template-columns: 1fr auto auto auto;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.55rem 0.75rem;
-		background: var(--color-surface);
-		border-radius: var(--radius-input);
-		text-decoration: none;
-		color: var(--color-text);
-		font-size: 0.88rem;
-		transition: background var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	@media (max-width: 600px) {
-		.person-row a {
-			grid-template-columns: 1fr auto;
-		}
-		.person-row .person-status {
-			grid-column: 2;
-		}
-		.person-row .person-when {
-			grid-column: 1 / -1;
-			justify-self: end;
-		}
-	}
-	.person-row a:hover {
-		background: var(--color-bg);
-	}
-	.person-name {
-		font-weight: 700;
-		color: var(--color-text);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.person-country {
-		color: var(--color-text-muted);
-		font-size: 0.82rem;
-	}
-	.person-status,
-	.cw-status {
-		font-size: 0.7rem;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
-		padding: 0.15rem 0.5rem;
-		border-radius: 4px;
-		background: var(--color-bg);
-		color: var(--color-text-muted);
-		white-space: nowrap;
-	}
-	.person-when {
-		color: var(--color-text-muted);
-		font-size: 0.78rem;
-		white-space: nowrap;
+		align-items: flex-start;
+		text-align: left;
 	}
 
-	/* === Casework list - LTR English reading order === */
+	.person-row a,
 	.casework-row a {
 		display: grid;
-		grid-template-columns: 1fr auto auto;
-		align-items: center;
-		gap: 0.6rem 0.85rem;
-		padding: 0.55rem 0.75rem;
-		background: var(--color-surface);
-		border-radius: var(--radius-input);
-		text-decoration: none;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 0.15rem 1.25rem;
 		color: var(--color-text);
-		font-size: 0.88rem;
-		transition: background var(--motion-duration-fast) var(--motion-ease-overlay);
+		text-decoration: none;
 	}
-	@media (max-width: 600px) {
-		.casework-row a {
-			grid-template-columns: 1fr auto;
-		}
-		.casework-row .cw-pills {
-			grid-column: 2;
-			justify-self: end;
-		}
-		.casework-row .cw-meta {
-			grid-column: 1 / -1;
-			justify-self: end;
-		}
+	.person-name,
+	.cw-desc {
+		font-weight: 700;
+		overflow-wrap: anywhere;
 	}
-	.casework-row a:hover {
-		background: var(--color-bg);
+	.person-name {
+		color: var(--color-primary);
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
 	}
 	.cw-desc {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		min-width: 0;
+		font-weight: 400;
+	}
+	.casework-row a:hover .cw-desc {
+		text-decoration: underline;
+	}
+	.person-country {
+		grid-row: 2;
+	}
+	.person-country,
+	.person-when,
+	.cw-meta,
+	.cw-action {
+		font-size: 0.94rem;
+		color: var(--color-text-muted);
+	}
+	.person-when {
+		grid-column: 2;
+		grid-row: 2;
+		text-align: right;
 	}
 	.cw-pills {
-		display: inline-flex;
-		gap: 0.4rem;
-		align-items: center;
-		flex-shrink: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		font-size: 0.94rem;
+		font-weight: 700;
 	}
 	.cw-action {
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		white-space: nowrap;
+		font-weight: 400;
 	}
 	.cw-meta {
-		display: inline-flex;
-		gap: 0.35rem;
-		color: var(--color-text-muted);
-		font-size: 0.78rem;
-		white-space: nowrap;
-		flex-shrink: 0;
+		grid-column: 1;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.75rem;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.dashboard-page *,
-		.dashboard-page *::before,
-		.dashboard-page *::after {
+		.dashboard-page :global(*) {
 			animation-duration: 0s !important;
 			transition-duration: 0s !important;
 		}

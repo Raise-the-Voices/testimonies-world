@@ -24,6 +24,8 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
+	import Icon from '$lib/Icon.svelte';
+	import FormOutline from '$lib/FormOutline.svelte';
 	import { extractCreatedId } from '$lib/api/drfCompat';
 	import {
 		testimonialsCreate,
@@ -257,40 +259,51 @@
 </script>
 
 {#if currentUser?.authenticated}
-	<form class="testimonial-form" onsubmit={(e) => e.preventDefault()}>
-		<fieldset>
-			<legend>Identity</legend>
+	<div class="form-layout">
+	<FormOutline
+		sections={[
+			['tf-identity', 'Identity'],
+			['tf-narrative', 'Narrative'],
+			['tf-source', 'Source privacy'],
+			['tf-location', 'Location privacy'],
+			['tf-flags', 'Automatic protection'],
+		]}
+	/>
+	<form onsubmit={(e) => e.preventDefault()}>
+		<fieldset class="form-section">
+			<legend id="tf-identity" class="form-section-title">Identity</legend>
+			<div class="field-stack">
 
-			<div class="form-row">
-				<label for="title">Title <span class="form-required" aria-hidden="true">*</span></label>
+			<div class="field">
+				<label for="title">Title <span class="required-mark" aria-hidden="true">*</span></label>
 				<input id="title" type="text" maxlength="255" bind:value={title}
 					placeholder="Detention in Erbil, March 2024"
 					aria-invalid={errors.title ? 'true' : undefined}
 					aria-describedby={errors.title ? 'title-error' : undefined} />
-				{#if errors.title}<p id="title-error" class="form-field-error">{errors.title}</p>{/if}
+				{#if errors.title}<p id="title-error" class="field-error">{errors.title}</p>{/if}
 			</div>
 
-			<div class="form-row form-row-grid">
-				<div>
-					<label for="country">Country <span class="form-required" aria-hidden="true">*</span></label>
+			<div class="form-grid">
+				<div class="field">
+					<label for="country">Country <span class="required-mark" aria-hidden="true">*</span></label>
 					<input id="country" type="text" maxlength="100" bind:value={country}
 						placeholder="Iraq"
 						aria-invalid={errors.country ? 'true' : undefined}
 						aria-describedby={errors.country ? 'country-error' : undefined} />
-					{#if errors.country}<p id="country-error" class="form-field-error">{errors.country}</p>{/if}
+					{#if errors.country}<p id="country-error" class="field-error">{errors.country}</p>{/if}
 				</div>
-				<div>
+				<div class="field">
 					<label for="region">Region / province</label>
 					<input id="region" type="text" maxlength="255" bind:value={region} placeholder="Erbil" />
 				</div>
 			</div>
 
-			<div class="form-row form-row-grid">
-				<div>
+			<div class="form-grid">
+				<div class="field">
 					<label for="incident-date">Incident date</label>
 					<input id="incident-date" type="date" bind:value={incidentDate} />
 				</div>
-				<div>
+				<div class="field">
 					<label for="incident-precision">Date precision</label>
 					<select id="incident-precision" bind:value={incidentDatePrecision}>
 						<option value="unknown">Unknown</option>
@@ -300,7 +313,7 @@
 				</div>
 			</div>
 
-			<div class="form-row">
+			<div class="field">
 				<PersonPicker
 					value={personId}
 					onChange={(id) => (personId = id)}
@@ -308,7 +321,7 @@
 				/>
 			</div>
 
-			<div class="form-row">
+			<div class="field">
 				<label for="language">Language</label>
 				<select id="language" bind:value={language}>
 					<option value="en">English</option>
@@ -318,52 +331,56 @@
 					<option value="fr">French</option>
 				</select>
 			</div>
+			</div>
 		</fieldset>
 
-		<fieldset>
-			<legend>Narrative</legend>
+		<fieldset class="form-section">
+			<legend id="tf-narrative" class="form-section-title">Narrative</legend>
+			<div class="field-stack">
 
-			<div class="form-row">
-				<label for="summary">Summary (1–2 paragraphs) <span class="form-required" aria-hidden="true">*</span></label>
+			<div class="field">
+				<label for="summary">Summary (1–2 paragraphs) <span class="required-mark" aria-hidden="true">*</span></label>
 				<textarea id="summary" rows="3" maxlength="2000" bind:value={summary}
 					aria-invalid={errors.summary ? 'true' : undefined}
 					aria-describedby={errors.summary ? 'summary-error' : undefined}></textarea>
-				{#if errors.summary}<p id="summary-error" class="form-field-error">{errors.summary}</p>{/if}
+				{#if errors.summary}<p id="summary-error" class="field-error">{errors.summary}</p>{/if}
 			</div>
 
-			<div class="form-row">
-				<label for="narrative">Narrative (long form) <span class="form-required" aria-hidden="true">*</span></label>
+			<div class="field">
+				<label for="narrative">Narrative (long form) <span class="required-mark" aria-hidden="true">*</span></label>
 				<textarea id="narrative" rows="8" maxlength="20000" bind:value={narrative}
 					aria-invalid={errors.narrative ? 'true' : undefined}
 					aria-describedby={errors.narrative ? 'narrative-error' : undefined}></textarea>
-				{#if errors.narrative}<p id="narrative-error" class="form-field-error">{errors.narrative}</p>{/if}
+				{#if errors.narrative}<p id="narrative-error" class="field-error">{errors.narrative}</p>{/if}
 			</div>
 
-			<div class="form-row">
+			<div class="field">
 				<label for="outcome">Outcome</label>
 				<textarea id="outcome" rows="3" maxlength="5000" bind:value={outcome}></textarea>
 			</div>
 
-			<div class="form-row">
+			<div class="field">
 				<label for="verification">Verification level</label>
 				<select id="verification" bind:value={verificationLevel}>
-					<option value="">— not set —</option>
+					<option value="">Not set</option>
 					<option value="level_1_reported">Level 1 — Reported</option>
 					<option value="level_2_partially_verified">Level 2 — Partially verified</option>
 					<option value="level_3_corroborated">Level 3 — Corroborated</option>
 					<option value="level_4_documented">Level 4 — Documented</option>
 				</select>
 			</div>
+			</div>
 		</fieldset>
 
-		<fieldset>
-			<legend>Source privacy</legend>
-			<p class="form-help">
+		<fieldset class="form-section">
+			<legend id="tf-source" class="form-section-title">Source privacy</legend>
+			<p class="form-section-desc">
 				The real source identity stays encrypted on the server and is
 				never shown to the public. The label below is what readers see.
 			</p>
+			<div class="field-stack">
 
-			<div class="form-row">
+			<div class="field">
 				<label for="source-visibility">Source visibility</label>
 				<select id="source-visibility" bind:value={sourceVisibility}>
 					<option value="hidden">Hidden (recommended for sensitive sources)</option>
@@ -372,23 +389,22 @@
 						<option value="public_named">Public — named (requires Advocate role)</option>
 					{/if}
 				</select>
-				<span class="encrypted-badge" aria-label="Field-level encrypted on the server">
-					<span class="encrypted-icon" aria-hidden="true">🔒</span>
-					<span class="encrypted-label">Encrypted</span>
-				</span>
+				<p class="field-help private-mark"><Icon name="lock" size={15} /> Encrypted on the server</p>
 			</div>
 
-			<div class="form-row">
+			<div class="field">
 				<label for="public-source-label">Public source label</label>
 				<input id="public-source-label" type="text" maxlength="255"
 					bind:value={publicSourceLabel}
 					placeholder="Family member · Local witness · Press excerpt" />
 			</div>
+			</div>
 		</fieldset>
 
-		<fieldset>
-			<legend>Location privacy</legend>
-			<div class="form-row">
+		<fieldset class="form-section">
+			<legend id="tf-location" class="form-section-title">Location privacy</legend>
+			<div class="field-stack">
+			<div class="field">
 				<label for="location-visibility">Location visibility</label>
 				<select id="location-visibility" bind:value={locationVisibility}>
 					<option value="hidden">Hidden</option>
@@ -396,23 +412,23 @@
 					<option value="public_region">Public — region only</option>
 					<option value="public_precise">Public — precise</option>
 				</select>
-				<span class="encrypted-badge" aria-label="Field-level encrypted on the server">
-					<span class="encrypted-icon" aria-hidden="true">🔒</span>
-					<span class="encrypted-label">Encrypted</span>
-				</span>
+				<p class="field-help private-mark"><Icon name="lock" size={15} /> Encrypted on the server</p>
+			</div>
 			</div>
 		</fieldset>
 
-		<fieldset>
-			<legend>Auto-protection flags</legend>
-			<label class="checkbox-row">
+		<fieldset class="form-section">
+			<legend id="tf-flags" class="form-section-title">Automatic protection</legend>
+			<div>
+			<label class="check-row">
 				<input type="checkbox" bind:checked={familyProtected} />
 				Replace family member identities with role labels
 			</label>
-			<label class="checkbox-row">
+			<label class="check-row">
 				<input type="checkbox" bind:checked={contactProtected} />
 				Never display contact information publicly
 			</label>
+			</div>
 		</fieldset>
 
 		{#if formSuccess}<div class="form-success" role="status">{formSuccess}</div>{/if}
@@ -422,132 +438,31 @@
 			{#if mode === 'create'}
 				<button type="button" class="btn btn-secondary" disabled={saving}
 					onclick={() => save(false)}>Save as draft</button>
-				<button type="button" class="btn btn-primary" disabled={saving}
+				<button type="button" class="btn" disabled={saving}
 					onclick={() => save(true)}>
 					{saving ? 'Submitting…' : 'Submit for review'}
 				</button>
 			{:else}
-				<button type="button" class="btn btn-primary" disabled={saving}
+				<button type="button" class="btn" disabled={saving}
 					onclick={() => save(false)}>
 					{saving ? 'Saving…' : 'Save changes'}
 				</button>
-				<a class="form-saved-link" href="{base}/testimonials/{testimonial?.id}">Cancel</a>
+				<a class="btn btn-secondary" href="{base}/testimonials/{testimonial?.id}">Cancel</a>
 			{/if}
 		</div>
 	</form>
+	</div>
 {:else if anonHref}
-	<div class="signin-panel">
-		<a class="btn btn-primary" href={anonHref}>Sign in with Google</a>
+	<div class="state-actions">
+		<a class="btn" href={anonHref}>Sign in with Google</a>
 	</div>
 {/if}
 
+
 <style>
-	.testimonial-form { display: flex; flex-direction: column; gap: 1.25rem; }
-	fieldset {
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		background: var(--color-bg-white);
-		padding: 1.25rem 1.5rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.85rem;
-	}
-	legend {
-		font-weight: 700;
-		color: var(--color-primary);
-		font-size: 0.95rem;
-		padding: 0 0.4rem;
-	}
-	.form-row { display: flex; flex-direction: column; gap: 0.35rem; }
-	.form-row-grid {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.85rem;
-	}
-	@media (max-width: 600px) {
-		.form-row-grid { grid-template-columns: 1fr; }
-	}
-	label {
-		font-size: 0.85rem;
-		font-weight: 700;
-		color: var(--color-text);
-		display: block;
-	}
-	input, select, textarea {
-		font: inherit;
-		padding: 0.5rem 0.65rem;
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		width: 100%;
-		box-sizing: border-box;
-	}
-	input:focus-visible, select:focus-visible, textarea:focus-visible {
-		outline: 3px solid var(--focus-ring);
-		outline-offset: 1px;
-		border-color: var(--color-primary);
-	}
-	textarea { resize: vertical; min-height: 4em; }
-	.form-help { margin: 0; color: var(--color-text-muted); font-size: 0.82rem; }
-	.checkbox-row {
-		display: flex; align-items: center; gap: 0.55rem;
-		font-size: 0.95rem; cursor: pointer;
-	}
-	.checkbox-row input[type='checkbox'] { width: 1.1rem; height: 1.1rem; }
-	.form-error {
-		padding: 0.85rem 1rem;
-		border: 1px solid var(--color-danger);
-		border-left: 3px solid var(--color-danger);
-		border-radius: var(--radius-card);
-		color: var(--color-danger);
-		background: #fef2f2;
-	}
 	.form-success {
-		padding: 0.85rem 1rem;
-		border: 1px solid #86efac;
-		border-left: 3px solid #16a34a;
-		border-radius: var(--radius-card);
-		color: #166534;
-		background: #f0fdf4;
-	}
-	.form-required { color: var(--color-danger); margin-left: 0.15rem; }
-	.form-field-error {
-		margin: 0;
-		font-size: 0.82rem;
-		color: var(--color-danger);
-	}
-	input[aria-invalid='true'], textarea[aria-invalid='true'] {
-		border-color: var(--color-danger);
-	}
-	.encrypted-badge {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		margin-top: 0.25rem;
-		padding: 0.15rem 0.5rem;
-		border-radius: 999px;
-		background: #ecfeff;
-		color: #0e7490;
-		font-size: 0.72rem;
+		margin-bottom: 1.25rem;
+		color: var(--color-success);
 		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04rem;
-		align-self: flex-start;
-	}
-	.encrypted-icon { font-size: 0.85rem; }
-	.form-actions { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
-	.form-saved-link {
-		color: var(--color-primary);
-		text-decoration: none;
-		font-size: 0.9rem;
-	}
-	.form-saved-link:hover { text-decoration: underline; }
-	.signin-panel {
-		text-align: center;
-		padding: 2rem;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
 	}
 </style>

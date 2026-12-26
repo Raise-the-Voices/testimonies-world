@@ -35,6 +35,7 @@
 		| 'chevron-down'
 		| 'x'
 		| 'envelope'
+		| 'bell'
 		| 'dashboard'
 		| 'plus'
 		| 'people'
@@ -77,6 +78,7 @@
 		// fold line dipping into the body. Stroke-only so it inherits
 		// color and stacks cleanly on the dark header.
 		envelope: { path: `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/>` },
+		bell: { path: `<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15z"/><path d="M10 21.5h4"/>` },
 		// 4-square dashboard glyph: read as "overview tiles."
 		dashboard: { path: `<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>` },
 		// Plus: used on QuickActions "Submit a case" tile.

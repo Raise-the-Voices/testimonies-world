@@ -87,7 +87,7 @@
 		<div class="status-transition-headline">
 			<span class="status-transition-prefix">Status changed from</span>
 			<StatusBadge status={parsed.prev} />
-			<span class="status-transition-arrow" aria-hidden="true">➔</span>
+			<span class="status-transition-arrow" aria-hidden="true">→</span>
 			<StatusBadge status={parsed.current} />
 		</div>
 		<div class="status-transition-meta">
@@ -103,57 +103,22 @@
 
 <style>
 	.status-transition-banner {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		margin-top: 0.85rem;
-		padding: 0.9rem 1rem;
-		background: linear-gradient(
-			180deg,
-			rgba(37, 100, 106, 0.06),
-			var(--color-bg-white, #fff) 70%
-		);
-		border: 1px solid var(--color-primary-light, #477c81);
-		border-left: 4px solid var(--color-primary, #25646a);
-		border-radius: var(--radius-card, 8px);
-		box-shadow: var(--shadow-card, 0 1px 2px rgba(0, 0, 0, 0.04));
+		padding: 0.9rem 1.1rem;
+		background: var(--color-surface);
+		border-radius: var(--radius-card);
 	}
-	.status-transition-headline {
+	.status-transition-headline,
+	.status-transition-meta {
 		display: flex;
-		align-items: center;
-		gap: 0.55rem;
 		flex-wrap: wrap;
-		font-size: 0.95rem;
-		line-height: 1.4;
+		align-items: center;
+		gap: 0.25rem 0.6rem;
 	}
 	.status-transition-prefix {
 		font-weight: 700;
-		color: var(--color-text, #1a1a1a);
-	}
-	.status-transition-arrow {
-		font-size: 1.1rem;
-		color: var(--color-primary, #25646a);
-		font-weight: 700;
-		margin: 0 0.15rem;
 	}
 	.status-transition-meta {
-		display: flex;
-		align-items: baseline;
-		gap: 0.6rem;
-		flex-wrap: wrap;
-		font-size: 0.82rem;
-		color: var(--color-text-muted, #666);
-	}
-	.status-transition-actor {
-		font-style: italic;
-	}
-
-	@media (max-width: 480px) {
-		.status-transition-headline {
-			font-size: 0.9rem;
-		}
-		.status-transition-arrow {
-			font-size: 1rem;
-		}
+		font-size: 0.94rem;
+		color: var(--color-text-muted);
 	}
 </style>

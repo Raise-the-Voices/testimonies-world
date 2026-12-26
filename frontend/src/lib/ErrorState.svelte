@@ -47,23 +47,3 @@
 		{/if}
 	</div>
 {/if}
-
-<style>
-	.error-state {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 1rem;
-		padding: 3rem 1rem;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-left: 3px solid var(--color-danger);
-		border-radius: var(--radius-card);
-		text-align: center;
-	}
-	.error-state-message {
-		margin: 0;
-		color: var(--color-text-muted);
-		max-width: var(--max-w-prose);
-	}
-</style>

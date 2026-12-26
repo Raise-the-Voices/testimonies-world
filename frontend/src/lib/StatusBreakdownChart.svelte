@@ -14,33 +14,29 @@
 	interface Props {
 		/** Map of status -> count. Missing keys are treated as 0. */
 		counts: Partial<Record<StatusValue, number>>;
+		/** A tall bar with large numbers, for the statistics page. */
+		large?: boolean;
 	}
 
-	let { counts }: Props = $props();
+	let { counts, large = false }: Props = $props();
 
-	// Order + labels + colors. Locked order so the bar reads
-	// consistently across reloads. The palette is brand-aligned:
-	// the active-concern statuses (detained, disappeared) lean into
-	// the brand teal so the chart doesn't shout - we trust the
-	// bar length to communicate urgency, not hue. The amber
-	// family (restricted movement, rights restricted) is reserved
-	// for the "soft" concern cases. Released = muted green,
-	// deceased/unknown = neutral grays. `unknown` is intentionally
-	// last - it's the catch-all bucket and not the story an
-	// advocate wants told first.
+	// Order and labels. The order is locked so the bar reads the same across
+	// reloads, with `unknown` last: it is the catch-all, not the story. The
+	// colours are the same --status-* tokens the status labels use, so a
+	// status has one colour everywhere.
 	const SEGMENTS: Array<{
 		key: StatusValue;
 		label: string;
 		color: string;
 	}> = [
-		{ key: 'detained',           label: 'Detained',           color: '#25646a' },  // brand teal
-		{ key: 'disappeared',        label: 'Disappeared',        color: '#1d4d52' },  // darker teal
-		{ key: 'restricted_movement', label: 'Restricted movement', color: '#a8763e' },  // muted amber
-		{ key: 'rights_restricted',   label: 'Rights restricted',   color: '#7a5430' },  // deeper amber
-		{ key: 'stateless',          label: 'Stateless',          color: '#5a8388' },  // pale teal
-		{ key: 'released',           label: 'Released',           color: '#3a7d5a' },  // muted green
-		{ key: 'deceased',           label: 'Deceased',           color: '#7a8089' },  // neutral gray
-		{ key: 'unknown',            label: 'Unknown',            color: '#b6bcc4' },  // light gray
+		{ key: 'detained',           label: 'Detained',           color: 'var(--status-detained)' },
+		{ key: 'disappeared',        label: 'Disappeared',        color: 'var(--status-disappeared)' },
+		{ key: 'restricted_movement', label: 'Restricted movement', color: 'var(--status-restricted_movement)' },
+		{ key: 'rights_restricted',   label: 'Rights restricted',   color: 'var(--status-rights_restricted)' },
+		{ key: 'stateless',          label: 'Stateless',          color: 'var(--status-stateless)' },
+		{ key: 'released',           label: 'Released',           color: 'var(--status-released)' },
+		{ key: 'deceased',           label: 'Deceased',           color: 'var(--status-deceased)' },
+		{ key: 'unknown',            label: 'Unknown',            color: 'var(--status-unknown)' },
 	];
 	// Silence the "unused import" lint for STATUS_VALUES - we use it as
 	// a type-source via StatusValue, but the explicit reference keeps
@@ -72,7 +68,7 @@
 {#if total === 0}
 	<p class="chart-empty">No published cases yet.</p>
 {:else}
-	<div class="chart-wrap" role="img" aria-label="Case status breakdown: {total} total cases">
+	<div class="chart-wrap" class:large role="img" aria-label="Case status breakdown: {total} total cases">
 		<svg
 			class="chart-svg"
 			viewBox="0 0 100 12"
@@ -85,7 +81,7 @@
 					y="0"
 					width={seg.width}
 					height="12"
-					fill={seg.color}
+					style="fill: {seg.color}"
 				>
 					<title>{seg.count} {seg.label.toLowerCase()} ({Math.round(seg.width)}%)</title>
 				</rect>
@@ -108,52 +104,71 @@
 	.chart-wrap {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		gap: 1rem;
 	}
 	.chart-svg {
 		width: 100%;
-		height: 12px;
+		height: 14px;
 		display: block;
-		border-radius: 4px;
+		border-radius: 2px;
 		overflow: hidden;
-		background: var(--color-bg);
+	}
+	/* A hairline between segments, so neighbours never merge. */
+	.chart-svg rect {
+		stroke: var(--color-bg-white);
+		stroke-width: 2px;
+		vector-effect: non-scaling-stroke;
 	}
 	.chart-empty {
 		margin: 0;
-		padding: 0.75rem 0;
 		color: var(--color-text-muted);
-		text-align: center;
-		font-size: 0.9rem;
 	}
 	.chart-legend {
-		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-		gap: 0.4rem 1rem;
 	}
 	.legend-item {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.82rem;
-		color: var(--color-text);
+		gap: 0.6rem;
+		padding: 0.5rem 0;
+		border-top: 1px solid var(--color-border-light);
 	}
 	.legend-swatch {
-		display: inline-block;
-		flex-shrink: 0;
+		flex: none;
 		width: 12px;
 		height: 12px;
-		border-radius: 3px;
+		border-radius: 2px;
 	}
 	.legend-label {
 		flex: 1;
 		min-width: 0;
 	}
 	.legend-count {
-		font-variant-numeric: tabular-nums;
 		font-weight: 700;
-		color: var(--color-text);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.large .chart-svg {
+		height: clamp(44px, 7vw, 72px);
+	}
+	.large .chart-legend {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+		gap: 1rem 1.25rem;
+	}
+	.large .legend-item {
+		flex-wrap: wrap;
+		align-content: flex-start;
+		gap: 0 0.5rem;
+		padding: 0;
+		border: 0;
+	}
+	.large .legend-count {
+		order: -1;
+		flex: 1 0 100%;
+		font-family: var(--font-serif);
+		font-size: 2.1rem;
+		line-height: 1.25;
 	}
 </style>

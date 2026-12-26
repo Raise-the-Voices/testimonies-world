@@ -2,7 +2,7 @@
 	WorkflowActions — role-aware action bar for a single testimonial.
 
 	Surfaces the state-machine transitions (submit / approve / reject /
-	publish / archive / re-submit) and the "Edit draft →" affordance for
+	publish / archive / re-submit) and the "Edit draft" affordance for
 	the current viewer. Server is the source of truth for authorization
 	— we render the buttons the viewer *might* be allowed to use, and
 	let the backend reject with a typed 400/403 if the row state or
@@ -297,11 +297,11 @@
 {#if isAuthed && (visibleActions.length > 0 || canEditDraft)}
 	<aside class="workflow-actions" aria-label="Workflow actions">
 		<header class="workflow-header">
-			<span class="status-pill status-pill-{status}">
+			<span class="badge badge-{status}">
 				{pillLabel}
 			</span>
 			{#if lastTransition}
-				<p class="workflow-subline">
+				<p class="muted">
 					{lastTransition.label} on
 					<time datetime={lastTransition.at}>{formatDate(lastTransition.at)}</time>
 				</p>
@@ -309,17 +309,18 @@
 		</header>
 
 		{#if actionError}
-			<div class="action-error" role="alert">{actionError}</div>
+			<div class="form-error" role="alert">{actionError}</div>
 		{/if}
 		{#if actionSuccess}
 			<div class="action-success" role="status">{actionSuccess}</div>
 		{/if}
 
-		<div class="action-buttons">
+		<div class="record-actions action-buttons">
 			{#each visibleActions as action (action)}
 				<button
 					type="button"
-					class="action-btn action-btn-{action === 'reject' || action === 'archive' ? 'secondary' : 'primary'}"
+					class="btn"
+					class:btn-secondary={action === 'reject' || action === 'archive'}
 					class:action-btn-danger={action === 'reject'}
 					disabled={busy}
 					onclick={() => runTransition(action)}
@@ -328,8 +329,8 @@
 				</button>
 			{/each}
 			{#if canEditDraft}
-				<a class="action-btn action-btn-edit" href="{base}/testimonials/{id}/edit">
-					Edit draft →
+				<a class="row-action" href="{base}/testimonials/{id}/edit">
+					Edit draft
 				</a>
 			{/if}
 		</div>
@@ -339,61 +340,33 @@
 {#if rejectOpen}
 	<Modal
 		open={rejectOpen}
+		title="Reject this testimonial?"
 		onClose={closeRejectModal}
 	>
-		{#snippet header()}
-			<div class="reject-modal-header">
-				<div class="reject-modal-icon" aria-hidden="true">
-					<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
-						<path d="M12 9v4" />
-						<path d="M12 17h.01" />
-						<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
-					</svg>
-				</div>
-				<div class="reject-modal-title-block">
-					<h2 id={undefined} class="reject-modal-title">
-						Reject testimonial <span class="reject-modal-id">#{id}</span>
-					</h2>
-					<p class="reject-modal-subtitle">
-						This action sends the draft back to the submitter.
-					</p>
-				</div>
-			</div>
-		{/snippet}
-
-		<div class="reject-modal-body">
-			<p class="reject-modal-description">
-				Rejection requires a reason. The submitter will see this
-				note on their draft so they can address it before
-				re-submitting.
+		<div class="modal-body">
+			<p>
+				It goes back to the person who submitted it. They will see your reason, so they can fix it
+				and submit again.
 			</p>
 
-			<div class="reject-modal-field">
-				<div class="reject-modal-label-row">
-					<label class="reject-modal-label" for="reject-notes">
-						Reason
-						<span class="reject-modal-required" aria-hidden="true">*</span>
-					</label>
-					<span class="reject-modal-count" aria-live="polite">
-						{rejectNotes.trim().length} characters
-					</span>
-				</div>
+			<div class="field">
+				<label for="reject-notes">Reason <span class="required-mark" aria-hidden="true">*</span></label>
 				<textarea
 					id="reject-notes"
-					class="reject-modal-textarea"
 					rows="6"
 					maxlength="2000"
 					bind:value={rejectNotes}
 					placeholder="e.g. Source unreliable; needs re-verification."
 				></textarea>
+				<p class="field-counter" aria-live="polite">{rejectNotes.trim().length} characters</p>
 			</div>
 		</div>
 
 		{#snippet footer()}
-			<div class="reject-modal-actions">
+			<div class="modal-actions">
 				<button
 					type="button"
-					class="reject-btn reject-btn-cancel"
+					class="btn btn-secondary"
 					onclick={closeRejectModal}
 					disabled={rejectSaving}
 				>
@@ -401,7 +374,7 @@
 				</button>
 				<button
 					type="button"
-					class="reject-btn reject-btn-confirm"
+					class="btn btn-danger reject-btn-confirm"
 					disabled={!rejectNotes.trim() || rejectSaving}
 					onclick={submitReject}
 				>
@@ -414,408 +387,30 @@
 
 <style>
 	.workflow-actions {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card-lg);
-		padding: 1.25rem 1.5rem;
 		display: flex;
 		flex-direction: column;
-		gap: 0.85rem;
+		gap: 0.9rem;
+		margin-bottom: 2rem;
+		padding-block: 1.25rem;
+		border-block: 1px solid var(--color-border-light);
 	}
-
 	.workflow-header {
 		display: flex;
-		align-items: baseline;
-		gap: 0.85rem;
 		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 1rem;
 	}
-
-	.workflow-subline {
+	.workflow-header p {
 		margin: 0;
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
 	}
-
-	.status-pill {
-		display: inline-block;
-		padding: 0.2rem 0.65rem;
-		border-radius: 999px;
-		font-size: 0.78rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04rem;
+	.workflow-actions .form-error {
+		margin: 0;
 	}
-
-	.status-pill-draft {
-		background: #f1f5f9;
-		color: #475569;
-	}
-	.status-pill-under_review {
-		background: #fef3c7;
-		color: #92400e;
-	}
-	.status-pill-approved {
-		background: #dcfce7;
-		color: #15803d;
-	}
-	.status-pill-published {
-		background: var(--color-primary);
-		color: var(--color-text-light);
-	}
-	.status-pill-rejected {
-		background: #fee2e2;
-		color: #b91c1c;
-	}
-	.status-pill-archived {
-		background: #e5e7eb;
-		color: #4b5563;
-	}
-
 	.action-buttons {
-		display: flex;
-		gap: 0.55rem;
-		flex-wrap: wrap;
-	}
-
-	.action-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		padding: 0.55rem 1rem;
-		border-radius: var(--radius-input);
-		font: inherit;
-		font-weight: 700;
-		font-size: 0.9rem;
-		text-decoration: none;
-		cursor: pointer;
-		transition: background-color var(--motion-duration-fast) var(--motion-ease-overlay);
-		border: 1px solid transparent;
-	}
-
-	.action-btn-primary {
-		background: var(--color-primary);
-		color: var(--color-text-light);
-	}
-	.action-btn-primary:hover {
-		background: var(--color-primary-dark, var(--color-primary));
-	}
-	.action-btn-primary:disabled,
-	.action-btn-secondary:disabled,
-	.action-btn-danger:disabled {
-		opacity: 0.55;
-		cursor: not-allowed;
-	}
-
-	.action-btn-secondary {
-		background: var(--color-bg-white);
-		color: var(--color-primary);
-		border-color: var(--color-primary);
-	}
-	.action-btn-secondary:hover {
-		background: var(--color-section-bg);
-	}
-
-	.action-btn-danger {
-		background: var(--color-danger);
-		color: var(--color-text-light);
-	}
-	.action-btn-danger:hover {
-		filter: brightness(0.92);
-	}
-
-	.action-btn-edit {
-		background: transparent;
-		color: var(--color-primary);
-		border-color: var(--color-border);
-	}
-	.action-btn-edit:hover {
-		border-color: var(--color-primary);
-	}
-
-	/* Reject modal — clean typography hierarchy, padded textarea with
-	   focus ring, distinct outline (Cancel) and destructive (Reject)
-	   action buttons. Tokens from app.css; no hardcoded values. */
-
-	/* Header bar — warning glyph + title + subtitle on a tinted
-	   background. Distinct from the body so the destructive action
-	   reads as "two sections: explain what this is, do the action". */
-	.reject-modal-header {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.85rem;
-		padding: 1.25rem 1.5rem;
-		background: var(--color-danger-bg);
-		border-bottom: 1px solid var(--color-danger-border);
-		border-top-left-radius: var(--radius-card-lg);
-		border-top-right-radius: var(--radius-card-lg);
-	}
-
-	.reject-modal-icon {
-		flex: 0 0 auto;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 2.5rem;
-		height: 2.5rem;
-		border-radius: 999px;
-		background: var(--color-danger-icon-bg);
-		color: var(--color-danger-text-strong);
-	}
-
-	.reject-modal-title-block {
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-		min-width: 0;
-	}
-
-	.reject-modal-title {
-		margin: 0;
-		font-size: 1.15rem;
-		font-weight: 700;
-		color: var(--color-danger-text-strong);
-		letter-spacing: -0.01em;
-	}
-
-	.reject-modal-id {
-		font-weight: 700;
-		color: var(--color-danger);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.reject-modal-subtitle {
-		margin: 0;
-		font-size: 0.82rem;
-		color: var(--color-danger-text);
-		line-height: 1.4;
-	}
-
-	.reject-modal-body {
-		padding: 1.25rem 1.5rem 0.5rem;
-	}
-
-	.reject-modal-description {
-		margin: 0 0 1.15rem 0;
-		color: var(--color-text-muted);
-		font-size: 0.92rem;
-		line-height: 1.55;
-	}
-
-	.reject-modal-field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-
-	.reject-modal-label-row {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.5rem;
-	}
-
-	.reject-modal-label {
-		display: block;
-		font-size: 0.85rem;
-		font-weight: 700;
-		color: var(--color-text);
-		letter-spacing: 0.01em;
-	}
-
-	.reject-modal-required {
-		color: var(--color-danger);
-		margin-left: 0.15rem;
-		font-weight: 700;
-	}
-
-	.reject-modal-count {
-		font-size: 0.72rem;
-		color: var(--color-text-muted);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.reject-modal-textarea {
-		font: inherit;
-		width: 100%;
-		min-height: 7.5em;
-		padding: 0.75rem 0.85rem;
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		resize: vertical;
-		box-sizing: border-box;
-		line-height: 1.55;
-		font-size: 0.92rem;
-		transition:
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay),
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.reject-modal-textarea:hover:not(:disabled) {
-		border-color: var(--color-text-muted);
-	}
-	.reject-modal-textarea:focus-visible {
-		outline: none;
-		border-color: var(--color-danger);
-		box-shadow: 0 0 0 3px var(--color-danger-icon-bg);
-	}
-
-	.reject-modal-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.65rem;
-		flex-wrap: wrap;
-		padding: 0.85rem 1.5rem 1.25rem;
-		border-top: 1px solid var(--color-border-light);
-		background: var(--color-bg);
-		border-bottom-left-radius: var(--radius-card-lg);
-		border-bottom-right-radius: var(--radius-card-lg);
-		margin: 1rem -0 0 0;
-	}
-
-	.reject-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		padding: 0.6rem 1.25rem;
-		border-radius: var(--radius-input);
-		font: inherit;
-		font-weight: 700;
-		font-size: 0.92rem;
-		line-height: 1.2;
-		cursor: pointer;
-		transition:
-			background-color var(--motion-duration-fast) var(--motion-ease-overlay),
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay),
-			color var(--motion-duration-fast) var(--motion-ease-overlay),
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay);
-		border: 1px solid transparent;
-		min-width: 6.5rem;
-	}
-	.reject-btn:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.reject-btn:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--focus-ring);
-	}
-
-	.reject-btn-cancel {
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		border-color: var(--color-border);
-	}
-	.reject-btn-cancel:hover:not(:disabled) {
-		background: var(--color-section-bg);
-		border-color: var(--color-text-muted);
-	}
-
-	.reject-btn-confirm {
-		background: var(--color-danger);
-		color: var(--color-text-light);
-		border-color: var(--color-danger);
-		box-shadow: 0 1px 2px rgba(217, 22, 22, 0.18);
-	}
-	.reject-btn-confirm:hover:not(:disabled) {
-		background: var(--color-danger-text-strong);
-		border-color: var(--color-danger-text-strong);
-		box-shadow: 0 2px 6px rgba(217, 22, 22, 0.28);
-	}
-	.reject-btn-confirm:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-danger-icon-bg);
-	}
-
-	.action-error {
-		padding: 0.7rem 0.85rem;
-		border: 1px solid var(--color-danger);
-		border-left: 3px solid var(--color-danger);
-		border-radius: var(--radius-card);
-		color: var(--color-danger);
-		background: #fef2f2;
-		font-size: 0.9rem;
-	}
-
-	.action-success {
-		padding: 0.7rem 0.85rem;
-		border: 1px solid #86efac;
-		border-left: 3px solid #16a34a;
-		border-radius: var(--radius-card);
-		color: #166534;
-		background: #f0fdf4;
-		font-size: 0.9rem;
-	}
-
-	/* Reject modal — same shape as the Review queue tab on /testimonials */
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgba(0, 0, 0, 0.4);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-		padding: 1rem;
-	}
-
-	.modal {
-		background: var(--color-bg-white);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card-lg);
-		padding: 1.5rem;
-		max-width: 32rem;
-		width: 100%;
-		display: flex;
-		flex-direction: column;
 		gap: 0.75rem;
 	}
-
-	.modal-label {
-		font-size: 0.85rem;
+	.action-success {
+		color: var(--color-success);
 		font-weight: 700;
-	}
-
-	.modal-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
-	}
-
-	.btn {
-		display: inline-flex;
-		align-items: center;
-		padding: 0.5rem 1rem;
-		border-radius: var(--radius-input);
-		font: inherit;
-		font-weight: 700;
-		font-size: 0.9rem;
-		text-decoration: none;
-		cursor: pointer;
-		border: 1px solid transparent;
-	}
-
-	.btn-secondary {
-		background: var(--color-bg-white);
-		color: var(--color-primary);
-		border-color: var(--color-border);
-	}
-
-	.btn-danger {
-		background: var(--color-danger);
-		color: var(--color-text-light);
-	}
-
-	.btn:disabled {
-		opacity: 0.55;
-		cursor: not-allowed;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.action-btn,
-		.reject-modal-textarea,
-		.reject-btn {
-			transition: none;
-		}
 	}
 </style>

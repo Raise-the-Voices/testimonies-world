@@ -410,16 +410,15 @@
 </script>
 
 {#if loading}
-	<div class="report-form-skeleton" role="status" aria-label="Loading report form">
-		<div class="report-form-skeleton-row"></div>
-		<div class="report-form-skeleton-row"></div>
-		<div class="report-form-skeleton-row"></div>
-		<div class="report-form-skeleton-row"></div>
-		<div class="report-form-skeleton-row report-form-skeleton-row--wide"></div>
+	<div class="field-stack" role="status" aria-label="Loading report form">
+		<div class="skeleton-row"></div>
+		<div class="skeleton-row"></div>
+		<div class="skeleton-row"></div>
+		<div class="skeleton-row"></div>
+		<div class="skeleton-row wide"></div>
 	</div>
 {:else}
 	<form
-		class="report-form"
 		onsubmit={(e) => {
 			e.preventDefault();
 			void handleSubmit();
@@ -428,11 +427,10 @@
 	>
 		{#if errorMsg}
 			<div class="form-error form-error-{errorKind}" role="alert" transition:drop>
-				<span class="form-error-icon" aria-hidden="true">!</span>
 				<span>{errorMsg}</span>
 				{#if errorKind === 'auth'}
 					<div class="form-error-actions">
-						<button type="button" onclick={() => location.reload()}>
+						<button type="button" class="btn btn-secondary" onclick={() => location.reload()}>
 							Refresh session
 						</button>
 					</div>
@@ -445,11 +443,8 @@
 		     ============================================================ -->
 		{#if !personProp}
 			<fieldset class="form-section">
-				<legend class="section-legend">
-					<span class="section-icon" aria-hidden="true">◉</span>
-					Case
-				</legend>
-				<p class="section-hint">
+				<legend id="rf-sec-case" class="form-section-title">Case</legend>
+				<p class="form-section-desc">
 					Reports belong to a case (a Person). Pick one before
 					filling in the rest.
 				</p>
@@ -471,11 +466,8 @@
 		     Source information
 		     ============================================================ -->
 		<fieldset class="form-section">
-			<legend class="section-legend">
-				<span class="section-icon" aria-hidden="true">⚲</span>
-				Source information
-			</legend>
-			<p class="section-hint">Who reported this, and how reliable is the source?</p>
+			<legend id="rf-sec-source" class="form-section-title">Source information</legend>
+			<p class="form-section-desc">Who reported this, and how reliable is the source?</p>
 
 			<div class="grid-2">
 				<div class="field">
@@ -496,7 +488,7 @@
 				<div class="field">
 					<label for="rf-source-attr">
 						Source attribution
-						<span class="badge-public" title="Shown publicly">public</span>
+						<span class="optional-mark">public</span>
 					</label>
 					<input
 						id="rf-source-attr"
@@ -517,10 +509,7 @@
 				<div class="field">
 					<label for="rf-reporter-name">
 						Reporter name
-						<span class="badge-private" title="Hidden from public view">
-							<Icon name="lock-fill" size={11} filled />
-							private
-						</span>
+						<span class="private-mark"><Icon name="lock" size={15} /> private</span>
 					</label>
 					<input
 						id="rf-reporter-name"
@@ -537,10 +526,7 @@
 				<div class="field">
 					<label for="rf-reporter-contact">
 						Reporter contact
-						<span class="badge-private" title="Hidden from public view">
-							<Icon name="lock-fill" size={11} filled />
-							private
-						</span>
+						<span class="private-mark"><Icon name="lock" size={15} /> private</span>
 					</label>
 					<input
 						id="rf-reporter-contact"
@@ -564,11 +550,8 @@
 		     Event timeline & location
 		     ============================================================ -->
 		<fieldset class="form-section">
-			<legend class="section-legend">
-				<span class="section-icon" aria-hidden="true">⌚</span>
-				Event timeline &amp; location
-			</legend>
-			<p class="section-hint">
+			<legend id="rf-sec-event" class="form-section-title">Event timeline and location</legend>
+			<p class="form-section-desc">
 				When did it happen, and where? Leave the end date blank for a single-day event.
 			</p>
 
@@ -586,7 +569,7 @@
 				</div>
 
 				<div class="field">
-					<label for="rf-date-end">End date <span class="optional-mark">(optional)</span></label>
+					<label for="rf-date-end">End date <span class="optional-mark">optional</span></label>
 					<input
 						id="rf-date-end"
 						type="date"
@@ -602,7 +585,7 @@
 
 				<div class="field field-full">
 					<label for="rf-location">
-						Location <span class="optional-mark">(optional)</span>
+						Location <span class="optional-mark">optional</span>
 					</label>
 					<input
 						id="rf-location"
@@ -625,11 +608,9 @@
 		     Report details (narrative + reasons)
 		     ============================================================ -->
 		<fieldset class="form-section">
-			<legend class="section-legend">
-				<span class="section-icon" aria-hidden="true">≡</span>
-				Report details
-			</legend>
-			<p class="section-hint">What happened, in your own words. Be specific.</p>
+			<legend id="rf-sec-report" class="form-section-title">Report details</legend>
+			<p class="form-section-desc">What happened, in your own words. Be specific.</p>
+			<div class="field-stack">
 
 			<div class="field field-full">
 				<label for="rf-narrative">
@@ -638,7 +619,7 @@
 				</label>
 				<textarea
 					id="rf-narrative"
-					class="input--search narrative-textarea"
+					class="input--search narrative"
 					class:has-error={!!fieldErrors.narrative}
 					bind:value={narrative}
 					maxlength={MAX_NARRATIVE}
@@ -656,7 +637,7 @@
 			<div class="grid-2">
 				<div class="field">
 					<label for="rf-suspected">
-						Suspected reason <span class="optional-mark">(optional)</span>
+						Suspected reason <span class="optional-mark">optional</span>
 					</label>
 					<textarea
 						id="rf-suspected"
@@ -670,7 +651,7 @@
 
 				<div class="field">
 					<label for="rf-official">
-						Official reason <span class="optional-mark">(optional)</span>
+						Official reason <span class="optional-mark">optional</span>
 					</label>
 					<textarea
 						id="rf-official"
@@ -682,24 +663,20 @@
 					></textarea>
 				</div>
 			</div>
+			</div>
 		</fieldset>
 
 		<!-- ============================================================
 		     Privacy — controls whether the report is publicly visible
 		     ============================================================ -->
 		<fieldset class="form-section">
-			<legend class="section-legend">
-				<span class="section-icon" aria-hidden="true">
-					<Icon name="lock-fill" size={14} filled />
-				</span>
-				Privacy
-			</legend>
-			<p class="section-hint">
+			<legend id="rf-sec-privacy" class="form-section-title">Privacy</legend>
+			<p class="form-section-desc">
 				Private reports are hidden from the public case page. Volunteers and
 				advocates can still see them when logged in.
 			</p>
 			<div class="field">
-				<label class="field-checkbox">
+				<label class="check-row">
 					<input
 						type="checkbox"
 						bind:checked={isPrivate}
@@ -718,12 +695,8 @@
 		     ============================================================ -->
 		{#if !isEdit}
 			<fieldset class="form-section">
-				<legend class="section-legend">
-					<span class="section-icon" aria-hidden="true">⚲</span>
-					Sources
-					<span class="legend-count">{sourceEntries.length}</span>
-				</legend>
-				<p class="section-hint">
+				<legend id="rf-sec-sources" class="form-section-title">Sources</legend>
+				<p class="form-section-desc">
 					Add additional sources backing this report — each witness,
 					news article, or supporting document gets its own entry
 					with its own attribution, narrative, and privacy flag.
@@ -742,12 +715,8 @@
 		     ============================================================ -->
 		{#if !isEdit}
 			<fieldset class="form-section">
-				<legend class="section-legend">
-					<span class="section-icon" aria-hidden="true">▣</span>
-					Media
-					<span class="legend-count">{mediaEntries.length}</span>
-				</legend>
-				<p class="section-hint">
+				<legend id="rf-sec-media" class="form-section-title">Media</legend>
+				<p class="form-section-desc">
 					Attach supporting evidence — photos, documents, videos,
 					or external links. Each item gets its own visibility
 					tier; "Sensitive" requires Advocate/Admin role.
@@ -764,20 +733,12 @@
 		<!-- ============================================================
 		     Action footer
 		     ============================================================ -->
-		<footer class="form-footer">
-			<p class="form-footer-hint">
+		<footer class="form-actions">
+			<p class="form-actions-note">
 				By submitting, you confirm the information is accurate
 				to the best of your knowledge.
 			</p>
-			<div class="form-footer-actions">
-				{#if onCancel}
-					<button
-						type="button"
-						class="btn btn-secondary"
-						onclick={handleCancel}
-						disabled={saving || disabled}
-					>Cancel</button>
-				{/if}
+			
 				<button
 					type="submit"
 					class="btn btn-primary"
@@ -790,348 +751,29 @@
 						{effectiveSubmitLabel}
 					{/if}
 				</button>
-			</div>
-		</footer>
+				{#if onCancel}
+					<button
+						type="button"
+						class="btn btn-secondary"
+						onclick={handleCancel}
+						disabled={saving || disabled}
+					>Cancel</button>
+				{/if}
+			</footer>
 	</form>
 {/if}
 
+
 <style>
-	/* === Skeleton (edit mode only — page mode shows while loading) === */
-	.report-form-skeleton {
-		display: flex;
-		flex-direction: column;
-		gap: 0.8rem;
-		width: 100%;
-		max-width: 880px;
-		margin: 2rem auto;
-	}
-	.report-form-skeleton-row {
-		height: 2.5rem;
+	.skeleton-row {
+		height: 48px;
+		border-radius: var(--radius-control);
 		background: var(--color-surface);
-		border-radius: var(--radius-card);
-		animation: rf-skeleton-pulse var(--motion-duration-shimmer) var(--motion-ease-loop) infinite;
 	}
-	.report-form-skeleton-row--wide {
+	.skeleton-row.wide {
 		height: 8rem;
 	}
-	@keyframes rf-skeleton-pulse {
-		0%,
-		100% { opacity: 1; }
-		50% { opacity: 0.55; }
-	}
-
-	/* === Page layout === */
-	.report-form {
-		width: 100%;
-		max-width: 880px;
-		margin: 0 auto;
-		display: flex;
-		flex-direction: column;
-		gap: 1.25rem;
-	}
-
-	/* === Form-level error banner === */
-	.form-error {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 0.85rem;
-		padding: 0.7rem 0.95rem;
-		background: #fed7d7;
-		color: #c53030;
-		border: 1px solid #feb2b2;
-		border-radius: var(--radius-card);
-		font-size: 0.9rem;
-	}
-	.form-error-network { background: #fffaf0; color: #5a3b00; border-color: #fbd38d; }
-	.form-error-server { background: #fed7d7; color: #c53030; border-color: #feb2b2; }
-	.form-error-validation { background: #fef5e7; color: #744210; border-color: #f6ad55; }
-	.form-error-auth { background: var(--color-surface); color: var(--color-text); border-color: var(--color-border-light); }
-	.form-error-actions {
-		display: flex;
-		gap: 0.5rem;
-		align-items: center;
-		margin-left: auto;
-	}
-	.form-error-actions button {
-		font-size: 0.85rem;
-		font-weight: 500;
-		text-decoration: none;
-		padding: 0.3rem 0.7rem;
-		border-radius: var(--radius-control);
-		border: 1px solid currentColor;
-		background: transparent;
-		color: inherit;
-		cursor: pointer;
-	}
-	.form-error-actions button:hover {
-		background: rgba(0, 0, 0, 0.06);
-	}
-	.form-error-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
-		background: rgba(197, 48, 48, 0.2);
-		font-weight: 700;
-		font-size: 0.85rem;
-	}
-
-	/* === Section card (fieldset) === */
-	.form-section {
-		border: 1px solid var(--color-border-subtle);
-		border-left: 3px solid var(--color-primary);
-		border-radius: var(--radius-card-lg);
-		background: var(--color-bg-white);
-		padding: 1.5rem 1.75rem 1.75rem 1.75rem;
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-	}
-	.section-legend {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0 0.5rem;
-		font-size: 1rem;
-		font-weight: 700;
-		color: var(--color-text);
-	}
-	.section-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 28px;
-		height: 28px;
-		border-radius: 50%;
-		background: var(--color-primary-tint, #e6efff);
-		color: var(--color-primary);
-		font-size: 0.95rem;
-	}
-	.section-hint {
-		margin: -0.4rem 0 0.2rem 0;
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-		line-height: 1.5;
-	}
-
-	/* === 2-column grid for paired fields === */
-	.grid-2 {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 1rem 1.25rem;
-	}
-	.field-full {
-		grid-column: 1 / -1;
-	}
-	@media (max-width: 720px) {
-		.grid-2 {
-			grid-template-columns: 1fr;
-		}
-	}
-
-	/* === Field chrome === */
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-		min-width: 0;
-	}
-	.field label {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-		font-size: 0.85rem;
-		font-weight: 600;
-		color: var(--color-text);
-		margin: 0;
-		flex-wrap: wrap;
-	}
-	.field-hint {
-		margin: 0;
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		line-height: 1.45;
-	}
-	.field-counter {
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		text-align: right;
-	}
-	.field-error {
-		margin: 0;
-		font-size: 0.82rem;
-		color: var(--color-danger);
-	}
-	.field-checkbox {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.55rem;
-		font-size: 0.95rem;
-		color: var(--color-text);
-		cursor: pointer;
-		user-select: none;
-	}
-	.field-checkbox input[type='checkbox'] {
-		width: 18px;
-		height: 18px;
-		accent-color: var(--color-primary);
-		cursor: pointer;
-	}
-
-	/* Inputs (reuses .input--search from app.css) */
-	.field .input--search,
-	.field textarea.input--search {
-		font-size: 0.95rem;
-		padding: 0.55rem 0.85rem;
-	}
-	.field textarea.input--search {
-		min-height: 110px;
-		resize: vertical;
-		font-family: inherit;
-		line-height: 1.55;
-	}
-	.narrative-textarea {
+	.narrative {
 		min-height: 180px;
-	}
-	.input--search.has-error {
-		border-color: var(--color-danger);
-	}
-	.input--search.has-error:focus {
-		box-shadow: 0 0 0 3px rgba(217, 22, 22, 0.15);
-	}
-
-	/* Privacy badges on labels */
-	.badge-public,
-	.badge-private {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		padding: 0.1rem 0.5rem;
-		border-radius: 999px;
-		font-size: 0.68rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04rem;
-		line-height: 1.2;
-	}
-	.badge-public { background: #c6f6d5; color: #22543d; }
-	.badge-private { background: #fefcbf; color: #744210; }
-
-	/* Required / optional markers */
-	.required-mark { color: var(--color-danger); font-weight: 700; }
-	.optional-mark {
-		color: var(--color-text-muted);
-		font-size: 0.78rem;
-		font-weight: 400;
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
-	}
-
-	/* === Repeating entries (Sources / Media) === */
-	/* Row markup lives in <SourcesField> / <MediaField>; the count badge
-	   in the section legend is the only piece this parent still owns. */
-	.legend-count {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 24px;
-		padding: 0.05rem 0.55rem;
-		margin-left: 0.5rem;
-		background: var(--color-primary-tint, #e6efff);
-		color: var(--color-primary);
-		font-size: 0.75rem;
-		font-weight: 700;
-		border-radius: 999px;
-		vertical-align: middle;
-	}
-
-	/* === Sticky action footer === */
-	.form-footer {
-		position: sticky;
-		bottom: 0;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		padding: 1rem 1.25rem;
-		margin: 0.5rem 0 0 0;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-left: 3px solid var(--color-primary);
-		border-radius: var(--radius-card-lg);
-		box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.04);
-		z-index: 5;
-	}
-	.form-footer-hint {
-		margin: 0;
-		font-size: 0.82rem;
-		color: var(--color-text-muted);
-		max-width: 480px;
-		line-height: 1.45;
-	}
-	.form-footer-actions {
-		display: flex;
-		gap: 0.75rem;
-		flex: 0 0 auto;
-	}
-	.form-footer-actions .btn {
-		min-width: 120px;
-	}
-	.form-footer-actions .btn:disabled {
-		opacity: 0.65;
-		cursor: not-allowed;
-	}
-
-	/* === Loading spinner on the submit button === */
-	.spinner {
-		display: inline-block;
-		width: 14px;
-		height: 14px;
-		border: 2px solid currentColor;
-		border-right-color: transparent;
-		border-radius: 50%;
-		animation: spin var(--motion-duration-spin) var(--motion-ease-spin) infinite;
-		margin-right: 0.4rem;
-		vertical-align: -2px;
-	}
-
-	/* === Responsive === */
-	@media (max-width: 600px) {
-		.report-form {
-			max-width: 100%;
-		}
-		.form-section {
-			padding: 1.15rem 1.15rem 1.25rem 1.15rem;
-		}
-		.form-footer {
-			flex-direction: column;
-			align-items: stretch;
-			text-align: center;
-		}
-		.form-footer-actions {
-			justify-content: stretch;
-		}
-		.form-footer-actions .btn {
-			flex: 1 1 auto;
-			min-width: 0;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.spinner { animation: none; }
-		.report-form-skeleton-row { animation: none; }
 	}
 </style>

@@ -114,14 +114,14 @@
 					{#if current.details}
 						<button
 							type="button"
-							class="toast-action"
+							class="row-action"
 							aria-expanded={detailsOpen}
 							onclick={toggleDetails}
 						>{detailsOpen ? 'Hide' : 'View response'}</button>
 					{/if}
 					<button
 						type="button"
-						class="toast-close"
+						class="chip-remove"
 						aria-label="Dismiss"
 						onclick={() => dismissToast()}
 						onkeydown={(e) => current && onActionKey(e, current.id)}
@@ -135,7 +135,7 @@
 						<span class="toast-details-label">JSON response</span>
 						<button
 							type="button"
-							class="toast-copy"
+							class="row-action"
 							onclick={() => copyJson(current?.details)}
 						>{copyLabel}</button>
 					</div>
@@ -167,11 +167,10 @@
 		flex-direction: column;
 		background: var(--color-bg-white);
 		border: 1px solid var(--color-border-light);
-		border-left: 3px solid var(--color-primary);
 		border-radius: var(--radius-card);
 		box-shadow: var(--shadow-card-lg);
 		color: var(--color-text);
-		font-size: 0.92rem;
+		font-size: 1rem;
 		line-height: 1.45;
 		pointer-events: auto;
 		overflow: hidden;
@@ -192,10 +191,10 @@
 		gap: 0.15rem;
 	}
 	.toast-message-text {
-		font-weight: 600;
+		font-weight: 700;
 	}
 	.toast-summary {
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 		color: var(--color-text-muted);
 		font-variant-numeric: tabular-nums;
 		font-weight: 500;
@@ -207,42 +206,11 @@
 		align-items: center;
 		gap: 0.35rem;
 	}
-	.toast-action {
-		background: transparent;
-		border: 1px solid var(--color-border-light);
-		color: var(--color-primary);
-		font-size: 0.78rem;
-		font-weight: 600;
-		padding: 0.3rem 0.6rem;
-		border-radius: var(--radius-control);
-		cursor: pointer;
-		text-transform: none;
-		letter-spacing: 0;
-		min-height: 0;
-	}
-	.toast-action:hover {
-		background: var(--color-surface);
-		border-color: var(--color-primary-light);
-	}
-	.toast-close {
-		flex: 0 0 auto;
-		background: transparent;
-		border: none;
-		color: var(--color-text-muted);
-		font-size: 1.3rem;
-		line-height: 1;
-		padding: 0 0.25rem;
-		cursor: pointer;
-		min-height: 0;
-	}
-	.toast-close:hover {
-		color: var(--color-text);
-	}
 
 	/* === Details section (collapsible JSON) === */
 	.toast-details {
 		border-top: 1px solid var(--color-border-subtle);
-		background: var(--color-surface, #f7f7f9);
+		background: var(--color-surface);
 		padding: 0.6rem 0.85rem 0.75rem 0.85rem;
 	}
 	.toast-details-header {
@@ -253,30 +221,9 @@
 		margin-bottom: 0.45rem;
 	}
 	.toast-details-label {
-		font-size: 0.7rem;
+		font-size: 0.94rem;
 		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
 		color: var(--color-text-muted);
-	}
-	.toast-copy {
-		background: transparent;
-		border: 1px solid var(--color-border-light);
-		color: var(--color-text);
-		font-size: 0.78rem;
-		padding: 0.25rem 0.6rem;
-		border-radius: var(--radius-control);
-		cursor: pointer;
-		font-weight: 600;
-		min-height: 0;
-		font-variant-numeric: tabular-nums;
-		min-width: 5rem;
-		text-align: center;
-	}
-	.toast-copy:hover {
-		background: var(--color-bg-white);
-		border-color: var(--color-primary-light);
-		color: var(--color-primary);
 	}
 	.toast-json {
 		margin: 0;
@@ -285,7 +232,7 @@
 		border: 1px solid var(--color-border-light);
 		border-radius: var(--radius-control);
 		font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
-		font-size: 0.78rem;
+		font-size: 0.94rem;
 		line-height: 1.45;
 		color: var(--color-text);
 		max-height: 18rem;
@@ -296,29 +243,16 @@
 		font-family: inherit;
 	}
 
-	.toast-success {
-		border-left-color: #16a34a;
-	}
 	.toast-success .toast-message-text {
-		color: #166534;
+		color: var(--color-success);
 	}
 
-	.toast-error {
-		border-left-color: var(--color-danger);
-	}
 	.toast-error .toast-message-text {
 		color: var(--color-danger);
 	}
 
-	.toast-warning {
-		border-left-color: #d97706;
-	}
 	.toast-warning .toast-message-text {
-		color: #92400e;
-	}
-
-	.toast-info {
-		border-left-color: var(--color-primary);
+		color: var(--color-warn);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

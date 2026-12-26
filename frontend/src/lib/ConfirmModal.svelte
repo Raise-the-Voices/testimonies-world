@@ -110,54 +110,8 @@
 </Modal>
 
 <style>
-	.modal-body {
-		padding: 1.25rem;
-		color: var(--color-text);
-		line-height: 1.55;
-	}
 	.confirm-body {
 		margin: 0;
-		font-size: 0.95rem;
-	}
-	.modal-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.75rem;
-		padding: 1rem 1.25rem;
-		border-top: 1px solid var(--color-border-subtle);
-	}
-	.modal-actions .btn {
-		min-width: 110px;
-	}
-	.modal-actions .btn:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-
-	.spinner {
-		display: inline-block;
-		width: 14px;
-		height: 14px;
-		border: 2px solid currentColor;
-		border-top-color: transparent;
-		border-radius: 50%;
-		animation: spin var(--motion-duration-spin) var(--motion-ease-spin) infinite;
-		margin-right: 0.4rem;
-		vertical-align: -2px;
-	}
-
-	@media (max-width: 600px) {
-		.modal-actions {
-			flex-direction: column-reverse;
-		}
-		.modal-actions .btn {
-			width: 100%;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.spinner {
-			animation: none;
-		}
+		font-size: 1rem;
 	}
 </style>
