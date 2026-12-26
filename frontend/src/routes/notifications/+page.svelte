@@ -127,9 +127,9 @@
 	<meta name="twitter:description" content="Your notification feed — casework events from teammates, mentions, and platform updates." />
 </svelte:head>
 
-<div class="container">
+<div>
 	<header class="page-header">
-		<h1 class="page-title">Notifications</h1>
+		<h1>Notifications</h1>
 		{#if hasUnread}
 			<button type="button" class="btn btn-secondary" onclick={onMarkAll}>
 				Mark all read
@@ -137,19 +137,15 @@
 		{/if}
 	</header>
 
-	<div class="filters" role="tablist" aria-label="Filter notifications">
+	<div class="text-tabs" role="tablist" aria-label="Filter notifications">
 		<button
 			type="button"
-			class="filter-tab"
-			class:filter-tab-active={filter === 'all'}
 			role="tab"
 			aria-selected={filter === 'all'}
 			onclick={() => (filter = 'all')}
 		>All</button>
 		<button
 			type="button"
-			class="filter-tab"
-			class:filter-tab-active={filter === 'unread'}
 			role="tab"
 			aria-selected={filter === 'unread'}
 			onclick={() => (filter = 'unread')}
@@ -182,16 +178,19 @@
 			</p>
 		</div>
 	{:else}
-		<section class="list" aria-label="Notifications">
+		<section class="ruled-list" aria-label="Notifications">
 			{#each items as n (n.id)}
-				<article class="row" class:row-unread={!n.is_read}>
+				<article class:row-unread={!n.is_read}>
 					<button
 						type="button"
 						class="row-body"
 						onclick={() => onItem(n)}
 					>
 						<span class="row-text">{summary(n)}</span>
-						<time class="row-time" datetime={n.created_at}>{formatTime(n.created_at)}</time>
+						<span class="row-time">
+							{#if !n.is_read}Unread,{/if}
+							<time datetime={n.created_at}>{formatTime(n.created_at)}</time>
+						</span>
 					</button>
 				</article>
 			{/each}
@@ -200,128 +199,43 @@
 </div>
 
 <style>
-	.page-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		margin-bottom: 1.5rem;
-		flex-wrap: wrap;
-	}
-	.page-title {
-		margin: 0;
-		color: var(--color-primary);
-		font-size: 1.85rem;
-		font-weight: 700;
-		letter-spacing: -0.01em;
-	}
-	.filters {
-		display: flex;
-		gap: 0.4rem;
-		margin-bottom: 1.25rem;
-		border-bottom: 1px solid var(--color-border-subtle);
-	}
-	.filter-tab {
-		background: transparent;
-		border: 0;
-		padding: 0.5rem 0.9rem;
-		font: inherit;
-		font-size: 0.9rem;
-		color: var(--color-text-muted);
-		cursor: pointer;
-		border-bottom: 2px solid transparent;
-	}
-	.filter-tab:hover {
-		color: var(--color-text);
-	}
-	.filter-tab-active {
-		color: var(--color-primary);
-		border-bottom-color: var(--color-primary);
-		font-weight: 600;
-	}
 	.notif-skeleton {
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
-	}
-	.list {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-	.row {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-left: 4px solid transparent;
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-	}
-	.row-unread {
-		border-left-color: var(--color-primary);
-		background: var(--color-primary-tint);
+		gap: 0.75rem;
 	}
 	.row-body {
+		position: relative;
 		display: flex;
 		flex-direction: column;
-		gap: 0.2rem;
 		width: 100%;
-		text-align: left;
-		background: transparent;
+		min-height: 44px;
+		padding: 0 0 0 1.5rem;
 		border: 0;
-		padding: 0.85rem 1rem;
-		cursor: pointer;
-		font: inherit;
+		background: none;
 		color: inherit;
-		border-radius: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
 	}
-	.row-body:hover {
-		filter: brightness(0.97);
+	.row-body:hover .row-text {
+		text-decoration: underline;
 	}
-	.row-text {
-		font-size: 0.93rem;
-		line-height: 1.45;
-		color: var(--color-text);
+	.row-unread .row-text {
+		font-weight: 700;
+	}
+	.row-unread .row-body::before {
+		content: '';
+		position: absolute;
+		top: 0.55rem;
+		left: 0;
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: var(--color-primary);
 	}
 	.row-time {
-		font-size: 0.78rem;
+		font-size: 0.94rem;
 		color: var(--color-text-muted);
-	}
-	.state-card {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-card-lg);
-		padding: 2.5rem 2rem;
-		text-align: center;
-		box-shadow: var(--shadow-card);
-		max-width: 540px;
-		margin: 1.5rem auto;
-	}
-	.state-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 48px;
-		height: 48px;
-		border-radius: 50%;
-		font-family: 'Georgia', serif;
-		font-style: italic;
-		font-weight: 700;
-		font-size: 1.4rem;
-		color: white;
-		margin-bottom: 1rem;
-	}
-	.state-icon-empty { background: var(--color-success); }
-	.state-icon-error { background: var(--color-danger); }
-	.state-title {
-		margin: 0 0 0.5rem 0;
-		color: var(--color-text);
-		font-size: 1.15rem;
-		font-weight: 700;
-	}
-	.state-body {
-		margin: 0;
-		color: var(--color-text-muted);
-		font-size: 0.95rem;
-		line-height: 1.55;
 	}
 </style>

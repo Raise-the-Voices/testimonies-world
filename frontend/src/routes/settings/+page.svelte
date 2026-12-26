@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { onMount } from 'svelte';
 	import { user } from '$lib/session';
 	import { getPreferences, updatePreferences, type UserPreferences } from '$lib/notification';
@@ -57,61 +57,51 @@ import Skeleton from '$lib/Skeleton.svelte';
 	<meta name="twitter:description" content="Notification settings — choose whether to receive email and in-app alerts." />
 </svelte:head>
 
-<div class="container">
+<div>
+	{#if !(data.user?.authenticated ?? $user.authenticated)}
+		<LoginRequired title="Notification settings" message="Log in to manage your settings." next="/settings" />
+	{:else}
 	<header class="page-header">
-		<h1 class="page-title">Notification settings</h1>
+		<div>
+			<h1>Notification settings</h1>
+			<p class="page-subtitle">Choose how we tell you about new casework.</p>
+		</div>
 	</header>
 
-	{#if !(data.user?.authenticated ?? $user.authenticated)}
-		<p class="muted">Please <a href="{base}/accounts/google/login/?next={base}/settings">log in</a> to manage settings.</p>
-	{:else if loading}
+	{#if loading}
 		<div class="settings-skeleton" role="status" aria-label="Loading preferences">
 			<Skeleton variant="rect" width="100%" height="4rem" />
 			<Skeleton variant="rect" width="100%" height="4rem" />
 		</div>
 	{:else}
-		<section class="card" aria-label="Notification preferences">
-			<div class="row">
-				<div class="row-text">
-					<div class="row-title">Email notifications</div>
-					<p class="row-help">
-						Receive an email when a teammate logs or updates casework you should know about.
-						We suppress repeat emails within 24 hours, and we never email about deletions.
-					</p>
-				</div>
-				<label class="switch">
-					<input
-						type="checkbox"
-						aria-label="Email notifications"
-						bind:checked={prefs.notify_email}
-					/>
-					<span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-				</label>
-			</div>
+		<section class="prefs" aria-label="Notification preferences">
+			<label class="pref">
+				<input type="checkbox" aria-label="Email notifications" bind:checked={prefs.notify_email} />
+				<span>
+					Email notifications
+					<span class="pref-help">
+						Receive an email when a teammate logs or updates casework you should know about. We suppress
+						repeat emails within 24 hours, and we never email about deletions.
+					</span>
+				</span>
+			</label>
 
-			<div class="row">
-				<div class="row-text">
-					<div class="row-title">In-app notifications</div>
-					<p class="row-help">
-						Show a bell badge and feed of new casework activity. You can still open the
+			<label class="pref">
+				<input type="checkbox" aria-label="In-app notifications" bind:checked={prefs.notify_inapp} />
+				<span>
+					In-app notifications
+					<span class="pref-help">
+						Show a number on the bell and a list of new casework activity. You can still open the
 						notification page even if this is off.
-					</p>
-				</div>
-				<label class="switch">
-					<input
-						type="checkbox"
-						aria-label="In-app notifications"
-						bind:checked={prefs.notify_inapp}
-					/>
-					<span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-				</label>
-			</div>
+					</span>
+				</span>
+			</label>
 
 			{#if error}
 				<div class="error" role="alert">{error}</div>
 			{/if}
 
-			<footer class="actions">
+			<footer class="form-actions">
 				{#if savedAt}
 					<span class="saved">Saved at {savedAt}.</span>
 				{/if}
@@ -124,112 +114,34 @@ import Skeleton from '$lib/Skeleton.svelte';
 			</footer>
 		</section>
 	{/if}
+	{/if}
 </div>
 
 <style>
-	.page-header {
-		margin-bottom: 1.5rem;
-	}
-	.page-title {
-		margin: 0;
-		color: var(--color-primary);
-		font-size: 1.85rem;
-		font-weight: 700;
-		letter-spacing: -0.01em;
-	}
-	.card {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-		padding: 0.5rem 0;
-	}
-	.row {
+	.settings-skeleton {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1.5rem;
-		padding: 1rem 1.25rem;
-		border-top: 1px solid var(--color-border-subtle);
+		flex-direction: column;
+		gap: 0.75rem;
 	}
-	.row:first-child { border-top: 0; }
-	.row-text { flex: 1 1 auto; min-width: 0; }
-	.row-title {
-		font-weight: 600;
-		color: var(--color-text);
-		margin-bottom: 0.25rem;
+	.prefs {
+		max-width: 660px;
 	}
-	.row-help {
+	.pref {
+		display: flex;
+		gap: 0.9rem;
 		margin: 0;
-		color: var(--color-text-muted);
-		font-size: 0.88rem;
-		line-height: 1.5;
-	}
-	.switch {
-		display: inline-flex;
-		align-items: center;
+		padding: 1.25rem 0;
+		border-top: 1px solid var(--color-border-light);
 		cursor: pointer;
-		flex: 0 0 auto;
 	}
-	.switch input {
-		position: absolute;
-		opacity: 0;
-		width: 0;
-		height: 0;
-	}
-	.switch-track {
-		width: 38px;
-		height: 22px;
-		background: var(--color-border-light);
-		border-radius: 11px;
-		position: relative;
-		transition: background var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.switch-thumb {
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 18px;
-		height: 18px;
-		background: white;
-		border-radius: 50%;
-		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
-		transition: transform var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.switch input:checked + .switch-track {
-		background: var(--color-primary);
-	}
-	.switch input:checked + .switch-track .switch-thumb {
-		transform: translateX(16px);
-	}
-	.switch input:focus-visible + .switch-track {
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-	}
-	.actions {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 1rem;
-		padding: 0.85rem 1.25rem;
-		border-top: 1px solid var(--color-border-subtle);
+	.pref-help {
+		display: block;
+		margin-top: 0.2rem;
+		font-weight: 400;
+		color: var(--color-text-muted);
 	}
 	.saved {
 		color: var(--color-success);
-		font-size: 0.85rem;
-	}
-	.error {
-		margin: 0 1.25rem 0.75rem;
-		padding: 0.6rem 0.8rem;
-		background: var(--color-danger);
-		color: var(--color-text-light);
-		border-radius: var(--radius-input);
-		font-size: 0.88rem;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.switch-track,
-		.switch-thumb {
-			transition: none;
-		}
+		font-weight: 700;
 	}
 </style>
