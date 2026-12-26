@@ -7,8 +7,7 @@
 	 *   │  ▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱  ← progress bar                │
 	 *   └──────────────────────────────────────────────────┘
 	 *
-	 * The bar fill is `count / total * 100%` rounded, with a horizontal
-	 * gradient. Pass `total={0}` to suppress the bar.
+	 * The bar fill is `count / total * 100%` rounded. Pass `total={0}` to suppress the bar.
 	 *
 	 * Motion: the count rises into place and the bar grows from the
 	 * left as the card reveals. Both are driven by the card's
@@ -61,29 +60,23 @@
 		column-gap: 0.85rem;
 		row-gap: 0.3rem;
 		align-items: baseline;
-		padding: 0.6rem 1rem;
-		border-bottom: 1px solid var(--color-border-light);
-	}
-	.stat-row:last-child {
-		border-bottom: none;
+		padding: 0.45rem 0;
 	}
 
 	.stat-row-label {
 		grid-column: 1;
 		grid-row: 1;
-		font-size: 0.92rem;
+		font-size: 1rem;
 		color: var(--color-text);
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	.stat-row-count {
 		grid-column: 2;
 		grid-row: 1;
-		font-size: 0.92rem;
+		font-size: 1rem;
 		font-weight: 700;
-		color: var(--color-primary);
+		color: var(--color-text);
 		font-variant-numeric: tabular-nums;
 		line-height: 1;
 		flex: 0 0 auto;
@@ -111,9 +104,9 @@
 		grid-column: 1 / -1;
 		grid-row: 2;
 		display: block;
-		height: 3px;
-		border-radius: 999px;
-		background: var(--color-bg);
+		height: 8px;
+		border-radius: 1px;
+		background: #dfe6e5;
 		overflow: hidden;
 	}
 	/* The bar grows from the left as its card reveals. The fill keeps its
@@ -124,7 +117,6 @@
 		display: block;
 		height: 100%;
 		background: var(--color-primary);
-		border-radius: 999px;
 		transform-origin: left center;
 		transform: scaleX(1);
 		transition: transform var(--motion-duration-grow) var(--motion-ease-editorial);

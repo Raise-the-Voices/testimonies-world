@@ -99,18 +99,18 @@
 		     switched off (`.section-reveal`): a CSS animation outranks
 		     the `[data-reveal]` opacity/transform rules and would pin
 		     the card visible while it is still meant to be hidden. -->
-		<article class="card section section-reveal" use:reveal={{ index: props.revealIndex }}>
+		<article class="section section-reveal" use:reveal={{ index: props.revealIndex }}>
 			{@render sectionBody(props.title, props.meta, props.children)}
 		</article>
 	{:else}
-		<article class="card section">
+		<article class="section">
 			{@render sectionBody(props.title, props.meta, props.children)}
 		</article>
 	{/if}
 {:else if props.variant === 'kpi'}
 	{#if props.href}
 		<a
-			class="card kpi kpi-link"
+			class="kpi kpi-link"
 			href={props.href}
 			aria-label="{props.label}: {displayValue}"
 		>
@@ -119,7 +119,7 @@
 			{#if props.hint}<span class="kpi-hint">{props.hint}</span>{/if}
 		</a>
 	{:else}
-		<div class="card kpi" aria-label="{props.label}: {displayValue}">
+		<div class="kpi" aria-label="{props.label}: {displayValue}">
 			{#if props.loading}
 				<span class="kpi-skeleton" aria-hidden="true"></span>
 			{:else}
@@ -144,133 +144,77 @@
 {/if}
 
 <style>
-	/* === Shared card chrome (section + kpi) ===
-	   Defined once. Variant-specific layout lives below.
-	   NOTE: no `animation` here — the fadeSlideUp entrance animation
-	   was on StatCard (section) only. The old StatTile had no entry
-	   animation. Adding one to KPI tiles would be a visible behavior
-	   change for the dashboard summary row. */
-	.card {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		box-shadow: var(--shadow-card);
-		overflow: hidden;
-		display: flex;
-		flex-direction: column;
-		transition:
-			box-shadow var(--transition-card),
-			border-color var(--transition-card);
-	}
-
-	/* Section-only entrance animation (matches prior StatCard). */
+	/* A section is a heading over a list; a KPI is a number over a link. */
 	.section {
+		min-width: 0;
 		animation: fadeSlideUp var(--motion-duration-enter) var(--motion-ease-editorial) both;
 	}
 	/* The scroll reveal replaces the load-time fade — see the template. */
 	.section-reveal {
 		animation: none;
 	}
-
-	/* === Section variant === */
 	.section-header {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 0.75rem;
-		padding: 1rem 1.25rem 0.6rem 1.25rem;
-		border-bottom: 1px solid var(--color-border-light);
+		gap: 0 0.75rem;
+		margin-bottom: 0.75rem;
 	}
 	.section-header h2 {
-		font-size: 0.78rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
 		margin: 0;
-		color: var(--color-text-muted);
+		font-size: 1.5rem;
 	}
 	.section-meta {
-		font-size: 0.72rem;
+		font-size: 0.94rem;
 		color: var(--color-text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.05rem;
-		white-space: nowrap;
 	}
 
-	/* === KPI variant === */
 	.kpi {
-		padding: 1.1rem 1.25rem;
-		gap: 0.25rem;
+		display: flex;
+		flex-direction: column;
 		min-width: 0;
-	}
-	.kpi-link {
-		text-decoration: none;
 		color: inherit;
-	}
-	.kpi-link:hover {
-		box-shadow: var(--shadow-card-hover);
-		border-color: var(--color-primary-light);
-	}
-	.kpi-link:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
+		text-decoration: none;
 	}
 	.kpi-value {
-		font-size: 1.75rem;
+		font-family: var(--font-serif);
+		font-size: 2.4rem;
 		font-weight: 700;
-		color: var(--color-primary);
-		line-height: 1.1;
-		font-variant-numeric: tabular-nums;
+		line-height: 1.15;
 	}
 	.kpi-label {
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
+		font-weight: 700;
+	}
+	.kpi-link .kpi-label {
+		color: var(--color-primary);
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+	}
+	.kpi-link:hover .kpi-label {
+		color: var(--color-primary-deep);
 	}
 	.kpi-hint {
-		font-size: 0.78rem;
+		font-size: 0.94rem;
 		color: var(--color-text-muted);
-		line-height: 1.3;
-		margin-top: 0.15rem;
 	}
 	.kpi-skeleton {
 		display: block;
 		width: 60%;
-		height: 1.75rem;
+		height: 2.4rem;
 		background: var(--skeleton-bg);
-		border-radius: 4px;
+		border-radius: var(--radius-card);
 		animation: skeleton-shimmer var(--motion-duration-shimmer) var(--motion-ease-loop) infinite;
 	}
 
-	/* === Skeleton variant ===
-	   Inline stats-bar geometry — no chrome. Matches the prior
-	   SkeletonStatItem layout pixel-for-pixel. */
 	.skeleton-row {
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		padding: 0.25rem 0.5rem;
-	}
-	.skeleton-number {
-		font-size: 1.5rem;
-		line-height: 1.1;
-	}
-	.skeleton-label {
-		font-size: 0.78rem;
-		margin-top: 0.15rem;
 	}
 
-	/* === Reduced-motion === */
 	@media (prefers-reduced-motion: reduce) {
 		.section {
 			animation: none;
-		}
-		.card {
-			transition: none;
-		}
-		.kpi-link:hover {
-			box-shadow: var(--shadow-card);
 		}
 		.kpi-skeleton {
 			animation: none;
