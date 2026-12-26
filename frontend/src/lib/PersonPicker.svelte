@@ -19,7 +19,7 @@
       `excludeIds` hides rows (e.g. the case you're linking from).
     - Keyboard nav: ArrowDown / ArrowUp / Enter / Escape.
     - Selected value rendered as a removable badge ("Asma Khan
-      · Pakistan ✕"). Click ✕ to clear.
+      · Pakistan ×"). Click × to clear.
     - ARIA combobox pattern: input is the combobox, options live
       in role="listbox", each option has aria-selected.
 
@@ -278,17 +278,17 @@
 	}
 </script>
 
-<div class="person-picker" data-testid="person-picker">
-	<label for={inputId} class="person-picker-label">
+<div class="field picker" data-testid="person-picker">
+	<label for={inputId}>
 		{label}
-		<span class="person-picker-hint">Type to search by name or country</span>
+		<span class="field-help">Type to search by name or country</span>
 	</label>
 
 	{#if selected && !open}
-		<div class="selected-badge" role="status">
-			<span class="badge-name">{selected.name}</span>
+		<div class="chip" role="status">
+			<strong>{selected.name}</strong>
 			{#if selected.country || selected.current_status}
-				<span class="badge-meta">
+				<span class="chip-meta">
 					{#if selected.country}{selected.country}{/if}
 					{#if selected.country && selected.current_status} · {/if}
 					{#if selected.current_status}{selected.current_status}{/if}
@@ -296,12 +296,12 @@
 			{/if}
 			<button
 				type="button"
-				class="clear-btn"
+				class="chip-remove"
 				onclick={clear}
 				disabled={disabled}
 				aria-label="Clear selection"
 			>
-				✕
+				×
 			</button>
 		</div>
 	{:else}
@@ -331,18 +331,18 @@
 			<ul
 				id={`${inputId}-listbox`}
 				role="listbox"
-				class="options"
+				class="picker-options"
 				bind:this={listEl}
 				transition:drop
 			>
 				{#if loading && options.length === 0}
-					<li class="loading" aria-busy="true">Loading…</li>
+					<li class="picker-note" aria-busy="true">Loading…</li>
 				{/if}
 				{#if !loading && query.trim().length >= MIN_SEARCH_LENGTH && options.length === 0}
-					<li class="empty">No matches.</li>
+					<li class="picker-note">No matches.</li>
 				{/if}
 				{#if query.trim().length > 0 && query.trim().length < MIN_SEARCH_LENGTH}
-					<li class="empty">Keep typing — {MIN_SEARCH_LENGTH}+ characters.</li>
+					<li class="picker-note">Keep typing — {MIN_SEARCH_LENGTH}+ characters.</li>
 				{/if}
 				{#each options as opt, i (opt.id)}
 					<li
@@ -350,16 +350,16 @@
 						role="option"
 						data-index={i}
 						aria-selected={i === highlight}
-						class="option"
+						class="picker-option"
 						class:highlight={i === highlight}
 						onmousedown={(e) => {
 							e.preventDefault();
 							pick(opt);
 						}}
 					>
-						<span class="opt-name">{opt.name}</span>
+						<strong>{opt.name}</strong>
 						{#if opt.country || opt.current_status}
-							<span class="opt-meta">
+							<span class="chip-meta">
 								{#if opt.country}{opt.country}{/if}
 								{#if opt.country && opt.current_status} · {/if}
 								{#if opt.current_status}{opt.current_status}{/if}
@@ -371,139 +371,3 @@
 		{/if}
 	{/if}
 </div>
-
-<style>
-	.person-picker {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-
-	.person-picker-label {
-		display: flex;
-		flex-direction: column;
-		gap: 0.15rem;
-		font-size: 0.85rem;
-		font-weight: 600;
-		color: var(--color-text, #222);
-	}
-
-	.person-picker-hint {
-		font-size: 0.72rem;
-		font-weight: 400;
-		color: var(--color-text-muted, #666);
-	}
-
-	input[type='text'] {
-		font: inherit;
-		padding: 0.55rem 0.7rem;
-		border: 1px solid var(--color-border, #ccc);
-		border-radius: var(--radius-input, 6px);
-		background: var(--color-bg-white, #fff);
-		color: var(--color-text, #222);
-		width: 100%;
-		box-sizing: border-box;
-	}
-
-	input[type='text']:focus-visible {
-		outline: 2px solid var(--color-primary, #256);
-		outline-offset: 1px;
-		border-color: var(--color-primary, #256);
-	}
-
-	.options {
-		position: absolute;
-		top: calc(100% + 0.25rem);
-		left: 0;
-		right: 0;
-		margin: 0;
-		padding: 0.25rem 0;
-		list-style: none;
-		background: var(--color-bg-white, #fff);
-		border: 1px solid var(--color-border, #ccc);
-		border-radius: var(--radius-input, 6px);
-		box-shadow: var(--shadow-card, 0 4px 12px rgba(0, 0, 0, 0.08));
-		max-height: 18rem;
-		overflow-y: auto;
-		z-index: 30;
-	}
-
-	.option {
-		display: flex;
-		flex-direction: column;
-		gap: 0.1rem;
-		padding: 0.5rem 0.7rem;
-		cursor: pointer;
-		user-select: none;
-	}
-
-	.option.highlight,
-	.option:hover {
-		background: var(--color-section-bg, #f5f5f5);
-	}
-
-	.option[aria-selected='true'] {
-		background: var(--color-primary-light, #dde5ff);
-	}
-
-	.opt-name {
-		font-weight: 600;
-		color: var(--color-text, #222);
-	}
-
-	.opt-meta {
-		font-size: 0.78rem;
-		color: var(--color-text-muted, #666);
-	}
-
-	.loading,
-	.empty {
-		padding: 0.6rem 0.7rem;
-		color: var(--color-text-muted, #666);
-		font-size: 0.85rem;
-		font-style: italic;
-	}
-
-	.selected-badge {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.55rem 0.7rem;
-		background: var(--color-section-bg, #f5f5f5);
-		border: 1px solid var(--color-border-light, #e0e0e0);
-		border-radius: var(--radius-input, 6px);
-	}
-
-	.badge-name {
-		font-weight: 700;
-		color: var(--color-text, #222);
-	}
-
-	.badge-meta {
-		font-size: 0.8rem;
-		color: var(--color-text-muted, #666);
-	}
-
-	.clear-btn {
-		margin-left: auto;
-		background: transparent;
-		border: none;
-		font-size: 1rem;
-		line-height: 1;
-		padding: 0.2rem 0.5rem;
-		cursor: pointer;
-		color: var(--color-text-muted, #666);
-		border-radius: var(--radius-input, 4px);
-	}
-
-	.clear-btn:hover:not(:disabled) {
-		background: var(--color-bg-white, #fff);
-		color: var(--color-danger, #c00);
-	}
-
-	.clear-btn:focus-visible {
-		outline: 2px solid var(--color-primary, #256);
-		outline-offset: 1px;
-	}
-</style>
