@@ -87,7 +87,7 @@
 		<div class="status-transition-headline">
 			<span class="status-transition-prefix">Status changed from</span>
 			<StatusBadge status={parsed.prev} />
-			<span class="status-transition-arrow" aria-hidden="true">→</span>
+			<span class="status-transition-arrow" aria-hidden="true">➔</span>
 			<StatusBadge status={parsed.current} />
 		</div>
 		<div class="status-transition-meta">

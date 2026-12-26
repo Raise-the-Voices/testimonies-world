@@ -443,7 +443,7 @@
 		     ============================================================ -->
 		{#if !personProp}
 			<fieldset class="form-section">
-				<legend id="rf-sec-case" class="form-section-title">Case</legend>
+				<legend class="form-section-title">Case</legend>
 				<p class="form-section-desc">
 					Reports belong to a case (a Person). Pick one before
 					filling in the rest.
@@ -466,7 +466,7 @@
 		     Source information
 		     ============================================================ -->
 		<fieldset class="form-section">
-			<legend id="rf-sec-source" class="form-section-title">Source information</legend>
+			<legend class="form-section-title">Source information</legend>
 			<p class="form-section-desc">Who reported this, and how reliable is the source?</p>
 
 			<div class="grid-2">
@@ -550,7 +550,7 @@
 		     Event timeline & location
 		     ============================================================ -->
 		<fieldset class="form-section">
-			<legend id="rf-sec-event" class="form-section-title">Event timeline and location</legend>
+			<legend class="form-section-title">Event timeline &amp; location</legend>
 			<p class="form-section-desc">
 				When did it happen, and where? Leave the end date blank for a single-day event.
 			</p>
@@ -569,7 +569,7 @@
 				</div>
 
 				<div class="field">
-					<label for="rf-date-end">End date <span class="optional-mark">optional</span></label>
+					<label for="rf-date-end">End date <span class="optional-mark">(optional)</span></label>
 					<input
 						id="rf-date-end"
 						type="date"
@@ -585,7 +585,7 @@
 
 				<div class="field field-full">
 					<label for="rf-location">
-						Location <span class="optional-mark">optional</span>
+						Location <span class="optional-mark">(optional)</span>
 					</label>
 					<input
 						id="rf-location"
@@ -608,7 +608,7 @@
 		     Report details (narrative + reasons)
 		     ============================================================ -->
 		<fieldset class="form-section">
-			<legend id="rf-sec-report" class="form-section-title">Report details</legend>
+			<legend class="form-section-title">Report details</legend>
 			<p class="form-section-desc">What happened, in your own words. Be specific.</p>
 			<div class="field-stack">
 
@@ -637,7 +637,7 @@
 			<div class="grid-2">
 				<div class="field">
 					<label for="rf-suspected">
-						Suspected reason <span class="optional-mark">optional</span>
+						Suspected reason <span class="optional-mark">(optional)</span>
 					</label>
 					<textarea
 						id="rf-suspected"
@@ -651,7 +651,7 @@
 
 				<div class="field">
 					<label for="rf-official">
-						Official reason <span class="optional-mark">optional</span>
+						Official reason <span class="optional-mark">(optional)</span>
 					</label>
 					<textarea
 						id="rf-official"
@@ -670,7 +670,7 @@
 		     Privacy — controls whether the report is publicly visible
 		     ============================================================ -->
 		<fieldset class="form-section">
-			<legend id="rf-sec-privacy" class="form-section-title">Privacy</legend>
+			<legend class="form-section-title">Privacy</legend>
 			<p class="form-section-desc">
 				Private reports are hidden from the public case page. Volunteers and
 				advocates can still see them when logged in.
@@ -695,7 +695,7 @@
 		     ============================================================ -->
 		{#if !isEdit}
 			<fieldset class="form-section">
-				<legend id="rf-sec-sources" class="form-section-title">Sources</legend>
+				<legend class="form-section-title">Sources <span class="count-pill">{sourceEntries.length}</span></legend>
 				<p class="form-section-desc">
 					Add additional sources backing this report — each witness,
 					news article, or supporting document gets its own entry
@@ -715,7 +715,7 @@
 		     ============================================================ -->
 		{#if !isEdit}
 			<fieldset class="form-section">
-				<legend id="rf-sec-media" class="form-section-title">Media</legend>
+				<legend class="form-section-title">Media <span class="count-pill">{mediaEntries.length}</span></legend>
 				<p class="form-section-desc">
 					Attach supporting evidence — photos, documents, videos,
 					or external links. Each item gets its own visibility
@@ -739,6 +739,14 @@
 				to the best of your knowledge.
 			</p>
 			
+				{#if onCancel}
+					<button
+						type="button"
+						class="btn btn-secondary"
+						onclick={handleCancel}
+						disabled={saving || disabled}
+					>Cancel</button>
+				{/if}
 				<button
 					type="submit"
 					class="btn btn-primary"
@@ -751,14 +759,6 @@
 						{effectiveSubmitLabel}
 					{/if}
 				</button>
-				{#if onCancel}
-					<button
-						type="button"
-						class="btn btn-secondary"
-						onclick={handleCancel}
-						disabled={saving || disabled}
-					>Cancel</button>
-				{/if}
 			</footer>
 	</form>
 {/if}

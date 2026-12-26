@@ -17,7 +17,6 @@
 -->
 <script lang="ts">
 	import { base } from '$app/paths';
-	import FormOutline from '$lib/FormOutline.svelte';
 	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -131,36 +130,28 @@
 	</div>
 {:else if !isVolunteer(currentUser)}
 	<LoginRequired
-		title="Add a report"
 		message="You must be logged in as a volunteer to add reports."
 		next="/persons/{page.params.id}/report"
 	/>
 {:else if person}
 	<header class="form-header">
-		<a class="back-link" href="{base}/persons/{person.id}">Back to {person.name}</a>
+		<p class="breadcrumb">
+			<a href="{base}/persons/{person.id}">{person.name}</a>
+			<span aria-hidden="true">›</span>
+			<span>{isEdit ? 'Edit report' : 'Add report'}</span>
+		</p>
 		<h1>{isEdit ? 'Edit report' : 'Add a report'}</h1>
 		<p class="form-intro">
 			{isEdit
-				? 'Only the author, an advocate, or staff can edit a report.'
-				: 'What happened, when and where. Only the narrative is required.'}
+				? 'Update the report below. Only the author, an advocate, or staff can edit a report.'
+				: 'Reports are chronological updates — what happened, when, and where. The more detail, the stronger the case. Required fields are marked with'}
+			{#if !isEdit}
+				<span class="required-mark" aria-hidden="true">*</span>.
+			{/if}
 		</p>
 	</header>
 
-	<div class="form-layout">
-		<FormOutline
-			sections={[
-				['rf-sec-source', 'Source information'],
-				['rf-sec-event', 'Event timeline and location'],
-				['rf-sec-report', 'Report details'],
-				['rf-sec-privacy', 'Privacy'],
-				...(isEdit
-					? []
-					: ([
-							['rf-sec-sources', 'Sources'],
-							['rf-sec-media', 'Media'],
-						] as [string, string][])),
-			]}
-		/>
+	<div class="form-narrow">
 		<ReportForm {person} {reportId} {onSuccess} {onCancel} />
 	</div>
 {/if}

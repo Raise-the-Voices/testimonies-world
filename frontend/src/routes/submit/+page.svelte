@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import FormOutline from '$lib/FormOutline.svelte';
 	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { beforeNavigate, goto, invalidateAll } from '$app/navigation';
 	import { onMount } from 'svelte';
@@ -131,7 +130,7 @@
 	// Re-added — was lost in the script-block rewrite above.
 	let summaryNarrative = $state('');
 
-	// Initial report fields
+	// Initial Report fields
 	let sourceType = $state('firsthand');
 	let sourceAttribution = $state('');
 	let reporterName = $state('');
@@ -886,17 +885,13 @@
 <div>
 	{#if !isVolunteer(currentUser)}
 		<LoginRequired
-			title="Submit a case"
 			message="You must be logged in as a volunteer to submit cases."
 			next="/submit"
 		/>
 	{:else}
 		<header class="form-header">
-			<h1>Submit a case</h1>
-			<p class="form-intro">
-				Tell us what you know. Only a name, a country and what happened are needed. The rest can
-				wait.
-			</p>
+			<div class="form-title-row">
+				<h1>Submit a Case</h1>
 			<div class="draft-status">
 								<!-- Draft status pill. Three states:
 				     - error:  "Could not save draft" (localStorage failed)
@@ -939,6 +934,12 @@
 					</button>
 				{/if}
 			</div>
+			</div>
+			<p class="form-intro">
+				Document someone facing oppression. Only <em>name</em>, <em>country</em>, and an
+				<em>initial narrative</em> are required — every other field can be filled in later as more is
+				known.
+			</p>
 		</header>
 
 		{#if formError}
@@ -1002,34 +1003,15 @@
 			</div>
 		{/if}
 
-		<div class="form-layout">
-		<FormOutline
-			sections={[
-				['sec-person', 'Person information'],
-				['sec-case-details', 'Case details'],
-				['sec-privacy', 'Privacy'],
-				['sec-verify', 'Verification and publication'],
-				['sec-summary', 'Summary and categories'],
-				['sec-report', 'Initial report'],
-				['sec-sources', 'Sources'],
-				['sec-media', 'Media'],
-			]}
-		>
-			<div class="notice-dark">
-				<h2>What the public sees</h2>
-				<p>Name, country, region, status and what happened.</p>
-				<h2>What stays private</h2>
-				<p>Anything marked with a lock, such as the exact address, medical notes and who reported it.</p>
-			</div>
-		</FormOutline>
+		<div class="form-narrow">
 		<svelte:boundary
 			onerror={(e) => console.error('[submit] form section failed:', e)}
 		>
 		<form onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} novalidate>
-			<!-- ============== Section 1: Person information ============== -->
+			<!-- ============== Section 1: Person Information ============== -->
 			<section class="form-section" aria-labelledby="sec-person">
 				<h2 id="sec-person" class="form-section-title">
-					Person information
+					Person Information
 				</h2>
 				<p class="form-section-desc">Basic identifying details about the person.</p>
 
@@ -1077,7 +1059,7 @@
 					<!-- Legal name -->
 					<div class="field">
 						<label for="legal_name">
-							Legal name <span class="optional-mark">optional</span>
+							Legal name <span class="optional-mark">(optional)</span>
 						</label>
 						<input
 							id="legal_name"
@@ -1100,7 +1082,7 @@
 					<!-- Aliases — tag input, comma-joined on submit -->
 					<div class="field field-full" class:has-error={errors.aliases}>
 						<label for="aliases-input">
-							Aliases <span class="optional-mark">optional</span>
+							Aliases <span class="optional-mark">(optional)</span>
 						</label>
 						<!-- Hidden input lets users submit tags via Enter or comma.
 						     We don't bind this to state — we read from aliasesRaw on save. -->
@@ -1159,7 +1141,7 @@
 					<!-- Occupation / profession (Section B). Optional. -->
 					<div class="field">
 						<label for="occupation">
-							Profession or occupation <span class="optional-mark">optional</span>
+							Profession / Occupation <span class="optional-mark">(optional)</span>
 						</label>
 						<input
 							id="occupation"
@@ -1182,25 +1164,25 @@
 					</div>
 
 					<div class="field">
-						<label for="status">Current status</label>
+						<label for="status">Current Status</label>
 						<select id="status" bind:value={currentStatus}>
 							<option value="unknown" disabled hidden>Select current status…</option>
 							<option value="detained">Detained</option>
 							<option value="disappeared">Disappeared</option>
-							<option value="restricted_movement">Restricted movement</option>
+							<option value="restricted_movement">Restricted Movement</option>
 							<option value="released">Released</option>
 							<option value="deceased">Deceased</option>
 							<option value="stateless">Stateless</option>
-							<option value="rights_restricted">Rights restricted</option>
+							<option value="rights_restricted">Rights Restricted</option>
 						</select>
 					</div>
 
 					<div class="field">
-						<label for="medical">Medical status</label>
+						<label for="medical">Medical Status</label>
 						<select id="medical" bind:value={medicalStatus}>
 							<option value="unknown">Unknown</option>
 							<option value="healthy">Healthy</option>
-							<option value="health_concerns">Health concerns</option>
+							<option value="health_concerns">Health Concerns</option>
 							<option value="critical">Critical</option>
 							<option value="deceased">Deceased</option>
 						</select>
@@ -1209,7 +1191,7 @@
 					<div class="field">
 						<label for="rough_location">
 							Location
-							<span class="optional-mark">public</span>
+							<span class="optional-mark">(public)</span>
 						</label>
 						<input
 							id="rough_location"
@@ -1221,8 +1203,8 @@
 
 					<div class="field">
 						<label for="precise_location">
-							Precise location
-							<span class="private-mark"><Icon name="lock" size={15} /> private</span>
+							Precise Location
+							<span class="private-mark"><Icon name="lock" size={15} /> (private)</span>
 						</label>
 						<input
 							id="precise_location"
@@ -1233,7 +1215,7 @@
 					</div>
 
 					<div class="field">
-						<label for="last_known_date">Last known date</label>
+						<label for="last_known_date">Last Known Date</label>
 						<input
 							id="last_known_date"
 							type="month"
@@ -1268,7 +1250,7 @@
 					     the precise DOB; this is what gets persisted. -->
 					<div class="field" class:has-error={!!errors.age_at_incident}>
 						<label for="age_at_incident">
-							Age at incident <span class="optional-mark">optional</span>
+							Age at incident <span class="optional-mark">(optional)</span>
 						</label>
 						<input
 							id="age_at_incident"
@@ -1296,7 +1278,7 @@
 					<!-- Quality tier — evidence reliability rating -->
 					<div class="field">
 						<label for="quality_tier">
-							Evidence tier <span class="optional-mark">optional</span>
+							Evidence tier <span class="optional-mark">(optional)</span>
 						</label>
 						<select id="quality_tier" bind:value={qualityTier}>
 							<option value={''}>Not yet rated</option>
@@ -1310,7 +1292,7 @@
 					<!-- Profile image upload -->
 					<div class="field field-full" class:has-error={errors.profile_image}>
 						<label for="profile_image">
-							Profile image <span class="optional-mark">optional</span>
+							Profile image <span class="optional-mark">(optional)</span>
 						</label>
 						<div class="profile-image-row">
 							{#if profileImagePreview}
@@ -1351,14 +1333,14 @@
 				</div>
 			</section>
 
-			<!-- ============== Section 1c: Case details ============== -->
+			<!-- ============== Section 1c: Case Details ============== -->
 			<!-- The case_id is server-generated (Person.case_id is a
 			     UUIDField with default=uuid.uuid4 + editable=False), so
 			     the volunteer never types it. We surface it here so
 			     they have a moment to copy it after submit. -->
 			<section class="form-section" aria-labelledby="sec-case-details">
 				<h2 id="sec-case-details" class="form-section-title">
-					Case details
+					Case Details
 				</h2>
 				<p class="form-section-desc">
 					A unique Case ID is auto-generated when you save. Save it
@@ -1401,7 +1383,7 @@
 					<div class="field" class:has-error={errors.medical_notes}>
 						<label for="medical_notes">
 							Medical notes
-							<span class="private-mark"><Icon name="lock" size={15} /> private</span>
+							<span class="private-mark"><Icon name="lock" size={15} /> (private)</span>
 						</label>
 						<textarea
 							id="medical_notes"
@@ -1426,7 +1408,7 @@
 
 			<!-- ============== Section 1c: Verification & publication ============== -->
 			<section class="form-section" aria-labelledby="sec-verify">
-				<h2 id="sec-verify" class="form-section-title">Verification and publication</h2>
+				<h2 id="sec-verify" class="form-section-title">Verification &amp; publication</h2>
 				<p class="form-section-desc">
 					Where did this case come from, and who should see it?
 				</p>
@@ -1434,7 +1416,7 @@
 				<div class="form-grid">
 					<div class="field" class:has-error={errors.authoritative_source}>
 						<label for="authoritative_source">
-							Authoritative source <span class="optional-mark">optional</span>
+							Authoritative source <span class="optional-mark">(optional)</span>
 						</label>
 						<input
 							id="authoritative_source"
@@ -1456,7 +1438,7 @@
 
 					<div class="field" class:has-error={errors.authoritative_url}>
 						<label for="authoritative_url">
-							Source URL <span class="optional-mark">optional</span>
+							Source URL <span class="optional-mark">(optional)</span>
 						</label>
 						<input
 							id="authoritative_url"
@@ -1500,13 +1482,13 @@
 			<!-- ============== Section 2: Summary & Categories ============== -->
 			<section class="form-section" aria-labelledby="sec-summary">
 				<h2 id="sec-summary" class="form-section-title">
-					Summary and categories
+					Summary &amp; Categories
 				</h2>
 				<p class="form-section-desc">A short overview and the categories that apply to this case.</p>
 
 				<div class="field-stack">
 					<div class="field">
-						<label for="summary">Summary</label>
+						<label for="summary">Summary Narrative</label>
 						<textarea
 							id="summary"
 							bind:value={summaryNarrative}
@@ -1542,14 +1524,14 @@
 			<!-- ============== Section 3: Initial Report ============== -->
 			<section class="form-section" aria-labelledby="sec-report">
 				<h2 id="sec-report" class="form-section-title">
-					Initial report
+					Initial Report
 				</h2>
 				<p class="form-section-desc">The first testimony or report about this person — what happened, and what's known.</p>
 
 				<div class="field-stack">
 				<div class="form-grid">
 					<div class="field">
-						<label for="source_type">Source type</label>
+						<label for="source_type">Source Type</label>
 						<select id="source_type" bind:value={sourceType}>
 							<option value="firsthand" disabled hidden>Select source type…</option>
 							<option value="firsthand">Firsthand</option>
@@ -1561,8 +1543,8 @@
 
 					<div class="field">
 						<label for="source_attr">
-							Source attribution
-							<span class="optional-mark">public</span>
+							Source Attribution
+							<span class="optional-mark">(public)</span>
 						</label>
 						<input
 							id="source_attr"
@@ -1574,8 +1556,8 @@
 
 					<div class="field">
 						<label for="reporter_name">
-							Reporter name
-							<span class="private-mark"><Icon name="lock" size={15} /> private</span>
+							Reporter Name
+							<span class="private-mark"><Icon name="lock" size={15} /> (private)</span>
 						</label>
 						<input
 							id="reporter_name"
@@ -1588,8 +1570,8 @@
 
 					<div class="field">
 						<label for="reporter_contact">
-							Reporter contact
-							<span class="private-mark"><Icon name="lock" size={15} /> private</span>
+							Reporter Contact
+							<span class="private-mark"><Icon name="lock" size={15} /> (private)</span>
 						</label>
 						<input
 							id="reporter_contact"
@@ -1601,12 +1583,12 @@
 					</div>
 
 					<div class="field">
-						<label for="report_date">Date of event</label>
+						<label for="report_date">Date of Event</label>
 						<input id="report_date" type="date" bind:value={reportDateStart} />
 					</div>
 
 					<div class="field">
-						<label for="report_location">Event location</label>
+						<label for="report_location">Event Location</label>
 						<input id="report_location" bind:value={reportRoughLocation} placeholder="Where the event took place" />
 					</div>
 				</div>
@@ -1651,7 +1633,7 @@
 
 					<div class="form-grid">
 						<div class="field">
-							<label for="suspected_reason">Suspected reason</label>
+							<label for="suspected_reason">Suspected Reason</label>
 							<textarea
 								id="suspected_reason"
 								bind:value={suspectedReason}
@@ -1661,7 +1643,7 @@
 						</div>
 
 						<div class="field">
-							<label for="official_reason">Official reason</label>
+							<label for="official_reason">Official Reason</label>
 							<textarea
 								id="official_reason"
 								bind:value={officialReason}
@@ -1727,7 +1709,7 @@
 						<span class="spinner" aria-hidden="true"></span>
 						Saving…
 					{:else}
-						Submit case
+						Submit Case
 					{/if}
 				</button>
 			</div>
@@ -1749,6 +1731,12 @@
 
 
 <style>
+	.form-title-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1.25rem;
+	}
 	.draft-status {
 		display: flex;
 		flex-wrap: wrap;

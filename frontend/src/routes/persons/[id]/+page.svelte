@@ -652,21 +652,18 @@
 </svelte:head>
 
 {#if loading}
-	<div aria-busy="true" role="status" aria-label="Loading case">
-		<div class="case-hero full-bleed">
-			<div class="portrait case-portrait"></div>
-			<div class="case-intro">
-				<Skeleton variant="text" width="60%" height="3rem" />
-				<Skeleton variant="badge" width="8rem" height="1.5rem" />
-				<Skeleton variant="text-block" lines={4} />
-			</div>
+	<div class="case-columns" aria-busy="true" role="status" aria-label="Loading case">
+		<div class="case-main">
+			<div class="section-head"><h2>Summary</h2></div>
+			<Skeleton variant="text-block" lines={4} />
+			<div class="section-head"><h2>Reports</h2></div>
+			<Skeleton variant="rect" height="6rem" />
+			<div class="section-head"><h2>Media</h2></div>
+			<Skeleton variant="rect" height="6rem" />
 		</div>
-		<div class="case-columns">
-			<div class="case-main">
-				<Skeleton variant="rect" height="6rem" />
-				<Skeleton variant="rect" height="6rem" />
-			</div>
-			<div class="case-aside"><Skeleton variant="text-block" lines={6} /></div>
+		<div class="case-aside">
+			<div class="portrait case-portrait"></div>
+			<Skeleton variant="text-block" lines={6} />
 		</div>
 	</div>
 {:else if error}
@@ -675,91 +672,67 @@
 		<button type="button" class="btn btn-secondary" onclick={load}>Retry</button>
 	</div>
 {:else if person}
-	<!-- The person first: portrait, name, status, then their story. -->
-	<section class="case-hero full-bleed">
-		<div class="portrait case-portrait">
-			<!-- Shown when there is no photo, or when the photo fails to load. -->
-			<span class="portrait-name" aria-hidden="true">{person.name}</span>
-			{#if person.profile_image_url}
-				<MediaImage
-					src={person.profile_image_url}
-					alt={person.name}
-					class="profile-photo"
-					loading="eager"
-					fetchpriority="high"
-					decoding="sync"
-					width="380"
-					height="456"
-				/>
-			{/if}
-		</div>
-
-		<div class="case-intro">
-			<div>
-				<h1>{person.name}</h1>
-				{#if person.legal_name}
-					<p class="muted">Legal name: {person.legal_name}</p>
-				{/if}
-				{#if person.aliases}
-					<p class="muted">{person.aliases}</p>
-				{/if}
-			</div>
-			<div class="case-status"><StatusBadge status={person.current_status} /></div>
-			<!-- "What changed?": only renders when the history holds a
-			     current_status change. The full history is further down. -->
-			{#if person.status_history && person.status_history.length > 0}
-				<StatusTransitionBanner events={person.status_history} />
-			{/if}
-			{#if person.summary_narrative}
-				<div class="summary-narrative">
-					{#each paragraphs(person.summary_narrative) as para, i (i)}
-						<p>
-							{#each scanNarrativeDates(para) as part, j (j)}
-								{#if part.kind === 'date'}
-									<strong class="summary-date">{part.value}</strong>
-								{:else}
-									{part.value}
-								{/if}
-							{/each}
-						</p>
-					{/each}
-				</div>
-			{/if}
+	<div class="case-columns">
+		<!-- Main content (reports, media) -->
+		<div class="case-main">
 			<div class="case-actions">
-				<button type="button" class="btn" onclick={() => (caseCardOpen = true)}>Case card</button>
 				{#if isVolunteer(currentUser)}
 					<CaseAdoption personId={person.id} />
 				{/if}
+				<button
+					type="button"
+					class="btn"
+					onclick={() => (caseCardOpen = true)}
+				>
+					<Icon name="file-text" size={16} />
+					<span>Case card</span>
+				</button>
 			</div>
-			{#if isVolunteer(currentUser)}
-				<!-- Edit and Delete are siblings: never nest a <button>
-				     inside an <a>. -->
-				<div class="team-actions">
-					<a
-						href="{base}/persons/{person.id}/edit"
-						class="link-btn">Edit case</a
-					>
-					{#if isAdvocate(currentUser) && isDisappearance}
-						<a href="{base}/un-files/{person.id}" class="link-btn">UN file</a>
+			{#if person.summary_narrative}
+				<div class="section-head">
+					<h2>Summary</h2>
+				</div>
+				<div use:reveal>
+						<div class="summary-narrative">
+							{#each paragraphs(person.summary_narrative) as para, i (i)}
+								<p>
+									{#each scanNarrativeDates(para) as part, j (j)}
+										{#if part.kind === 'date'}
+											<strong class="summary-date">{part.value}</strong>
+										{:else}
+											{part.value}
+										{/if}
+									{/each}
+								</p>
+							{/each}
+						</div>
+					{#if person.authoritative_source}
+						<div class="source-row">
+							<span class="muted">Source:</span>
+							{#if person.authoritative_url}
+								<a
+									href={person.authoritative_url}
+									target="_blank"
+									rel="noopener noreferrer"
+									
+								>
+									<span>{person.authoritative_source}</span>
+									<span  aria-hidden="true">↗</span>
+								</a>
+							{:else}
+								<span>{person.authoritative_source}</span>
+							{/if}
+						</div>
 					{/if}
-					<button
-						type="button"
-						class="link-btn link-btn-danger"
-						onclick={startPersonDelete}
-					>Delete case</button>
 				</div>
 			{/if}
-		</div>
-	</section>
 
-	<div class="case-columns">
-		<div class="case-main">
 			<div class="section-head">
 				<h2>Reports ({person.reports?.length || 0})</h2>
 				{#if isVolunteer(currentUser)}
 					<a
 						href="{base}/persons/{person.id}/report"
-						class="section-link">Add report</a
+						class="btn btn-secondary">Add Report</a
 					>
 				{/if}
 			</div>
@@ -797,7 +770,7 @@
 										aria-label="Edit report: {title}"
 										title="Edit"
 									>
-										Edit
+										<Icon name="pencil-fill" size={18} filled />
 									</a>
 									<button
 										type="button"
@@ -806,7 +779,7 @@
 										title="Delete"
 										onclick={() => startReportDelete(report)}
 									>
-										Delete
+										<Icon name="trash-fill" size={18} filled />
 									</button>
 								</div>
 							{/if}
@@ -814,7 +787,7 @@
 						{#if open}
 							<div id="report-body-{report.id}" class="report-card-body" transition:expand>
 								{#if report.rough_location}
-									<p class="muted">Location: {sanitizeText(report.rough_location)}</p>
+									<p class="small muted">Location: {sanitizeText(report.rough_location)}</p>
 								{/if}
 								<p class="report-card-narrative">
 									{#each scanNarrative(report.narrative) as part, i (i)}
@@ -849,11 +822,16 @@
 			{/if}
 
 			<div class="section-head">
-				<h2>Links and media{#if mediaList.length > 0}{' '}({mediaList.length}){/if}</h2>
+				<h2>
+					Media
+					{#if mediaList.length > 0}
+						<span class="count-pill" aria-label="{mediaList.length} items">{mediaList.length}</span>
+					{/if}
+				</h2>
 				{#if isVolunteer(currentUser) && person}
 					<button
 						type="button"
-						class="link-btn"
+						class="btn btn-secondary"
 						title="Add media link — paste a URL"
 						aria-label="Add media link"
 						onclick={openUpload}
@@ -877,7 +855,7 @@
 				<div class="media-empty">
 					<p class="muted">
 						{isVolunteer(currentUser)
-							? 'No media attached yet. Use "Add media link" to paste a link to external evidence.'
+							? 'No media attached yet. Click "+ Add media link" to paste a link to external evidence.'
 							: 'No media attached yet.'}
 					</p>
 				</div>
@@ -893,7 +871,7 @@
 								title={media.description || media.url}
 							>
 								<span class="media-item-domain">{domainOf(media.url ?? '')}</span>
-								
+								<span aria-hidden="true">↗</span>
 							</a>
 							<div class="media-item-body">
 								<span class="media-item-visibility visibility-{media.visibility}">
@@ -911,7 +889,7 @@
 											title="Edit"
 											onclick={() => openEdit(media)}
 										>
-											Edit
+											<Icon name="pencil-fill" size={18} filled />
 										</button>
 										<button
 											type="button"
@@ -920,7 +898,7 @@
 											title="Delete"
 											onclick={() => startDelete(media)}
 										>
-											Delete
+											<Icon name="trash-fill" size={18} filled />
 										</button>
 									</div>
 								{/if}
@@ -931,85 +909,142 @@
 			{/if}
 		</div>
 
+		<!-- Sidebar -->
 		<aside class="case-aside">
-			<section class="aside-section">
-				<h2>About {person.name}</h2>
-				<dl class="facts">
+			{#if isVolunteer(currentUser)}
+				<!--
+					Action group: Edit and Delete are siblings inside a flex
+					container — never nest a <button> inside an <a> (HTML
+					forbids interactive descendants, and it triggers an a11y
+					warning under Svelte's a11y rules). This mirrors the
+					sibling pattern in `.report-card-header` above.
+				-->
+				<div class="team-actions">
+					<a
+						href="{base}/persons/{person.id}/edit"
+						class="btn">Edit Case</a
+					>
+					{#if isAdvocate(currentUser) && isDisappearance}
+						<a href="{base}/un-files/{person.id}" class="btn btn-secondary">UN file</a>
+					{/if}
+					<button
+						type="button"
+						class="btn btn-danger"
+						onclick={startPersonDelete}
+					>Delete Case</button>
+				</div>
+			{/if}
+			<section class="case-person" use:reveal>
+				<h1>{person.name}</h1>
+				<div class="portrait case-portrait">
+					<!-- Shown when there is no photo, or when the photo fails to load. -->
+					<span class="portrait-name" aria-hidden="true">{person.name}</span>
+					{#if person.profile_image_url}
+						<MediaImage
+							src={person.profile_image_url}
+							alt={person.name}
+							class="profile-photo"
+							loading="eager"
+							fetchpriority="high"
+							decoding="sync"
+							width="380"
+							height="456"
+						/>
+					{/if}
+				</div>
+				<div class="case-facts">
+					{#if person.legal_name}
+						<p class="muted">Legal name: {person.legal_name}</p>
+					{/if}
+					{#if person.aliases}
+						<p class="muted">{person.aliases}</p>
+					{/if}
 					<div>
-						<dt>Country</dt>
-						<dd>{person.country}</dd>
+						<StatusBadge status={person.current_status} />
 					</div>
-					{#if person.rough_location}
-						<div>
-							<dt>Location</dt>
-							<dd>{person.rough_location}</dd>
-						</div>
+					<!-- Transition banner — the headline "what changed?"
+					     callout. Renders ONLY when there's a current_status
+					     flip in the history. Sibling component to the timeline
+					     below; the timeline handles the full feed including
+					     medical_status / date / source / verification rows. -->
+					{#if person.status_history && person.status_history.length > 0}
+						<StatusTransitionBanner events={person.status_history} />
 					{/if}
-					{#if person.last_known_date}
-						<div>
-							<dt>Last seen</dt>
-							<dd>{formatMonthYear(person.last_known_date)}</dd>
-						</div>
+					<!-- Status history — auto-captured on every PATCH that
+					     touches one of the status-ish fields. See
+					     PersonViewSet.perform_update (backend/cases/views.py)
+					     and PersonDetailSerializer.get_status_history
+					     (backend/cases/serializers.py) for the wire shape. -->
+					{#if person.status_history}
+						<StatusHistoryTimeline events={person.status_history} />
 					{/if}
-					{#if person.ethnicity}
+					<dl class="facts">
 						<div>
-							<dt>Ethnicity</dt>
-							<dd>{person.ethnicity}</dd>
+							<dt>Country</dt>
+							<dd>{person.country}</dd>
 						</div>
-					{/if}
-					{#if person.gender}
-						<div>
-							<dt>Gender</dt>
-							<dd>{person.gender}</dd>
-						</div>
-					{/if}
-					{#if person.date_of_birth}
-						<div>
-							<dt>Date of birth</dt>
-							<dd>{person.date_of_birth}</dd>
-						</div>
-					{/if}
-					{#if medicalLabels[person.medical_status] !== 'Deceased'}
-						<div>
-							<dt>Health</dt>
-							<dd>{medicalLabels[person.medical_status] || person.medical_status}</dd>
-						</div>
-					{/if}
-					{#if person.quality_tier}
-						<div>
-							<dt>Evidence tier</dt>
-							<dd>{person.quality_tier}</dd>
-						</div>
-					{/if}
+						{#if person.rough_location}
+							<div>
+								<dt>Location</dt>
+								<dd>{person.rough_location}</dd>
+							</div>
+						{/if}
+						{#if person.last_known_date}
+							<div>
+								<dt>Last known</dt>
+								<dd>{formatMonthYear(person.last_known_date)}</dd>
+							</div>
+						{/if}
+						{#if person.ethnicity}
+							<div>
+								<dt>Ethnicity</dt>
+								<dd>{person.ethnicity}</dd>
+							</div>
+						{/if}
+						{#if person.gender}
+							<div>
+								<dt>Gender</dt>
+								<dd>{person.gender}</dd>
+							</div>
+						{/if}
+						{#if person.date_of_birth}
+							<div>
+								<dt>DOB</dt>
+								<dd>{person.date_of_birth}</dd>
+							</div>
+						{/if}
+						{#if medicalLabels[person.medical_status] !== 'Deceased'}
+							<div>
+								<dt>Medical</dt>
+								<dd>{medicalLabels[person.medical_status] || person.medical_status}</dd>
+							</div>
+						{/if}
+					</dl>
 					{#if person.authoritative_source}
-						<div>
-							<dt>Source</dt>
-							<dd>
-								{#if person.authoritative_url}
-									<a href={person.authoritative_url} target="_blank" rel="noopener noreferrer"
-										>{person.authoritative_source}</a
-									>
-								{:else}
-									{person.authoritative_source}
-								{/if}
-							</dd>
+						<div class="source-row">
+							<span class="muted">Source</span>
+							{#if person.authoritative_url}
+								<a
+									href={person.authoritative_url}
+									target="_blank"
+									rel="noopener noreferrer"
+									
+								>
+									<span>{person.authoritative_source}</span>
+									<span  aria-hidden="true">↗</span>
+								</a>
+							{:else}
+								<span>{person.authoritative_source}</span>
+							{/if}
 						</div>
 					{/if}
-					<div>
-						<dt>Created</dt>
-						<dd>{new Date(person.created_at).toLocaleDateString()}</dd>
-					</div>
-					<div>
-						<dt>Updated</dt>
-						<dd>{new Date(person.updated_at).toLocaleDateString()}</dd>
-					</div>
-				</dl>
+				</div>
 			</section>
 
 			{#if person.categories && person.categories.length > 0}
-				<section class="aside-section">
-					<h2>Categories</h2>
-					<ul>
+				<section use:reveal={{ index: 1 }}>
+					<h3 class="aside-title">Categories</h3>
+					<ul class="meta-list">
 						{#each person.categories as cat (cat.id)}
 							<li>{cat.name}</li>
 						{/each}
@@ -1017,79 +1052,96 @@
 				</section>
 			{/if}
 
-			{#if loadingRelationships || relationships.length > 0 || isVolunteer(currentUser)}
-				<section class="aside-section">
-						<div class="section-head">
-							<h2>Family</h2>
-							{#if isVolunteer(currentUser)}
-								<button
-									type="button"
-									class="link-btn"
-									aria-label="Add family relationship"
-									title="Add family relationship"
-									onclick={startRelCreate}
-								>
-									Add
-								</button>
-							{/if}
-						</div>
-						{#if relationshipError}
-							<div class="form-error" role="alert">
-								<span class="form-error-icon" aria-hidden="true">!</span>
-								<span>{relationshipError}</span>
-							</div>
-						{/if}
-						{#if loadingRelationships}
-							<Skeleton variant="text" width="80%" />
-							<Skeleton variant="text" width="60%" />
-						{:else if relationships.length === 0}
-							<p class="muted meta-empty">No family links yet.</p>
-						{:else}
-							<ul class="meta-family-list">
-								{#each relationships as rel (rel.id)}
-									{@const other = otherPerson(rel)}
-									<li class="meta-family-row">
-										<a href="{base}/persons/{other.id}" class="meta-family-name">
-											{other.name}
-										</a>
-										<span class="muted meta-family-type">
-											{RELATIONSHIP_TYPE_LABELS[rel.relationship_type] ?? rel.relationship_type}
-										</span>
-										{#if isVolunteer(currentUser)}
-											<span class="meta-family-actions" role="group" aria-label="Relationship actions">
-												<button
-													type="button"
-													class="row-action"
-													aria-label="Edit relationship with {other.name}"
-													title="Edit"
-													onclick={() => startRelEdit(rel)}
-												>
-													Edit
-												</button>
-												<button
-													type="button"
-													class="row-action row-action-danger"
-													aria-label="Delete relationship with {other.name}"
-													title="Delete"
-													onclick={() => startRelDelete(rel)}
-												>
-													Delete
-												</button>
-											</span>
-										{/if}
-									</li>
-								{/each}
-							</ul>
-						{/if}
+			{#if person.quality_tier}
+				<section use:reveal={{ index: 2 }}>
+					<h3 class="aside-title">Evidence Tier</h3>
+					<p class="meta-tier">{person.quality_tier}</p>
 				</section>
 			{/if}
 
-			<!-- Captured on every edit that touches a status field. -->
-			{#if person.status_history}
-				<StatusHistoryTimeline events={person.status_history} />
+			{#if loadingRelationships || relationships.length > 0 || isVolunteer(currentUser)}
+				<section use:reveal={{ index: 3 }}>
+					<div class="section-head">
+						<h3 class="aside-title">Family</h3>
+						{#if isVolunteer(currentUser)}
+							<button
+								type="button"
+								class="row-action"
+								aria-label="Add family relationship"
+								title="Add family relationship"
+								onclick={startRelCreate}
+							>
+								<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+									<path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+								</svg>
+							</button>
+						{/if}
+					</div>
+					{#if relationshipError}
+						<div class="form-error" role="alert">
+							<span class="form-error-icon" aria-hidden="true">!</span>
+							<span>{relationshipError}</span>
+						</div>
+					{/if}
+					{#if loadingRelationships}
+						<Skeleton variant="text" width="80%" />
+						<Skeleton variant="text" width="60%" />
+					{:else if relationships.length === 0}
+						<p class="muted meta-empty">No family links yet.</p>
+					{:else}
+						<ul class="meta-family-list">
+							{#each relationships as rel (rel.id)}
+								{@const other = otherPerson(rel)}
+								<li class="meta-family-row">
+									<a href="{base}/persons/{other.id}" class="meta-family-name">
+										{other.name}
+									</a>
+									<span class="muted meta-family-type">
+										{RELATIONSHIP_TYPE_LABELS[rel.relationship_type] ?? rel.relationship_type}
+									</span>
+									{#if isVolunteer(currentUser)}
+										<span class="meta-family-actions" role="group" aria-label="Relationship actions">
+											<button
+												type="button"
+												class="row-action"
+												aria-label="Edit relationship with {other.name}"
+												title="Edit"
+												onclick={() => startRelEdit(rel)}
+											>
+												<Icon name="pencil-fill" size={18} filled />
+											</button>
+											<button
+												type="button"
+												class="row-action row-action-danger"
+												aria-label="Delete relationship with {other.name}"
+												title="Delete"
+												onclick={() => startRelDelete(rel)}
+											>
+												<Icon name="trash-fill" size={18} filled />
+											</button>
+										</span>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
 			{/if}
 
-			<!-- Hides itself when there is nothing related. -->
+			<dl class="facts" use:reveal={{ index: 4 }}>
+				<div>
+					<dt>Created</dt>
+					<dd>{new Date(person.created_at).toLocaleDateString()}</dd>
+				</div>
+				<div>
+					<dt>Updated</dt>
+					<dd>{new Date(person.updated_at).toLocaleDateString()}</dd>
+				</div>
+			</dl>
+
+			<!-- Related cases (last sidebar element). The component
+			     self-hides when the backend returns an empty list,
+			     so most-empty-case UX is just "no sidebar widget". -->
 			<RelatedCases personId={person.id} />
 		</aside>
 	</div>
@@ -1322,44 +1374,65 @@
 {/if}
 
 <style>
-	.case-hero {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 2rem 3.25rem;
-		margin-top: calc(-1 * clamp(1.75rem, 4vw, 2.5rem));
-		padding-block: clamp(1.5rem, 4vw, 3rem);
-		background: var(--color-bg-white);
-		border-bottom: 1px solid var(--color-border-light);
+	.case-columns {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2.5rem 4.5rem;
 	}
-	.case-portrait {
-		flex: 1 1 280px;
-		align-self: flex-start;
-		max-width: 380px;
-		aspect-ratio: 5 / 6;
-		border-radius: var(--radius-card);
+	/* On a phone the person comes first, then the reports. */
+	.case-aside {
+		order: -1;
 	}
-	.case-portrait .portrait-name {
-		padding: 1.5rem;
-		font-size: clamp(2.2rem, 4.5vw, 3.2rem);
+	@media (min-width: 50em) {
+		.case-columns {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+		}
+		.case-aside {
+			order: 0;
+		}
 	}
-	.case-intro {
-		flex: 2 1 340px;
+	.case-main,
+	.case-aside {
 		min-width: 0;
+	}
+	.case-aside {
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
-		gap: 1.25rem;
+		gap: 2rem;
 	}
-	.case-intro h1 {
+	.case-person {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+	.case-person h1 {
 		margin: 0;
-		font-size: clamp(2.4rem, 5.4vw, 3.9rem);
-		line-height: 1.04;
+		font-size: clamp(2rem, 3.4vw, 2.6rem);
+		line-height: 1.1;
+		overflow-wrap: anywhere;
 	}
-	.case-intro p {
+	.case-portrait {
+		width: 100%;
+		max-width: 380px;
+		aspect-ratio: 1 / 1;
+		border-radius: var(--radius-card);
+	}
+	.case-facts {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+	.case-facts p {
 		margin: 0;
 	}
-	.case-status :global(.badge) {
-		font-size: 1.19rem;
+	.source-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.75rem;
+		overflow-wrap: anywhere;
+	}
+	.summary-narrative + .source-row {
+		margin-top: 1rem;
 	}
 	.summary-narrative {
 		display: flex;
@@ -1377,29 +1450,12 @@
 		align-items: center;
 		gap: 0.75rem;
 	}
-	.team-actions {
-		gap: 0 1.5rem;
-	}
-
-	.case-columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 3rem 4.5rem;
-		padding-top: clamp(2rem, 5vw, 3.25rem);
-	}
-	.case-main {
-		flex: 2 1 420px;
-		min-width: 0;
-	}
-	.case-aside {
-		flex: 1 1 280px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2.25rem;
+	.case-actions {
+		justify-content: flex-end;
+		margin-bottom: 1.5rem;
 	}
 	.section-head:not(:first-child) {
-		margin-top: 3rem;
+		margin-top: 2.5rem;
 	}
 
 	/* Reports: a ruled list; the heading opens the account below it. */
@@ -1478,6 +1534,7 @@
 		border-top: 1px solid var(--color-border-light);
 	}
 	.media-item-link {
+		gap: 0.4rem;
 		align-self: flex-start;
 		display: inline-flex;
 		align-items: center;
@@ -1496,7 +1553,7 @@
 		gap: 1.25rem;
 	}
 
-	.aside-section h2,
+	.aside-title,
 	.case-aside :global(.status-history-heading),
 	.case-aside :global(.related-cases-title) {
 		margin: 0 0 0.75rem;
@@ -1515,17 +1572,21 @@
 		padding: 0.7rem 0;
 		border-top: 1px solid var(--color-border-light);
 	}
+	.meta-list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.meta-tier {
+		margin: 0;
+	}
+	.section-head .aside-title {
+		margin: 0;
+	}
 	.meta-family-name {
 		font-weight: 700;
 	}
 
-	@media (max-width: 640px) {
-		.case-portrait {
-			flex-basis: 100%;
-			max-width: none;
-			aspect-ratio: 1 / 1;
-		}
-	}
 	@media (prefers-reduced-motion: reduce) {
 		.report-card-chevron {
 			transition: none;

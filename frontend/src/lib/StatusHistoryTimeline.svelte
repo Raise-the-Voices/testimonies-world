@@ -116,7 +116,8 @@
 
 	{#if sortedEvents.length === 0}
 		<p class="status-history-empty">
-			No status changes yet since the case was created.
+			No status changes yet — the initial state was recorded when
+			the case was created.
 		</p>
 	{:else}
 		<ol class="status-history-list">

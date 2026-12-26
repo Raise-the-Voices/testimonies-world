@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import FormOutline from '$lib/FormOutline.svelte';
 	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -370,13 +369,16 @@ import Skeleton from '$lib/Skeleton.svelte';
 		</div>
 	{:else if !isVolunteer(currentUser)}
 		<LoginRequired
-			title="Edit case"
 			message="You must be logged in as a volunteer to edit cases."
 			next="/persons/{personId}/edit"
 		/>
 	{:else}
 		<header class="form-header">
-			<a class="back-link" href="{base}/persons/{personId}">Back to the case</a>
+			<p class="breadcrumb">
+				<a href="{base}/persons/{personId}">Case</a>
+				<span aria-hidden="true">›</span>
+				<span>Edit</span>
+			</p>
 			<h1>Edit case</h1>
 			<p class="form-intro">
 				Update information for this person. Fields marked <span class="required-mark" aria-hidden="true">*</span> are required.
@@ -414,15 +416,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 			</div>
 		{/if}
 
-		<div class="form-layout">
-		<FormOutline
-			sections={[
-				['sec-person', 'Person information'],
-				['sec-privacy', 'Privacy'],
-				['sec-verify', 'Verification and publication'],
-				['sec-summary', 'Summary and categories'],
-			]}
-		/>
+		<div class="form-narrow">
 		<form onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} novalidate>
 			<!-- ============== Section 1: Person Information ============== -->
 			<section class="form-section" aria-labelledby="sec-person">
@@ -473,7 +467,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 					</div>
 
 					<div class="field" class:has-error={errors.legal_name}>
-						<label for="legal_name">Legal name <span class="optional-mark">optional</span></label>
+						<label for="legal_name">Legal name <span class="optional-mark">(optional)</span></label>
 						<input
 							id="legal_name"
 							type="text"
@@ -495,7 +489,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 					<!-- Aliases — tag input -->
 					<div class="field field-full" class:has-error={errors.aliases}>
 						<label for="aliases-input">
-							Aliases <span class="optional-mark">optional</span>
+							Aliases <span class="optional-mark">(optional)</span>
 						</label>
 						<input
 							id="aliases-input"
@@ -550,7 +544,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 					<!-- Occupation / profession (Section B). Optional. -->
 					<div class="field">
 						<label for="occupation">
-							Profession or occupation <span class="optional-mark">optional</span>
+							Profession / Occupation <span class="optional-mark">(optional)</span>
 						</label>
 						<input
 							id="occupation"
@@ -566,25 +560,25 @@ import Skeleton from '$lib/Skeleton.svelte';
 					</div>
 
 					<div class="field">
-						<label for="status">Current status</label>
+						<label for="status">Current Status</label>
 						<select id="status" bind:value={currentStatus}>
 							<option value="unknown" disabled hidden>Select current status…</option>
 							<option value="detained">Detained</option>
 							<option value="disappeared">Disappeared</option>
-							<option value="restricted_movement">Restricted movement</option>
+							<option value="restricted_movement">Restricted Movement</option>
 							<option value="released">Released</option>
 							<option value="deceased">Deceased</option>
 							<option value="stateless">Stateless</option>
-							<option value="rights_restricted">Rights restricted</option>
+							<option value="rights_restricted">Rights Restricted</option>
 						</select>
 					</div>
 
 					<div class="field">
-						<label for="medical">Medical status</label>
+						<label for="medical">Medical Status</label>
 						<select id="medical" bind:value={medicalStatus}>
 							<option value="unknown">Unknown</option>
 							<option value="healthy">Healthy</option>
-							<option value="health_concerns">Health concerns</option>
+							<option value="health_concerns">Health Concerns</option>
 							<option value="critical">Critical</option>
 							<option value="deceased">Deceased</option>
 						</select>
@@ -597,14 +591,14 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 					<div class="field">
 						<label for="precise_location">
-							Precise location
+							Precise Location
 							<span class="private-mark"><Icon name="lock" size={15} /> private</span>
 						</label>
 						<input id="precise_location" type="text" bind:value={preciseLocation} placeholder="Street address or coordinates" />
 					</div>
 
 					<div class="field" class:has-error={errors.last_known_date}>
-						<label for="last_known_date">Last known date</label>
+						<label for="last_known_date">Last Known Date</label>
 						<input
 							id="last_known_date"
 							type="month"
@@ -639,7 +633,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 					<div class="field" class:has-error={!!errors.age_at_incident}>
 						<label for="age_at_incident">
-							Age at incident <span class="optional-mark">optional</span>
+							Age at incident <span class="optional-mark">(optional)</span>
 						</label>
 						<input
 							id="age_at_incident"
@@ -661,7 +655,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 					</div>
 
 					<div class="field">
-						<label for="quality_tier">Evidence tier <span class="optional-mark">optional</span></label>
+						<label for="quality_tier">Evidence tier <span class="optional-mark">(optional)</span></label>
 						<select id="quality_tier" bind:value={qualityTier}>
 							<option value={''}>Not yet rated</option>
 							<option value={1}>Tier 1 — strong evidence</option>
@@ -674,7 +668,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 					<!-- Profile image — show existing OR preview OR placeholder -->
 					<div class="field field-full" class:has-error={errors.profile_image}>
 						<label for="profile_image">
-							Profile image <span class="optional-mark">optional</span>
+							Profile image <span class="optional-mark">(optional)</span>
 						</label>
 						<div class="profile-image-row">
 							{#if profileImagePreview}
@@ -696,7 +690,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 									height="96"
 								/>
 							{:else}
-								<div class="profile-image-preview" aria-hidden="true"></div>
+								<div class="profile-image-preview profile-image-empty" aria-hidden="true">No image</div>
 							{/if}
 							<div class="profile-image-controls">
 								<input
@@ -758,7 +752,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 			<!-- ============== Section 1c: Verification & publication ============== -->
 			<section class="form-section" aria-labelledby="sec-verify">
-				<h2 id="sec-verify" class="form-section-title">Verification and publication</h2>
+				<h2 id="sec-verify" class="form-section-title">Verification &amp; publication</h2>
 				<p class="form-section-desc">
 					Where did the case come from, and who should see it?
 				</p>
@@ -766,7 +760,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 				<div class="form-grid">
 					<div class="field" class:has-error={errors.authoritative_source}>
 						<label for="authoritative_source">
-							Authoritative source <span class="optional-mark">optional</span>
+							Authoritative source <span class="optional-mark">(optional)</span>
 						</label>
 						<input
 							id="authoritative_source"
@@ -782,7 +776,7 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 					<div class="field" class:has-error={errors.authoritative_url}>
 						<label for="authoritative_url">
-							Source URL <span class="optional-mark">optional</span>
+							Source URL <span class="optional-mark">(optional)</span>
 						</label>
 						<input
 							id="authoritative_url"
@@ -821,12 +815,12 @@ import Skeleton from '$lib/Skeleton.svelte';
 
 			<!-- ============== Section 2: Summary & Categories ============== -->
 			<section class="form-section" aria-labelledby="sec-summary">
-				<h2 id="sec-summary" class="form-section-title">Summary and categories</h2>
+				<h2 id="sec-summary" class="form-section-title">Summary &amp; categories</h2>
 				<p class="form-section-desc">A short overview and the categories that apply.</p>
 
 				<div class="field-stack">
 					<div class="field">
-						<label for="summary">Summary</label>
+						<label for="summary">Summary Narrative</label>
 						<textarea
 							id="summary"
 							bind:value={summaryNarrative}
@@ -864,6 +858,12 @@ import Skeleton from '$lib/Skeleton.svelte';
 			<div class="form-actions">
 				<p class="form-actions-note">You'll be taken back to the case page after saving.</p>
 				<button
+					type="button"
+					class="btn btn-secondary"
+					onclick={cancel}
+					disabled={saving}
+				>Cancel</button>
+				<button
 					type="submit"
 					class="btn"
 					disabled={saving}
@@ -875,12 +875,6 @@ import Skeleton from '$lib/Skeleton.svelte';
 						Save changes
 					{/if}
 				</button>
-				<button
-					type="button"
-					class="btn btn-secondary"
-					onclick={cancel}
-					disabled={saving}
-				>Cancel</button>
 			</div>
 		</form>
 		</div>
