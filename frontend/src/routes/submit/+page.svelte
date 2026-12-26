@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import FormOutline from '$lib/FormOutline.svelte';
+	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { beforeNavigate, goto, invalidateAll } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { user, isVolunteer, isAdvocate, isAdmin, loadSession } from '$lib/session';
@@ -881,17 +883,22 @@
 	<meta name="twitter:description" content="Document someone new facing oppression. Capture the essentials so future volunteers have a starting point." />
 </svelte:head>
 
-<div class="container">
+<div>
 	{#if !isVolunteer(currentUser)}
-		<p class="muted">
-			You must be logged in as a volunteer to submit cases.
-			<a href="{base}/accounts/google/login/?next={base}/submit">Login</a>
-		</p>
+		<LoginRequired
+			title="Submit a case"
+			message="You must be logged in as a volunteer to submit cases."
+			next="/submit"
+		/>
 	{:else}
 		<header class="form-header">
-			<div class="form-header-row">
-				<h1>Submit a Case</h1>
-				<!-- Draft status pill. Three states:
+			<h1>Submit a case</h1>
+			<p class="form-intro">
+				Tell us what you know. Only a name, a country and what happened are needed. The rest can
+				wait.
+			</p>
+			<div class="draft-status">
+								<!-- Draft status pill. Three states:
 				     - error:  "Could not save draft" (localStorage failed)
 				     - flash:  "Draft restored from your last session"
 				       (just auto-restored on mount; success-tinted,
@@ -900,21 +907,19 @@
 				       (default; pill is hidden when there's no draft yet
 				       and no error) -->
 				{#if draftSaveError}
-					<span class="draft-pill draft-pill-error" role="status">
+					<span class="draft-error" role="status">
 						Could not save draft
 					</span>
 				{:else if justRestored}
 					<span
-						class="draft-pill draft-pill-restored"
+						class="draft-restored"
 						role="status"
 						aria-live="polite"
 					>
-						<Icon name="clock" size={12} ariaHidden={true} />
 						Draft restored from your last session
 					</span>
 				{:else if draftSavedAt}
-					<span class="draft-pill" role="status" aria-live="polite">
-						<Icon name="clock" size={12} ariaHidden={true} />
+					<span class="muted" role="status" aria-live="polite">
 						Draft saved {formatDraftAge(draftSavedAt)}
 					</span>
 				{/if}
@@ -925,7 +930,7 @@
 				{#if draftSavedAt && !draftSaveError}
 					<button
 						type="button"
-						class="draft-discard-btn"
+						class="row-action row-action-danger"
 						data-testid="submit-discard-draft"
 						onclick={discardDraft}
 						aria-label="Discard draft and clear the form"
@@ -934,10 +939,6 @@
 					</button>
 				{/if}
 			</div>
-			<p class="form-intro">
-				Document someone facing oppression. Only <em>name</em>, <em>country</em>, and an
-				<em>initial narrative</em> are required — every other field can be filled in later as more is known.
-			</p>
 		</header>
 
 		{#if formError}
@@ -952,7 +953,7 @@
 						<div class="form-error-actions">
 							<button
 								type="button"
-								class="btn btn-secondary btn-sm"
+								class="btn btn-secondary"
 								onclick={doRefreshSession}
 								disabled={refreshing}
 							>
@@ -960,7 +961,7 @@
 							</button>
 							<a
 								href="{base}/accounts/google/login/?next={base}/submit"
-								class="btn btn-primary btn-sm"
+								class="btn"
 							>
 								Log in again
 							</a>
@@ -980,41 +981,55 @@
 		<!-- Case submitted, but N media items failed to attach. Volunteer
 		     can retry by uploading the failed items on the case page. -->
 		{#if mediaFailures.length > 0}
-			<div class="media-failures" role="status" aria-live="polite">
-				<div class="media-failures-header">
-					<span class="media-failures-icon" aria-hidden="true">!</span>
-					<strong>
+			<div class="notice-warning" role="status" aria-live="polite">
+				<strong>
 						Case submitted, but {mediaFailures.length} media
 						{mediaFailures.length === 1 ? 'item' : 'items'} failed to attach:
 					</strong>
-				</div>
-				<ul class="media-failures-list">
+				<ul>
 					{#each mediaFailures as msg (msg)}
 						<li>{msg}</li>
 					{/each}
 				</ul>
-				<p class="media-failures-help">
+				<p>
 					You can re-upload these files from the case page.
 				</p>
-				<div class="media-failures-actions">
-					<button
+				<button
 						type="button"
-						class="btn btn-secondary btn-sm"
+						class="btn btn-secondary"
 						onclick={() => (mediaFailures = [])}
 					>Dismiss</button>
-				</div>
 			</div>
 		{/if}
 
+		<div class="form-layout">
+		<FormOutline
+			sections={[
+				['sec-person', 'Person information'],
+				['sec-case-details', 'Case details'],
+				['sec-privacy', 'Privacy'],
+				['sec-verify', 'Verification and publication'],
+				['sec-summary', 'Summary and categories'],
+				['sec-report', 'Initial report'],
+				['sec-sources', 'Sources'],
+				['sec-media', 'Media'],
+			]}
+		>
+			<div class="notice-dark">
+				<h2>What the public sees</h2>
+				<p>Name, country, region, status and what happened.</p>
+				<h2>What stays private</h2>
+				<p>Anything marked with a lock, such as the exact address, medical notes and who reported it.</p>
+			</div>
+		</FormOutline>
 		<svelte:boundary
 			onerror={(e) => console.error('[submit] form section failed:', e)}
 		>
 		<form onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} novalidate>
-			<!-- ============== Section 1: Person Information ============== -->
+			<!-- ============== Section 1: Person information ============== -->
 			<section class="form-section" aria-labelledby="sec-person">
 				<h2 id="sec-person" class="form-section-title">
-					<span class="title-bar" aria-hidden="true"></span>
-					Person Information
+					Person information
 				</h2>
 				<p class="form-section-desc">Basic identifying details about the person.</p>
 
@@ -1062,7 +1077,7 @@
 					<!-- Legal name -->
 					<div class="field">
 						<label for="legal_name">
-							Legal name <span class="optional-mark">(optional)</span>
+							Legal name <span class="optional-mark">optional</span>
 						</label>
 						<input
 							id="legal_name"
@@ -1085,7 +1100,7 @@
 					<!-- Aliases — tag input, comma-joined on submit -->
 					<div class="field field-full" class:has-error={errors.aliases}>
 						<label for="aliases-input">
-							Aliases <span class="optional-mark">(optional)</span>
+							Aliases <span class="optional-mark">optional</span>
 						</label>
 						<!-- Hidden input lets users submit tags via Enter or comma.
 						     We don't bind this to state — we read from aliasesRaw on save. -->
@@ -1118,13 +1133,13 @@
 							aria-describedby="aliases-help"
 						/>
 						{#if getAliases().length > 0}
-							<div class="alias-pills" role="list" aria-label="Aliases">
+							<div class="chips" role="list" aria-label="Aliases">
 								{#each getAliases() as alias (alias)}
-									<span class="alias-pill" role="listitem">
+									<span class="chip" role="listitem">
 										{alias}
 										<button
 											type="button"
-											class="alias-pill-remove"
+											class="chip-remove"
 											aria-label={`Remove alias "${alias}"`}
 											onclick={() => removeAlias(alias)}
 										>×</button>
@@ -1144,7 +1159,7 @@
 					<!-- Occupation / profession (Section B). Optional. -->
 					<div class="field">
 						<label for="occupation">
-							Profession / Occupation <span class="optional-mark">(optional)</span>
+							Profession or occupation <span class="optional-mark">optional</span>
 						</label>
 						<input
 							id="occupation"
@@ -1167,25 +1182,25 @@
 					</div>
 
 					<div class="field">
-						<label for="status">Current Status</label>
+						<label for="status">Current status</label>
 						<select id="status" bind:value={currentStatus}>
 							<option value="unknown" disabled hidden>Select current status…</option>
 							<option value="detained">Detained</option>
 							<option value="disappeared">Disappeared</option>
-							<option value="restricted_movement">Restricted Movement</option>
+							<option value="restricted_movement">Restricted movement</option>
 							<option value="released">Released</option>
 							<option value="deceased">Deceased</option>
 							<option value="stateless">Stateless</option>
-							<option value="rights_restricted">Rights Restricted</option>
+							<option value="rights_restricted">Rights restricted</option>
 						</select>
 					</div>
 
 					<div class="field">
-						<label for="medical">Medical Status</label>
+						<label for="medical">Medical status</label>
 						<select id="medical" bind:value={medicalStatus}>
 							<option value="unknown">Unknown</option>
 							<option value="healthy">Healthy</option>
-							<option value="health_concerns">Health Concerns</option>
+							<option value="health_concerns">Health concerns</option>
 							<option value="critical">Critical</option>
 							<option value="deceased">Deceased</option>
 						</select>
@@ -1194,8 +1209,7 @@
 					<div class="field">
 						<label for="rough_location">
 							Location
-							<span class="privacy-dot privacy-dot-public" aria-hidden="true"></span>
-							<span class="visually-hidden">(public)</span>
+							<span class="optional-mark">public</span>
 						</label>
 						<input
 							id="rough_location"
@@ -1207,9 +1221,8 @@
 
 					<div class="field">
 						<label for="precise_location">
-							Precise Location
-							<span class="privacy-dot privacy-dot-private" aria-hidden="true"></span>
-							<span class="visually-hidden">(private)</span>
+							Precise location
+							<span class="private-mark"><Icon name="lock" size={15} /> private</span>
 						</label>
 						<input
 							id="precise_location"
@@ -1220,7 +1233,7 @@
 					</div>
 
 					<div class="field">
-						<label for="last_known_date">Last Known Date</label>
+						<label for="last_known_date">Last known date</label>
 						<input
 							id="last_known_date"
 							type="month"
@@ -1255,7 +1268,7 @@
 					     the precise DOB; this is what gets persisted. -->
 					<div class="field" class:has-error={!!errors.age_at_incident}>
 						<label for="age_at_incident">
-							Age at incident <span class="optional-mark">(optional)</span>
+							Age at incident <span class="optional-mark">optional</span>
 						</label>
 						<input
 							id="age_at_incident"
@@ -1283,7 +1296,7 @@
 					<!-- Quality tier — evidence reliability rating -->
 					<div class="field">
 						<label for="quality_tier">
-							Evidence tier <span class="optional-mark">(optional)</span>
+							Evidence tier <span class="optional-mark">optional</span>
 						</label>
 						<select id="quality_tier" bind:value={qualityTier}>
 							<option value={''}>Not yet rated</option>
@@ -1297,7 +1310,7 @@
 					<!-- Profile image upload -->
 					<div class="field field-full" class:has-error={errors.profile_image}>
 						<label for="profile_image">
-							Profile image <span class="optional-mark">(optional)</span>
+							Profile image <span class="optional-mark">optional</span>
 						</label>
 						<div class="profile-image-row">
 							{#if profileImagePreview}
@@ -1321,7 +1334,7 @@
 								{#if profileImageFile}
 									<button
 										type="button"
-										class="btn btn-secondary btn-sm"
+										class="btn btn-secondary"
 										onclick={clearProfileImage}
 									>Clear</button>
 								{/if}
@@ -1338,15 +1351,14 @@
 				</div>
 			</section>
 
-			<!-- ============== Section 1c: Case Details ============== -->
+			<!-- ============== Section 1c: Case details ============== -->
 			<!-- The case_id is server-generated (Person.case_id is a
 			     UUIDField with default=uuid.uuid4 + editable=False), so
 			     the volunteer never types it. We surface it here so
 			     they have a moment to copy it after submit. -->
 			<section class="form-section" aria-labelledby="sec-case-details">
 				<h2 id="sec-case-details" class="form-section-title">
-					<span class="title-bar" aria-hidden="true"></span>
-					Case Details
+					Case details
 				</h2>
 				<p class="form-section-desc">
 					A unique Case ID is auto-generated when you save. Save it
@@ -1389,10 +1401,7 @@
 					<div class="field" class:has-error={errors.medical_notes}>
 						<label for="medical_notes">
 							Medical notes
-							<span class="field-tag-private">
-								<Icon name="lock-fill" size={11} filled />
-								private
-							</span>
+							<span class="private-mark"><Icon name="lock" size={15} /> private</span>
 						</label>
 						<textarea
 							id="medical_notes"
@@ -1417,7 +1426,7 @@
 
 			<!-- ============== Section 1c: Verification & publication ============== -->
 			<section class="form-section" aria-labelledby="sec-verify">
-				<h2 id="sec-verify" class="form-section-title">Verification &amp; publication</h2>
+				<h2 id="sec-verify" class="form-section-title">Verification and publication</h2>
 				<p class="form-section-desc">
 					Where did this case come from, and who should see it?
 				</p>
@@ -1425,7 +1434,7 @@
 				<div class="form-grid">
 					<div class="field" class:has-error={errors.authoritative_source}>
 						<label for="authoritative_source">
-							Authoritative source <span class="optional-mark">(optional)</span>
+							Authoritative source <span class="optional-mark">optional</span>
 						</label>
 						<input
 							id="authoritative_source"
@@ -1447,7 +1456,7 @@
 
 					<div class="field" class:has-error={errors.authoritative_url}>
 						<label for="authoritative_url">
-							Source URL <span class="optional-mark">(optional)</span>
+							Source URL <span class="optional-mark">optional</span>
 						</label>
 						<input
 							id="authoritative_url"
@@ -1470,13 +1479,13 @@
 					<!-- is_published — admin-only toggle -->
 					{#if isAdminUser}
 						<div class="field field-full">
-							<label class="toggle-row">
+							<label class="check-row">
 								<input
 									id="is_published"
 									type="checkbox"
 									bind:checked={isPublished}
 								/>
-								<span class="toggle-row-text">
+								<span>
 									<strong>Published on the public site</strong>
 									<span class="field-help">
 										When off, the case is hidden from public listings and search. Admins only.
@@ -1491,14 +1500,13 @@
 			<!-- ============== Section 2: Summary & Categories ============== -->
 			<section class="form-section" aria-labelledby="sec-summary">
 				<h2 id="sec-summary" class="form-section-title">
-					<span class="title-bar" aria-hidden="true"></span>
-					Summary &amp; Categories
+					Summary and categories
 				</h2>
 				<p class="form-section-desc">A short overview and the categories that apply to this case.</p>
 
 				<div class="field-stack">
 					<div class="field">
-						<label for="summary">Summary Narrative</label>
+						<label for="summary">Summary</label>
 						<textarea
 							id="summary"
 							bind:value={summaryNarrative}
@@ -1510,26 +1518,19 @@
 					</div>
 
 					<div class="field">
-						<span class="field-label">Categories</span>
+						<span class="form-label">Categories</span>
 						{#if categories.length === 0}
 							<p class="field-help">No categories configured yet.</p>
 						{:else}
-							<div class="categories-grid" role="group" aria-label="Categories">
+							<div class="check-grid" role="group" aria-label="Categories">
 								{#each categories as cat (cat.id)}
-									<label class="category-pill" class:is-selected={selectedCategories.includes(cat.id)}>
-										<span class="category-check" aria-hidden="true">
-											{#if selectedCategories.includes(cat.id)}
-												<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-													<polyline points="20 6 9 17 4 12" />
-												</svg>
-											{/if}
-										</span>
+									<label class="check-row">
 										<input
 											type="checkbox"
 											checked={selectedCategories.includes(cat.id)}
 											onchange={() => toggleCategory(cat.id)}
 										/>
-										<span class="category-name">{cat.name}</span>
+										<span>{cat.name}</span>
 									</label>
 								{/each}
 							</div>
@@ -1541,14 +1542,14 @@
 			<!-- ============== Section 3: Initial Report ============== -->
 			<section class="form-section" aria-labelledby="sec-report">
 				<h2 id="sec-report" class="form-section-title">
-					<span class="title-bar" aria-hidden="true"></span>
-					Initial Report
+					Initial report
 				</h2>
 				<p class="form-section-desc">The first testimony or report about this person — what happened, and what's known.</p>
 
+				<div class="field-stack">
 				<div class="form-grid">
 					<div class="field">
-						<label for="source_type">Source Type</label>
+						<label for="source_type">Source type</label>
 						<select id="source_type" bind:value={sourceType}>
 							<option value="firsthand" disabled hidden>Select source type…</option>
 							<option value="firsthand">Firsthand</option>
@@ -1560,9 +1561,8 @@
 
 					<div class="field">
 						<label for="source_attr">
-							Source Attribution
-							<span class="privacy-dot privacy-dot-public" aria-hidden="true"></span>
-							<span class="visually-hidden">(public)</span>
+							Source attribution
+							<span class="optional-mark">public</span>
 						</label>
 						<input
 							id="source_attr"
@@ -1574,9 +1574,8 @@
 
 					<div class="field">
 						<label for="reporter_name">
-							Reporter Name
-							<span class="privacy-dot privacy-dot-private" aria-hidden="true"></span>
-							<span class="visually-hidden">(private)</span>
+							Reporter name
+							<span class="private-mark"><Icon name="lock" size={15} /> private</span>
 						</label>
 						<input
 							id="reporter_name"
@@ -1589,9 +1588,8 @@
 
 					<div class="field">
 						<label for="reporter_contact">
-							Reporter Contact
-							<span class="privacy-dot privacy-dot-private" aria-hidden="true"></span>
-							<span class="visually-hidden">(private)</span>
+							Reporter contact
+							<span class="private-mark"><Icon name="lock" size={15} /> private</span>
 						</label>
 						<input
 							id="reporter_contact"
@@ -1603,18 +1601,17 @@
 					</div>
 
 					<div class="field">
-						<label for="report_date">Date of Event</label>
+						<label for="report_date">Date of event</label>
 						<input id="report_date" type="date" bind:value={reportDateStart} />
 					</div>
 
 					<div class="field">
-						<label for="report_location">Event Location</label>
+						<label for="report_location">Event location</label>
 						<input id="report_location" bind:value={reportRoughLocation} placeholder="Where the event took place" />
 					</div>
 				</div>
 
-				<div class="field-stack" style="margin-top: 1.25rem;">
-					<div class="field" class:has-error={errors.narrative}>
+				<div class="field" class:has-error={errors.narrative}>
 						<label for="narrative">
 							What happened? <span class="required-mark" aria-hidden="true">*</span>
 						</label>
@@ -1644,7 +1641,7 @@
 							{/if}
 							<p
 								id="narrative-counter"
-								class="char-counter"
+								class="field-counter"
 								class:over={narrativeCount > MAX_NARRATIVE}
 							>
 								{narrativeCount.toLocaleString()} / {MAX_NARRATIVE.toLocaleString()}
@@ -1654,7 +1651,7 @@
 
 					<div class="form-grid">
 						<div class="field">
-							<label for="suspected_reason">Suspected Reason</label>
+							<label for="suspected_reason">Suspected reason</label>
 							<textarea
 								id="suspected_reason"
 								bind:value={suspectedReason}
@@ -1664,7 +1661,7 @@
 						</div>
 
 						<div class="field">
-							<label for="official_reason">Official Reason</label>
+							<label for="official_reason">Official reason</label>
 							<textarea
 								id="official_reason"
 								bind:value={officialReason}
@@ -1684,7 +1681,6 @@
 			     matches Person / Summary / Initial Report. -->
 			<section class="form-section" aria-labelledby="sec-sources">
 				<h2 id="sec-sources" class="form-section-title">
-					<span class="title-bar" aria-hidden="true"></span>
 					Sources
 				</h2>
 				<p class="form-section-desc">
@@ -1707,7 +1703,6 @@
 			     banner (mirrors /reports UX). -->
 			<section class="form-section" aria-labelledby="sec-media">
 				<h2 id="sec-media" class="form-section-title">
-					<span class="title-bar" aria-hidden="true"></span>
 					Media
 				</h2>
 				<p class="form-section-desc">
@@ -1727,18 +1722,18 @@
 			<!-- Submit -->
 			<div class="form-actions">
 				<p class="form-actions-note">You'll be taken to the case page after submission.</p>
-				<button type="submit" class="btn btn-primary submit-btn" disabled={saving}>
+				<button type="submit" class="btn" disabled={saving}>
 					{#if saving}
 						<span class="spinner" aria-hidden="true"></span>
 						Saving…
 					{:else}
-						Submit Case
+						Submit case
 					{/if}
 				</button>
 			</div>
 		</form>
 			{#snippet failed(error, reset)}
-				<div class="form-section" style="padding: 1.5rem 0;">
+				<div class="form-section">
 					<ErrorCard
 						title="Couldn't render part of the form"
 						message="A section of the form failed to render. Your typed data is safe — it's been auto-saved to localStorage and the page will reload with everything intact."
@@ -1748,752 +1743,25 @@
 				</div>
 			{/snippet}
 		</svelte:boundary>
+		</div>
 	{/if}
 </div>
 
+
 <style>
-	/* === Accessibility helper === */
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
-	}
-
-	/* === Top-level error banner (auth / server / unknown) === */
-	.form-error-banner {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.75rem;
-		padding: var(--card-padding);
-		margin-bottom: 0; /* page wrapper gap handles vertical rhythm */
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-danger);
-		border-left: 4px solid var(--color-danger);
-		border-radius: var(--radius-input);
-		box-shadow: var(--shadow-card);
-	}
-	.form-error-auth {
-		border-color: var(--color-danger);
-		background: linear-gradient(
-			180deg,
-			rgba(217, 22, 22, 0.04),
-			var(--color-bg-white) 60%
-		);
-	}
-	.form-error-server {
-		border-color: #c97a0d;
-		background: linear-gradient(
-			180deg,
-			rgba(201, 122, 13, 0.05),
-			var(--color-bg-white) 60%
-		);
-		border-left-color: #c97a0d;
-	}
-	.form-error-body {
-		flex: 1 1 auto;
-		min-width: 0;
-	}
-	.form-error-message {
-		margin: 0 0 0.6rem 0;
-		color: var(--color-text);
-		font-size: 0.95rem;
-		line-height: 1.5;
-	}
-	.form-error-actions {
-		display: flex;
-		gap: 0.5rem;
-		flex-wrap: wrap;
-	}
-	.btn-sm {
-		padding: 0.4rem 0.85rem;
-		font-size: 0.85rem;
-		min-width: 0;
-	}
-	.form-error-dismiss {
-		flex: 0 0 auto;
-		background: transparent;
-		border: 0;
-		color: var(--color-text-muted);
-		font-size: 1.4rem;
-		line-height: 1;
-		cursor: pointer;
-		padding: 0 0.25rem;
-		margin-left: auto;
-	}
-	.form-error-dismiss:hover {
-		color: var(--color-text);
-	}
-
-	/* === Per-field error message === */
-	.field-error {
-		margin: 0;
-		font-size: 0.82rem;
-		color: var(--color-danger);
-		font-weight: 500;
-		line-height: 1.4;
-		/* Just red text — no warning glyph. The danger color + field-has-error
-		   wash is enough signal; adding ⚠ made the page feel alert-heavy. */
-	}
-
-	/* Meta row — counter on the right, help/error on the left */
-	.field-meta {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 0.75rem;
-		flex-wrap: wrap;
-	}
-	.field-meta .field-help,
-	.field-meta .field-error {
-		flex: 1 1 auto;
-		min-width: 0;
-	}
-	.char-counter {
-		flex: 0 0 auto;
-		margin: 0;
-		font-size: 0.74rem;
-		color: var(--color-text-muted);
-		font-variant-numeric: tabular-nums;
-		line-height: 1.45;
-	}
-	.char-counter.over {
-		color: var(--color-danger);
-		font-weight: 600;
-	}
-
-	/* Error state on a field — red border + light red wash */
-	.field.has-error input,
-	.field.has-error textarea {
-		border-color: var(--color-danger);
-		background: rgba(217, 22, 22, 0.03);
-	}
-	.field.has-error input:focus,
-	.field.has-error textarea:focus {
-		border-color: var(--color-danger);
-		box-shadow: 0 0 0 3px rgba(217, 22, 22, 0.15);
-	}
-	.field.has-error label {
-		color: var(--color-danger);
-	}
-
-	/* === Page outer wrapper ===
-	   Standardized rhythm — see /dashboard, /casework, /persons. */
-	.container {
-		width: 100%;
-		max-width: var(--max-w-page);
-		padding: 0 var(--page-px);
-		margin: 0 auto;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-section);
-	}
-
-	/* === Page header === */
-	.form-header {
-		margin-bottom: var(--space-section);
-	}
-	.form-header h1 {
-		margin: 0 0 0.5rem 0;
-		color: var(--color-primary);
-		font-size: 1.85rem;
-		font-weight: 700;
-		letter-spacing: -0.01em;
-	}
-	.form-intro {
-		margin: 0;
-		max-width: var(--max-w-prose);
-		color: var(--color-text);
-		font-size: 1rem;
-		line-height: 1.6;
-	}
-	.form-intro em {
-		color: var(--color-primary);
-		font-weight: 600;
-		font-style: normal;
-		text-decoration: underline;
-		text-decoration-color: var(--color-primary-tint);
-		text-underline-offset: 3px;
-	}
-
-	/* === Section card — colored left bar + colored title === */
-	.form-section {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-left: 3px solid var(--color-primary);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-		padding: var(--card-padding-lg);
-		margin-bottom: 0; /* page wrapper gap handles vertical rhythm */
-	}
-	.form-section-title {
-		display: flex;
-		align-items: center;
-		gap: 0.65rem;
-		margin: 0 0 0.4rem 0;
-		color: var(--color-primary);
-		font-size: 1.2rem;
-		font-weight: 700;
-		letter-spacing: -0.005em;
-		line-height: 1.3;
-	}
-	.title-bar {
-		display: inline-block;
-		width: 22px;
-		height: 2px;
-		background: var(--color-primary);
-		border-radius: 2px;
-	}
-	.form-section-desc {
-		margin: 0 0 1.25rem 0;
-		color: var(--color-text-muted);
-		font-size: 0.92rem;
-		line-height: 1.5;
-	}
-
-	/* === Form grid === */
-	.form-grid {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--space-card) var(--space-section);
-	}
-	.field-stack {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-card);
-	}
-
-	/* === Field === */
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-		min-width: 0;
-	}
-	.field label,
-	.field-label {
-		font-size: 0.85rem;
-		font-weight: 600;
-		color: var(--color-primary);
-		line-height: 1.3;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.required-mark {
-		color: var(--color-danger);
-		font-weight: 700;
-		margin-left: 0.1rem;
-	}
-
-	/* Small inline tag that sits next to a field label — "public" or "private".
-	   Replaces the colored dot that used to live here. Plain, readable,
-	   no decoration. */
-	.field-tag {
-		display: inline-block;
-		margin-left: 0.35rem;
-		font-size: 0.72rem;
-		font-weight: 500;
-		color: var(--color-text-muted);
-		text-transform: lowercase;
-		letter-spacing: 0.02em;
-	}
-
-	/* Private-tag variant — yellow tint with a small lock icon.
-	   Visually signals "this is sensitive and hidden from public view". */
-	.field-tag-private {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		margin-left: 0.35rem;
-		padding: 0.1rem 0.5rem 0.1rem 0.4rem;
-		border-radius: 999px;
-		background: #fefcbf;
-		color: #744210;
-		font-size: 0.68rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04rem;
-		line-height: 1.2;
-	}
-	.field-tag-private :global(svg) {
-		display: inline-block;
-		vertical-align: -1px;
-	}
-
-	/* Privacy dot — small colored circle after the label. Green = public,
-	   red = private. Sits inline with the label text via the
-	   `display: inline-flex` on the parent label. */
-	.privacy-dot {
-		display: inline-block;
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		flex: 0 0 8px;
-	}
-	.privacy-dot-public {
-		background: var(--color-success);
-		box-shadow: 0 0 0 3px rgba(47, 133, 90, 0.18);
-	}
-	.privacy-dot-private {
-		background: var(--color-danger);
-		box-shadow: 0 0 0 3px rgba(217, 22, 22, 0.18);
-	}
-
-	.field-help {
-		margin: 0;
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		line-height: 1.45;
-	}
-
-	/* Inputs share one consistent look */
-	.field input,
-	.field select,
-	.field textarea {
-		appearance: none;
-		-webkit-appearance: none;
-		width: 100%;
-		padding: 0.65rem 0.85rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		font-family: inherit;
-		font-size: 0.95rem;
-		line-height: 1.45;
-		transition:
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay),
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay),
-			background var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.field textarea {
-		min-height: 5rem;
-		resize: vertical;
-		font-family: inherit;
-	}
-	.field select {
-		padding-right: 2.25rem;
-		background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2325646a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-		background-repeat: no-repeat;
-		background-position: right 0.85rem center;
-		background-size: 12px 12px;
-	}
-	.field input::placeholder,
-	.field textarea::placeholder {
-		color: var(--color-text-muted);
-		opacity: 0.6;
-	}
-	.field input:hover:not(:focus):not(:disabled),
-	.field select:hover:not(:focus):not(:disabled),
-	.field textarea:hover:not(:focus):not(:disabled) {
-		border-color: var(--color-primary-light);
-	}
-	.field input:focus,
-	.field select:focus,
-	.field textarea:focus {
-		outline: none;
-		border-color: var(--color-primary);
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-	}
-	.field input:disabled,
-	.field select:disabled,
-	.field textarea:disabled {
-		background: var(--color-surface);
-		color: var(--color-text-muted);
-		cursor: not-allowed;
-	}
-
-	/* === Categories as interactive pills with visible check mark === */
-	.categories-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-		gap: 0.5rem;
-	}
-	.category-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.55rem 0.9rem 0.55rem 0.7rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		font-size: 0.88rem;
-		font-weight: 500;
-		cursor: pointer;
-		user-select: none;
-		transition:
-			background var(--motion-duration-fast) var(--motion-ease-overlay),
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay),
-			color var(--motion-duration-fast) var(--motion-ease-overlay),
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.category-pill:hover {
-		border-color: var(--color-primary-light);
-		background: var(--color-surface);
-	}
-	.category-pill.is-selected {
-		background: var(--color-primary-tint);
-		border-color: var(--color-primary);
-		color: var(--color-primary);
-		font-weight: 600;
-	}
-
-	/* Native checkbox hidden but accessible. Selection is signalled by
-	   the .is-selected background + border + weight on the pill itself —
-	   no separate check-mark icon. */
-	.category-pill input[type='checkbox'] {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
-	}
-	.category-pill.is-selected .category-check {
-		background: var(--color-primary);
-		border-color: var(--color-primary);
-		color: white;
-	}
-	.category-pill:hover .category-check {
-		border-color: var(--color-primary-light);
-	}
-
-	/* Native checkbox is visually replaced by .category-check, but
-	   stays in the DOM for keyboard / screen-reader access. */
-	.category-pill input[type='checkbox'] {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
-	}
-	.category-pill:focus-within .category-check {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-	}
-
-	/* === Submit actions === */
-	.form-actions {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 1rem;
-		margin-top: 0.5rem;
-		padding: 1.5rem 2rem;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-		flex-wrap: wrap;
-	}
-	.form-actions-note {
-		margin: 0;
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-		flex: 1 1 auto;
-	}
-
-	.submit-btn {
-		min-width: 160px;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.5rem;
-	}
-	.spinner {
-		display: inline-block;
-		width: 14px;
-		height: 14px;
-		border: 2px solid currentColor;
-		border-right-color: transparent;
-		border-radius: 50%;
-		animation: spin var(--motion-duration-spin) var(--motion-ease-spin) infinite;
-	}
-
-	/* === Responsive === */
-	@media (max-width: 720px) {
-		.form-section {
-			padding: 1.25rem 1.25rem;
-		}
-		.form-grid {
-			grid-template-columns: 1fr;
-			gap: 1rem;
-		}
-		.categories-grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-		.form-actions {
-			padding: 1.25rem;
-			flex-direction: column;
-			align-items: stretch;
-		}
-		.form-actions-note {
-			text-align: center;
-		}
-		.submit-btn {
-			width: 100%;
-		}
-		.form-error-actions {
-			flex-direction: column;
-			align-items: stretch;
-		}
-		.form-error-actions .btn-sm {
-			width: 100%;
-		}
-	}
-	@media (max-width: 420px) {
-		.categories-grid {
-			grid-template-columns: 1fr;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.field input,
-		.field select,
-		.field textarea,
-		.category-pill,
-		.category-check,
-		.spinner {
-			transition: none;
-			animation: none;
-		}
-	}
-
-	/* === Aliases: pill list under the input ============================ */
-	.alias-pills {
+	.draft-status {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin: 0.1rem 0 0.25rem 0;
-	}
-	.alias-pill {
-		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
-		padding: 0.3rem 0.4rem 0.3rem 0.7rem;
-		background: var(--color-primary-tint);
-		color: var(--color-primary);
-		border-radius: 999px;
-		font-size: 0.82rem;
-		font-weight: 600;
-		line-height: 1.2;
+		gap: 0 1.25rem;
+		min-height: 44px;
 	}
-	.alias-pill-remove {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 18px;
-		height: 18px;
-		border-radius: 50%;
-		border: 0;
-		background: transparent;
-		color: var(--color-primary);
-		font-size: 1rem;
-		line-height: 1;
-		padding: 0;
-		cursor: pointer;
-	}
-	.alias-pill-remove:hover {
-		background: rgba(37, 100, 106, 0.2);
-	}
-
-	/* === Profile image upload row ===================================== */
-	.profile-image-row {
-		display: flex;
-		align-items: flex-start;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-	.profile-image-preview {
-		width: 96px;
-		height: 96px;
-		object-fit: cover;
-		border-radius: var(--radius-card);
-		border: 1px solid var(--color-border-light);
-		background: var(--color-surface);
-		flex: 0 0 96px;
-	}
-	.profile-image-controls {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		min-width: 0;
-		flex: 1 1 220px;
-	}
-	.profile-image-controls input[type='file'] {
-		padding: 0.45rem 0.6rem;
-		font-size: 0.88rem;
-	}
-
-	/* === Toggle row (used for is_published) ============================ */
-	.toggle-row {
-		display: inline-flex;
-		align-items: flex-start;
-		gap: 0.65rem;
-		cursor: pointer;
-		padding: 0.85rem 1rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card);
-		background: var(--color-surface);
-		width: 100%;
-	}
-	.toggle-row:hover { border-color: var(--color-primary-light); }
-	.toggle-row input[type='checkbox'] {
-		width: 18px;
-		height: 18px;
-		margin-top: 0.15rem;
-		flex: 0 0 18px;
-		accent-color: var(--color-primary);
-	}
-	.toggle-row-text {
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-		min-width: 0;
-	}
-	.toggle-row-text strong {
-		font-size: 0.92rem;
-		font-weight: 600;
-		color: var(--color-text);
-	}
-
-	/* === Auto-save + drafts ============================================
-	   - .form-header-row: header pill next to the H1
-	   - .draft-pill: small status indicator (Saved Xm ago)
-	   - .draft-pill-error: error variant when localStorage fails
-	   - .draft-pill-restored: transient success-tinted variant shown
-	     for ~6s after auto-restore on mount
-	   - .draft-discard-btn: discreet text-link button to wipe the
-	     saved draft and reset the form
-	   ================================================================ */
-
-	.form-header-row {
-		display: flex;
-		align-items: center;
-		gap: 0.85rem;
-		flex-wrap: wrap;
-	}
-	.form-header-row h1 {
-		margin: 0;
-	}
-	.draft-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		padding: 0.2rem 0.6rem;
-		border-radius: 999px;
-		background: var(--color-primary-tint);
-		color: var(--color-primary);
-		font-size: 0.72rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
-		white-space: nowrap;
-	}
-	.draft-pill-icon {
-		width: 12px;
-		height: 12px;
-		display: inline-block;
-	}
-	.draft-pill-error {
-		background: rgba(217, 22, 22, 0.12);
+	.draft-error {
 		color: var(--color-danger);
 		font-weight: 700;
 	}
-	.draft-pill-restored {
-		background: var(--color-success-bg);
-		color: var(--color-success-text);
+	.draft-restored {
+		color: var(--color-success);
 		font-weight: 700;
-	}
-
-	.draft-discard-btn {
-		background: transparent;
-		border: 0;
-		padding: 0.2rem 0.4rem;
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		text-decoration: underline;
-		text-underline-offset: 2px;
-		cursor: pointer;
-		border-radius: 4px;
-		font-family: inherit;
-	}
-	.draft-discard-btn:hover {
-		color: var(--color-text);
-	}
-	.draft-discard-btn:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-	}
-
-	/* === Media partial-failure banner (page-level) ===
-	   Same visual language as /reports/+page.svelte .media-failures.
-	   Renders ONLY when the Report itself succeeded but N media items
-	   failed — the volunteer is shown a list they can act on without
-	   having to dig through server logs. */
-	.media-failures {
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		padding: 1rem 1.15rem;
-		background: #fffaf0;
-		border: 1px solid #fbd38d;
-		border-left: 3px solid #c97a0d;
-		border-radius: var(--radius-input, 10px);
-		color: var(--color-text);
-	}
-	.media-failures-header {
-		display: flex;
-		align-items: center;
-		gap: 0.55rem;
-		font-size: 0.95rem;
-	}
-	.media-failures-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
-		background: #c97a0d;
-		color: #fffaf0;
-		font-weight: 700;
-		font-size: 0.85rem;
-		flex: 0 0 22px;
-	}
-	.media-failures-list {
-		margin: 0;
-		padding-left: 1.25rem;
-		font-size: 0.88rem;
-		line-height: 1.5;
-		color: var(--color-text);
-	}
-	.media-failures-list li {
-		margin: 0.1rem 0;
-	}
-	.media-failures-help {
-		margin: 0;
-		font-size: 0.82rem;
-		color: var(--color-text-muted);
-	}
-	.media-failures-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
-		margin-top: 0.25rem;
 	}
 </style>

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import Icon from '$lib/Icon.svelte';
+	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { user, isAdvocate, loadSession } from '$lib/session';
@@ -49,7 +51,7 @@
 
 	const actionLabels: Record<string, string> = {
 		outreach: 'Outreach',
-		legal_filing: 'Legal Filing',
+		legal_filing: 'Legal filing',
 		media: 'Media',
 		advocacy: 'Advocacy',
 		investigation: 'Investigation',
@@ -255,22 +257,23 @@
 	<meta name="twitter:description" content="Log a new advocacy action — call, filing, meeting — so the next advocate can pick up where you left off." />
 </svelte:head>
 
-<div class="container">
+<div class="form-narrow">
 	{#if !isAdvocate(currentUser)}
-		<p class="muted">
-			You must be logged in as an advocate to {isEdit ? 'edit' : 'create'} casework records.
-			<a href="{base}/accounts/google/login/?next={base}/casework">Login</a>
-		</p>
+		<LoginRequired
+			title="Casework"
+			message="You must be logged in as an advocate to manage casework."
+			next="/casework"
+		/>
 	{:else if loading}
 		<header class="form-header">
-			<h1>{isEdit ? 'Edit' : 'New'} Casework Record</h1>
+			<a class="back-link" href="{base}/casework">Back to casework</a>
+			<h1>{isEdit ? 'Edit' : 'New'} casework record</h1>
 			<p class="form-intro">
 				<Skeleton variant="text" width="60%" height="1rem" />
 			</p>
 		</header>
 	{:else if loadError}
 		<div class="state-card state-error" role="alert">
-			<div class="state-icon state-icon-error" aria-hidden="true">!</div>
 			<h2 class="state-title">Couldn't load this record</h2>
 			<p class="state-body">{loadError}</p>
 			<div class="state-actions">
@@ -279,7 +282,8 @@
 		</div>
 	{:else}
 		<header class="form-header">
-			<h1>{isEdit ? 'Edit' : 'New'} Casework Record</h1>
+			<a class="back-link" href="{base}/casework">Back to casework</a>
+			<h1>{isEdit ? 'Edit' : 'New'} casework record</h1>
 			<p class="form-intro">
 				{#if isEdit}
 					Update the details below. Changes are saved when you click <em>Save changes</em>.
@@ -304,7 +308,7 @@
 						<div class="form-error-actions">
 							<button
 								type="button"
-								class="btn btn-secondary btn-sm"
+								class="btn btn-secondary"
 								onclick={refreshSession}
 								disabled={refreshing}
 							>
@@ -312,7 +316,7 @@
 							</button>
 							<a
 								href="{base}/accounts/google/login/?next={base}/casework/new"
-								class="btn btn-primary btn-sm"
+								class="btn"
 							>
 								Log in again
 							</a>
@@ -329,17 +333,16 @@
 		{/if}
 
 		<form onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} novalidate>
-			<!-- ============== Section 1: Action Details ============== -->
+			<!-- ============== Section 1: Action details ============== -->
 			<section class="form-section" aria-labelledby="sec-action">
 				<h2 id="sec-action" class="form-section-title">
-					<span class="title-bar" aria-hidden="true"></span>
-					Action Details
+					Action details
 				</h2>
 				<p class="form-section-desc">What kind of action, when, and where it stands.</p>
 
 				<div class="form-grid">
 					<div class="field" class:has-error={errors.action_type}>
-						<label for="action_type">Action Type</label>
+						<label for="action_type">Action type</label>
 						<select
 							id="action_type"
 							bind:value={actionType}
@@ -385,7 +388,7 @@
 							aria-describedby={errors.status ? 'status-error' : 'status-help'}
 						>
 							<option value="open">Open</option>
-							<option value="in_progress">In Progress</option>
+							<option value="in_progress">In progress</option>
 							<option value="done">Done</option>
 						</select>
 						{#if errors.status}
@@ -397,11 +400,10 @@
 				</div>
 			</section>
 
-			<!-- ============== Section 2: What Happened? ============== -->
+			<!-- ============== Section 2: What happened ============== -->
 			<section class="form-section" aria-labelledby="sec-description">
 				<h2 id="sec-description" class="form-section-title">
-					<span class="title-bar" aria-hidden="true"></span>
-					What Happened?
+					What happened
 				</h2>
 				<p class="form-section-desc">
 					A clear description of the action taken — what was done, with whom, and the outcome.
@@ -437,7 +439,7 @@
 						{/if}
 						<p
 							id="description-counter"
-							class="char-counter"
+							class="field-counter"
 							class:over={descCount > MAX_FIELD}
 						>
 							{descCount.toLocaleString()} / {MAX_FIELD.toLocaleString()}
@@ -449,14 +451,13 @@
 			<!-- ============== Section 3: Follow-up ============== -->
 			<section class="form-section" aria-labelledby="sec-followup">
 				<h2 id="sec-followup" class="form-section-title">
-					<span class="title-bar" aria-hidden="true"></span>
 					Follow-up
 				</h2>
 				<p class="form-section-desc">What’s next, plus any private notes for fellow advocates.</p>
 
 				<div class="form-grid">
 					<div class="field" class:has-error={errors.next_steps}>
-						<label for="next_steps">Next Steps</label>
+						<label for="next_steps">Next steps</label>
 						<textarea
 							id="next_steps"
 							bind:value={nextSteps}
@@ -475,7 +476,7 @@
 								</p>
 							{/if}
 							<p
-								class="char-counter"
+								class="field-counter"
 								class:over={nextCount > MAX_FIELD}
 							>
 								{nextCount.toLocaleString()} / {MAX_FIELD.toLocaleString()}
@@ -484,7 +485,7 @@
 					</div>
 
 					<div class="field" class:has-error={errors.notes}>
-						<label for="notes">Internal Notes</label>
+						<label for="notes">Internal notes <span class="private-mark"><Icon name="lock" size={15} /> private</span></label>
 						<textarea
 							id="notes"
 							bind:value={notes}
@@ -503,7 +504,7 @@
 								</p>
 							{/if}
 							<p
-								class="char-counter"
+								class="field-counter"
 								class:over={notesCount > MAX_FIELD}
 							>
 								{notesCount.toLocaleString()} / {MAX_FIELD.toLocaleString()}
@@ -513,11 +514,10 @@
 				</div>
 			</section>
 
-			<!-- ============== Section 4: Linked Persons ============== -->
+			<!-- ============== Section 4: Linked people ============== -->
 			<section class="form-section" aria-labelledby="sec-persons">
 				<h2 id="sec-persons" class="form-section-title">
-					<span class="title-bar" aria-hidden="true"></span>
-					Linked Persons
+					Linked people
 				</h2>
 				<p class="form-section-desc">
 					Select the case file(s) this action relates to. Skip if not yet linked to a person.
@@ -527,436 +527,22 @@
 					value={selectedPersons}
 					onChange={(ids) => (selectedPersons = ids)}
 					inputId="casework-persons"
-					label="Linked Persons"
+					label="Linked people"
 				/>
 			</section>
 
 			<!-- Submit -->
 			<div class="form-actions">
-				<a href="{base}/casework" class="btn btn-secondary">Cancel</a>
-				<button type="submit" class="btn btn-primary submit-btn" disabled={saving}>
+				<button type="submit" class="btn" disabled={saving}>
 					{#if saving}
 						<span class="spinner" aria-hidden="true"></span>
 						Saving…
 					{:else}
-						{isEdit ? 'Save changes' : 'Create Record'}
+						{isEdit ? 'Save changes' : 'Create record'}
 					{/if}
 				</button>
+				<a href="{base}/casework" class="btn btn-secondary">Cancel</a>
 			</div>
 		</form>
 	{/if}
 </div>
-
-<style>
-	/* === Accessibility helper === */
-	/* === Loading + error states === */
-	.state-card {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-card-lg);
-		padding: 2.5rem 2rem;
-		text-align: center;
-		box-shadow: var(--shadow-card);
-		max-width: 540px;
-		margin: 1.5rem auto;
-	}
-	.state-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 48px;
-		height: 48px;
-		border-radius: 50%;
-		font-family: 'Georgia', serif;
-		font-style: italic;
-		font-weight: 700;
-		font-size: 1.4rem;
-		color: white;
-		margin-bottom: 1rem;
-	}
-	.state-icon-error { background: var(--color-danger); }
-	.state-title {
-		margin: 0 0 0.5rem 0;
-		color: var(--color-text);
-		font-size: 1.15rem;
-		font-weight: 700;
-	}
-	.state-body {
-		margin: 0 0 1.25rem 0;
-		color: var(--color-text-muted);
-		font-size: 0.95rem;
-		line-height: 1.55;
-	}
-	.state-actions {
-		display: flex;
-		justify-content: center;
-		gap: 0.5rem;
-		flex-wrap: wrap;
-	}
-
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
-	}
-
-	/* === Page header === */
-	.form-header {
-		margin-bottom: 1.75rem;
-	}
-	.form-header h1 {
-		margin: 0 0 0.5rem 0;
-		color: var(--color-primary);
-		font-size: 1.85rem;
-		font-weight: 700;
-		letter-spacing: -0.01em;
-	}
-	.form-intro {
-		margin: 0;
-		max-width: var(--max-w-prose);
-		color: var(--color-text);
-		font-size: 1rem;
-		line-height: 1.6;
-	}
-	.form-intro em {
-		color: var(--color-primary);
-		font-weight: 600;
-		font-style: normal;
-		text-decoration: underline;
-		text-decoration-color: var(--color-primary-tint);
-		text-underline-offset: 3px;
-	}
-
-	/* === Top-level error banner (auth / server / unknown) === */
-	.form-error-banner {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.75rem;
-		padding: 0.9rem 1rem;
-		margin-bottom: 1.5rem;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-danger);
-		border-left: 4px solid var(--color-danger);
-		border-radius: var(--radius-input);
-		box-shadow: var(--shadow-card);
-	}
-	.form-error-auth {
-		border-color: var(--color-danger);
-		background: linear-gradient(
-			180deg,
-			rgba(217, 22, 22, 0.04),
-			var(--color-bg-white) 60%
-		);
-	}
-	.form-error-server {
-		border-color: #c97a0d;
-		background: linear-gradient(
-			180deg,
-			rgba(201, 122, 13, 0.05),
-			var(--color-bg-white) 60%
-		);
-		border-left-color: #c97a0d;
-	}
-	.form-error-body {
-		flex: 1 1 auto;
-		min-width: 0;
-	}
-	.form-error-message {
-		margin: 0 0 0.6rem 0;
-		color: var(--color-text);
-		font-size: 0.95rem;
-		line-height: 1.5;
-	}
-	.form-error-actions {
-		display: flex;
-		gap: 0.5rem;
-		flex-wrap: wrap;
-	}
-	.btn-sm {
-		padding: 0.4rem 0.85rem;
-		font-size: 0.85rem;
-		min-width: 0;
-	}
-	.form-error-dismiss {
-		flex: 0 0 auto;
-		background: transparent;
-		border: 0;
-		color: var(--color-text-muted);
-		font-size: 1.4rem;
-		line-height: 1;
-		cursor: pointer;
-		padding: 0 0.25rem;
-		margin-left: auto;
-	}
-	.form-error-dismiss:hover {
-		color: var(--color-text);
-	}
-
-	/* === Section card — colored left bar + colored title === */
-	.form-section {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-left: 3px solid var(--color-primary);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-		padding: 1.5rem 1.75rem 1.75rem;
-		margin-bottom: 1.5rem;
-	}
-	.form-section-title {
-		display: flex;
-		align-items: center;
-		gap: 0.65rem;
-		margin: 0 0 0.4rem 0;
-		color: var(--color-primary);
-		font-size: 1.2rem;
-		font-weight: 700;
-		letter-spacing: -0.005em;
-		line-height: 1.3;
-	}
-	.title-bar {
-		display: inline-block;
-		width: 22px;
-		height: 2px;
-		background: var(--color-primary);
-		border-radius: 2px;
-	}
-	.form-section-desc {
-		margin: 0 0 1.25rem 0;
-		color: var(--color-text-muted);
-		font-size: 0.92rem;
-		line-height: 1.5;
-	}
-
-	/* === Form grid === */
-	.form-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-		gap: 1.25rem 1.5rem;
-	}
-
-	/* === Field === */
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-		min-width: 0;
-	}
-	.field label {
-		font-size: 0.85rem;
-		font-weight: 600;
-		color: var(--color-primary);
-		line-height: 1.3;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.required-mark {
-		color: var(--color-danger);
-		font-weight: 700;
-		margin-left: 0.1rem;
-	}
-	.field-help {
-		margin: 0;
-		font-size: 0.78rem;
-		color: var(--color-text-muted);
-		line-height: 1.45;
-	}
-	.field-error {
-		margin: 0;
-		font-size: 0.82rem;
-		color: var(--color-danger);
-		font-weight: 500;
-		line-height: 1.4;
-		display: flex;
-		align-items: flex-start;
-		gap: 0.35rem;
-	}
-	.field-error::before {
-		content: '⚠';
-		flex: 0 0 auto;
-		font-size: 0.9rem;
-		line-height: 1.2;
-	}
-
-	/* Meta row — counter on the right, help/error on the left */
-	.field-meta {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 0.75rem;
-		flex-wrap: wrap;
-	}
-	.field-meta .field-help,
-	.field-meta .field-error {
-		flex: 1 1 auto;
-		min-width: 0;
-	}
-	.char-counter {
-		flex: 0 0 auto;
-		margin: 0;
-		font-size: 0.74rem;
-		color: var(--color-text-muted);
-		font-variant-numeric: tabular-nums;
-		line-height: 1.45;
-	}
-	.char-counter.over {
-		color: var(--color-danger);
-		font-weight: 600;
-	}
-
-	/* Inputs share one consistent look */
-	.field input,
-	.field select,
-	.field textarea {
-		appearance: none;
-		-webkit-appearance: none;
-		width: 100%;
-		padding: 0.65rem 0.85rem;
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-input);
-		background: var(--color-bg-white);
-		color: var(--color-text);
-		font-family: inherit;
-		font-size: 0.95rem;
-		line-height: 1.45;
-		transition:
-			border-color var(--motion-duration-fast) var(--motion-ease-overlay),
-			box-shadow var(--motion-duration-fast) var(--motion-ease-overlay),
-			background var(--motion-duration-fast) var(--motion-ease-overlay);
-	}
-	.field textarea {
-		min-height: 5rem;
-		resize: vertical;
-		font-family: inherit;
-	}
-	.field select {
-		padding-right: 2.25rem;
-		background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2325646a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-		background-repeat: no-repeat;
-		background-position: right 0.85rem center;
-		background-size: 12px 12px;
-	}
-	.field input::placeholder,
-	.field textarea::placeholder {
-		color: var(--color-text-muted);
-		opacity: 0.6;
-	}
-	.field input:hover:not(:focus):not(:disabled),
-	.field select:hover:not(:focus):not(:disabled),
-	.field textarea:hover:not(:focus):not(:disabled) {
-		border-color: var(--color-primary-light);
-	}
-	.field input:focus,
-	.field select:focus,
-	.field textarea:focus {
-		outline: none;
-		border-color: var(--color-primary);
-		box-shadow: 0 0 0 3px var(--color-primary-tint);
-	}
-	.field input:disabled,
-	.field select:disabled,
-	.field textarea:disabled {
-		background: var(--color-surface);
-		color: var(--color-text-muted);
-		cursor: not-allowed;
-	}
-
-	/* Error state on a field — red border + light red wash */
-	.field.has-error input,
-	.field.has-error select,
-	.field.has-error textarea {
-		border-color: var(--color-danger);
-		background: rgba(217, 22, 22, 0.03);
-	}
-	.field.has-error input:focus,
-	.field.has-error select:focus,
-	.field.has-error textarea:focus {
-		border-color: var(--color-danger);
-		box-shadow: 0 0 0 3px rgba(217, 22, 22, 0.15);
-	}
-	.field.has-error label {
-		color: var(--color-danger);
-	}
-
-	/* === Submit actions === */
-	.form-actions {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 1rem;
-		margin-top: 0.5rem;
-		padding: 1.5rem 2rem;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-		flex-wrap: wrap;
-	}
-	.form-actions-note {
-		margin: 0;
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-		flex: 1 1 auto;
-	}
-	.submit-btn {
-		min-width: 160px;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.5rem;
-	}
-	.spinner {
-		display: inline-block;
-		width: 14px;
-		height: 14px;
-		border: 2px solid currentColor;
-		border-right-color: transparent;
-		border-radius: 50%;
-		animation: spin var(--motion-duration-spin) var(--motion-ease-spin) infinite;
-	}
-
-	/* === Responsive === */
-	@media (max-width: 720px) {
-		.form-section {
-			padding: 1.25rem 1.25rem;
-		}
-		.form-grid {
-			grid-template-columns: 1fr;
-			gap: 1rem;
-		}
-		.form-actions {
-			padding: 1.25rem;
-			flex-direction: column;
-			align-items: stretch;
-		}
-		.form-actions-note {
-			text-align: center;
-		}
-		.submit-btn {
-			width: 100%;
-		}
-		.form-error-actions {
-			flex-direction: column;
-			align-items: stretch;
-		}
-		.form-error-actions .btn-sm {
-			width: 100%;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.field input,
-		.field select,
-		.field textarea,
-		.spinner {
-			transition: none;
-			animation: none;
-		}
-	}
-</style>

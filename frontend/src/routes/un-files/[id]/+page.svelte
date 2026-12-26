@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import FormOutline from '$lib/FormOutline.svelte';
+	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { user, isAdvocate } from '$lib/session';
@@ -191,16 +193,16 @@
 	{#if errorFor(field)}
 		<p class="field-error" id="{field}-error" role="alert">{errorFor(field)}</p>
 	{:else if neededFields.has(field)}
-		<p class="small need">Required. Not answered yet.</p>
+		<p class="field-help need">Required. Not answered yet.</p>
 	{/if}
 {/snippet}
 
 {#snippet suggestion(field: string)}
 	{@const value = record?.suggestions[field]}
 	{#if value && form[field] !== value}
-		<p class="small hint">
+		<p class="field-help">
 			On the case page: <strong>{field === 'gender' ? genders[value] : String(value).length > 160 ? String(value).slice(0, 160) + '…' : value}</strong>
-			<button type="button" class="use" onclick={() => (form[field] = value)}>Use this</button>
+			<button type="button" class="row-action" onclick={() => (form[field] = value)}>Use this</button>
 		</p>
 	{/if}
 {/snippet}
@@ -210,13 +212,13 @@
 		<label for={field}>{label}</label>
 		{@render need(field)}
 		<input id={field} bind:value={form[field]} placeholder={options.placeholder} dir="auto" onblur={() => touch(field)} aria-invalid={errorFor(field) ? 'true' : 'false'} aria-describedby={errorFor(field) ? `${field}-error` : undefined} />
-		{#if options.hint}<p class="small muted hint">{options.hint}</p>{/if}
+		{#if options.hint}<p class="field-help">{options.hint}</p>{/if}
 		{@render suggestion(field)}
 	</div>
 {/snippet}
 
 {#snippet area(field: string, label: string, placeholder = '')}
-	<div class="field" class:needed={neededFields.has(field)} class:has-error={errorFor(field)}>
+	<div class="field field-full" class:needed={neededFields.has(field)} class:has-error={errorFor(field)}>
 		<label for={field}>{label}</label>
 		{@render need(field)}
 		<textarea id={field} bind:value={form[field]} {placeholder} onblur={() => touch(field)} aria-invalid={errorFor(field) ? 'true' : 'false'} aria-describedby={errorFor(field) ? `${field}-error` : undefined}></textarea>
@@ -229,7 +231,7 @@
 		<label for={field}>{label}</label>
 		{@render need(field)}
 		<input id={field} type="date" max={today} bind:value={form[field]} onblur={() => touch(field)} aria-invalid={errorFor(field) ? 'true' : 'false'} aria-describedby={errorFor(field) ? `${field}-error` : undefined} />
-		{#if hint}<p class="small muted hint">{hint}</p>{/if}
+		{#if hint}<p class="field-help">{hint}</p>{/if}
 		{@render suggestion(field)}
 	</div>
 {/snippet}
@@ -246,9 +248,13 @@
 	</div>
 {/snippet}
 
-<div class="un-page">
+<div>
 	{#if !allowed}
-		<p class="muted">You must be logged in as an advocate to view UN files. <a href="{base}/accounts/google/login/?next={base}/un-files/{personId}">Login</a></p>
+		<LoginRequired
+			title="UN file"
+			message="You must be logged in as an advocate to view UN files."
+			next="/un-files/{personId}"
+		/>
 	{:else if !record}
 		{#if errorMsg}
 			<div class="error-banner" role="alert">{errorMsg}</div>
@@ -256,11 +262,28 @@
 			<p class="muted">Loading...</p>
 		{/if}
 	{:else}
-		<p class="small"><a href="{base}/un-files">← All UN files</a></p>
-		<h1>UN file: {record.name}</h1>
-		<p class="muted">Private. <a href="{base}/persons/{personId}" target="_blank">Open the case page</a> to read the reports.</p>
+		<header class="form-header">
+			<a class="back-link" href="{base}/un-files">All UN files</a>
+			<h1>UN file: {record.name}</h1>
+			<p class="form-intro">
+				Private. Write in English, French or Spanish. Answers marked * are required.
+				<a href="{base}/persons/{personId}" target="_blank">Open the case page</a> to read the reports.
+			</p>
+		</header>
 
-		<div class="card mb-2">
+		<div class="form-layout">
+		<FormOutline
+			sections={[
+				['un-person', 'The disappeared person'],
+				['un-what', 'What happened'],
+				['un-steps', 'What was done to find them'],
+				['un-submitter', 'The submitter'],
+				['un-consent', 'Family consent'],
+				['un-privacy', 'Confidentiality'],
+				['un-notes', 'Team notes'],
+			]}
+		>
+		<div class={outstanding.length || refused || nonState ? 'notice-warning' : 'notice'}>
 			{#if outstanding.length}
 				<strong>Still missing</strong>
 				<ul class="missing">
@@ -279,27 +302,29 @@
 				<strong class="done">All required information is present.</strong>
 			{/if}
 			{#if record.ready}
-				<p class="mt-1">
+				<p>
 					{#if dirty}
-						<span class="small muted">Save your changes to download the Word file.</span>
+						<span>Save your changes to download the Word file.</span>
 					{:else}
-						<a class="btn btn-primary" href={disappearanceFormUrl(personId)} download>Download UN form (Word)</a>
+						<a class="btn" href={disappearanceFormUrl(personId)} download>Download UN form (Word)</a>
 					{/if}
 				</p>
-				<p class="small muted">Before it is emailed: the lawyer reviews it, and the submitter adds the date, place and signature at the end.</p>
+				<p>Before it is emailed: the lawyer reviews it, and the submitter adds the date, place and signature at the end.</p>
 			{/if}
 			{#if record.urgent}
-				<p class="small warning">Within the last 3 months: the UN has a faster, urgent procedure for this case.</p>
+				<p>Within the last 3 months: the UN has a faster, urgent procedure for this case.</p>
 			{/if}
 			{#each record.warnings as warning}
-				<p class="small warning">{warning}</p>
+				<p>{warning}</p>
 			{/each}
 		</div>
 
-		<form novalidate onsubmit={(e) => { e.preventDefault(); save(); }}>
-			<p class="small muted">Write in English, French or Spanish. Answers marked * are required.</p>
+		</FormOutline>
 
-			<h2>1. The disappeared person</h2>
+		<form novalidate onsubmit={(e) => { e.preventDefault(); save(); }}>
+			<section class="form-section" aria-labelledby="un-person">
+				<h2 id="un-person" class="form-section-title">The disappeared person</h2>
+				<div class="form-grid">
 			{@render text('given_names', 'Given names *', { max: 255, hint: 'If there is a family name, put it in the next box.' })}
 			{@render text('family_names', 'Family names', { max: 255 })}
 			{@render text('name_original_language', 'Full name in the original language', { max: 255, hint: 'For example in Urdu or Arabic.' })}
@@ -327,10 +352,15 @@
 			{@render select('indigenous', 'Member of an indigenous people', yesNo)}
 			{@render select('pregnant', 'Pregnant at the time', yesNo)}
 
-			<h2>2. What happened</h2>
+				</div>
+			</section>
+
+			<section class="form-section" aria-labelledby="un-what">
+				<h2 id="un-what" class="form-section-title">What happened</h2>
+				<div class="form-grid">
 			{@render date('disappearance_date', 'Day they disappeared *', 'If unknown, the day they were last seen.')}
 			<div class="field">
-				<label class="check"><input type="checkbox" bind:checked={form.date_is_approximate} /> Only the month and year are known (choose any day in that month)</label>
+				<label class="check-row"><input type="checkbox" bind:checked={form.date_is_approximate} /> <span>Only the month and year are known (choose any day in that month)</span></label>
 			</div>
 			{@render text('disappearance_place', 'Where they disappeared *', { max: 500, placeholder: 'As exact as possible: street, city, province', hint: 'If unknown, where they were last seen.' })}
 			{@render select('seen_after', 'Was the person seen after the disappearance? *', { yes: 'Yes', no: 'No, or not known' })}
@@ -349,17 +379,27 @@
 			{@render area('witnesses', 'Witnesses and evidence', 'Names and relation to the person. If they want to stay anonymous, only say: relative, bystander...')}
 			{@render area('additional_information', 'Anything else that could help find the person')}
 
-			<h2>3. What was done to find them *</h2>
-			<p class="small muted">Answer at least one. Say when, by whom, to which authority, and the result.</p>
+				</div>
+			</section>
+
+			<section class="form-section" aria-labelledby="un-steps">
+				<h2 id="un-steps" class="form-section-title">What was done to find them *</h2>
+				<p class="form-section-desc">Answer at least one. Say when, by whom, to which authority, and the result.</p>
+				<div class="form-grid">
 			{@render area('complaints', 'Complaints', 'Police reports, court petitions, commissions')}
 			{@render area('other_steps', 'Other steps', 'Visits to prisons or hospitals, letters, media')}
 			{@render area('no_action_reason', 'If nothing was done, why')}
 
-			<h2>4. Who is submitting</h2>
+				</div>
+			</section>
+
+			<section class="form-section" aria-labelledby="un-submitter">
+				<h2 id="un-submitter" class="form-section-title">Who is submitting</h2>
+				<div class="form-grid">
 			{#if record.last_submitter}
-				<p class="small hint">
+				<p class="field-help field-full">
 					Last used: <strong>{record.last_submitter.organization_name || record.last_submitter.submitter_given_name}</strong>
-					<button type="button" class="use" onclick={() => Object.assign(form, record?.last_submitter)}>Use the same submitter</button>
+					<button type="button" class="row-action" onclick={() => Object.assign(form, record?.last_submitter)}>Use the same submitter</button>
 				</p>
 			{/if}
 			{@render select('submitter_role', 'The submitter is *', {
@@ -375,8 +415,13 @@
 				{@render area('organization_contact', "Organization's contact details", 'Address, phone, email')}
 			{/if}
 
-			<h2>Family consent</h2>
-			<p class="small muted">An organization can submit only if the family agreed first.</p>
+				</div>
+			</section>
+
+			<section class="form-section" aria-labelledby="un-consent">
+				<h2 id="un-consent" class="form-section-title">Family consent</h2>
+				<p class="form-section-desc">An organization can submit only if the family agreed first.</p>
+				<div class="form-grid">
 			{@render select('family_consent', 'Did the family agree to send this case to the UN? *', { yes: 'Yes, they agreed', no: 'No, they refused' }, 'Not asked yet')}
 			{@render text('consent_given_by', 'Who answered (name and relation) *', { max: 255, hint: 'For our records. Not printed on the form.' })}
 			{@render date('consent_date', 'Date they answered')}
@@ -384,18 +429,31 @@
 				{@render select('can_follow_up', 'Can the organization pass messages between the family and the UN until the person is found? *', yesNo)}
 			{/if}
 
-			<h2>5. Confidentiality</h2>
+				</div>
+			</section>
+
+			<section class="form-section" aria-labelledby="un-privacy">
+				<h2 id="un-privacy" class="form-section-title">Confidentiality</h2>
+				<div class="form-grid">
 			{@render select('keep_name_confidential', "Keep the person's name out of public UN reports?", { yes: 'Yes, keep it confidential', no: 'No, the name can appear' })}
 
-			<h2>Team notes</h2>
+				</div>
+			</section>
+
+			<section class="form-section" aria-labelledby="un-notes">
+				<h2 id="un-notes" class="form-section-title">Team notes</h2>
+				<div class="form-grid">
 			{@render area('internal_notes', 'Notes for the team', 'Not printed on the form')}
 
+				</div>
+			</section>
+
 			{#if errorMsg}
-				<div class="error-banner mb-1" role="alert">{errorMsg}</div>
+				<div class="error-banner" role="alert">{errorMsg}</div>
 			{/if}
-			<div class="save-bar">
-				<button type="submit" class="btn btn-primary" disabled={saving || !dirty}>{saving ? 'Saving...' : 'Save'}</button>
-				<span role="status" class="small {outstanding.length || refused || nonState ? '' : 'done'}">
+			<div class="form-actions save-bar">
+				<button type="submit" class="btn" disabled={saving || !dirty}>{saving ? 'Saving...' : 'Save'}</button>
+				<span role="status" class="{outstanding.length || refused || nonState ? '' : 'done'}">
 					{#if refusedSave && shownErrors.length}
 						<span class="field-error">Not saved. Fix {shownErrors.length} {shownErrors.length === 1 ? 'answer' : 'answers'}.</span>
 					{:else if saved && !dirty}
@@ -410,94 +468,29 @@
 						{/if}
 					{/if}
 				</span>
-				{#if savedAt}<span class="small muted">Last saved {savedAt}</span>{/if}
+				{#if savedAt}<span class="muted">Last saved {savedAt}</span>{/if}
 			</div>
 		</form>
+		</div>
 	{/if}
 </div>
 
+
 <style>
-	.un-page {
-		max-width: var(--max-w-page);
-		margin: 0 auto;
-	}
-	form {
-		max-width: 720px;
-	}
-	form h2 {
-		margin-top: 2rem;
-	}
-	.check {
-		font-weight: normal;
-	}
-	.check input {
-		width: auto;
-	}
+	/* Saving stays in reach: the form is long. */
 	.save-bar {
 		position: sticky;
 		bottom: 0;
-		padding: 0.75rem 0;
+		z-index: 5;
+		padding-block: 0.9rem;
 		background: var(--color-bg);
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.75rem;
 	}
-	.missing {
-		list-style: disc;
-		padding-left: 1.25rem;
-	}
-	.hint {
-		margin: 6px 0 0;
-	}
-	.use {
-		background: none;
-		border: none;
-		padding: 4px 6px;
-		color: var(--color-primary);
-		text-decoration: underline;
+	.need {
+		margin: 0 0 0.4rem;
+		color: var(--color-warn-text);
 	}
 	.done {
 		color: var(--color-success);
-	}
-	.needed :global(input),
-	.needed :global(textarea),
-	.needed :global(select) {
-		border-left: 4px solid #975a16;
-	}
-	.field-error {
-		margin: 0 0 4px;
-		font-size: 0.85rem;
-		color: var(--color-danger);
-		font-weight: 500;
-		line-height: 1.4;
-	}
-	.field.has-error :global(input),
-	.field.has-error :global(textarea),
-	.field.has-error :global(select) {
-		border-color: var(--color-danger);
-		background: rgba(217, 22, 22, 0.03);
-	}
-	.field.has-error :global(input:focus),
-	.field.has-error :global(textarea:focus),
-	.field.has-error :global(select:focus) {
-		border-color: var(--color-danger);
-		box-shadow: 0 0 0 3px rgba(217, 22, 22, 0.15);
-	}
-	.field.has-error label {
-		color: var(--color-danger);
-	}
-	.need {
-		color: #975a16;
-		margin: 0 0 4px;
-	}
-
-	.warning {
-		color: #975a16;
-		margin: 0.5rem 0 0;
-	}
-	button:disabled {
-		opacity: 0.5;
-		cursor: default;
+		font-weight: 700;
 	}
 </style>
