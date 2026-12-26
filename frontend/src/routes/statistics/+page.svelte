@@ -2,10 +2,11 @@
 	import { untrack } from 'svelte';
 	import { getStatistics } from '$lib/api';
 	import ErrorState from '$lib/ErrorState.svelte';
-	import StatusBreakdownChart from '$lib/StatusBreakdownChart.svelte';
+	import { statusLabels } from '$lib/StatusBadge.svelte';
 	import StatisticsCard from '$lib/StatisticsCard.svelte';
 	import StatRow from '$lib/StatRow.svelte';
 	import Skeleton from '$lib/Skeleton.svelte';
+	import { countUp } from '$lib/motion';
 	import type { PageData } from './$types';
 	import type { MedicalStatus, Statistics as StatisticsT } from '$lib/types';
 
@@ -21,7 +22,7 @@
 	const medicalLabels: Record<string, string> = {
 		unknown: 'Unknown',
 		healthy: 'Healthy',
-		health_concerns: 'Health concerns',
+		health_concerns: 'Health Concerns',
 		critical: 'Critical',
 		deceased: 'Deceased',
 	};
@@ -56,7 +57,11 @@
 		normalizeCountries(stats?.by_country ?? []).sort((a, b) => b[1] - a[1]),
 	);
 
-	const disappeared = $derived(stats?.by_status?.disappeared ?? 0);
+	const sortedByStatus = $derived(
+		Object.entries(stats?.by_status ?? {}).sort(
+			(a, b) => (b[1] as number) - (a[1] as number),
+		),
+	);
 
 	const sortedByMedical = $derived(
 		Object.entries(stats?.by_medical ?? {}).sort(
@@ -97,35 +102,66 @@
 </svelte:head>
 
 <div class="statistics-page">
-	<section class="stats-hero full-bleed">
-		{#if stats && disappeared > 0}
-			<h1>{disappeared} of {total} people on record have disappeared</h1>
-		{:else}
+	<header class="page-header">
+		<div class="page-header-text">
 			<h1>Statistics</h1>
-		{/if}
-		<p class="page-subtitle">All documented cases, by what we last knew about the person.</p>
+			<p class="page-subtitle">
+				Aggregate breakdown of documented cases across status, geography, category, and
+				medical condition.
+			</p>
+		</div>
 		{#if loading}
-			<div class="stats-hero-chart" aria-busy="true" role="status" aria-label="Loading total">
-				<Skeleton variant="rect" height="4.5rem" />
+			<div class="total-badge" aria-busy="true" role="status" aria-label="Loading total">
+				<span class="total-number">
+					<Skeleton variant="text" width="3rem" />
+				</span>
+				<span class="total-label">Total cases</span>
 			</div>
 		{:else if stats}
-			<div class="stats-hero-chart">
-				<StatusBreakdownChart counts={stats.by_status} large />
+			<div class="total-badge">
+				<!-- The count-up writes into .total-number-digits. The static
+				     fallback carries the number for readers without scripting;
+				     .sr-only carries it for screen readers, so the value is
+				     announced once either way. -->
+				<span class="total-number">
+					<span
+						class="total-number-digits"
+						aria-hidden="true"
+						style="min-width: {String(stats.total).length}ch"
+						use:countUp={{ value: stats.total, when: 'visible' }}
+					></span>
+					<span class="total-number-fallback" aria-hidden="true">{stats.total}</span>
+					<span class="sr-only">{stats.total} total cases</span>
+				</span>
+				<span class="total-label" aria-hidden="true">Total cases</span>
 			</div>
 		{/if}
-	</section>
+	</header>
 
 	{#if loading}
 		<div class="stats-grid" aria-busy="true" role="status" aria-label="Loading statistics">
+			<Skeleton variant="stat-card" lines={4} />
 			<Skeleton variant="stat-card" lines={5} />
-			<Skeleton variant="stat-card" lines={5} />
+			<Skeleton variant="stat-card" lines={3} />
 			<Skeleton variant="stat-card" lines={3} />
 		</div>
 	{:else if error}
 		<ErrorState error={error} title="Could not load statistics" onRetry={loadStats} />
 	{:else if stats}
 		<div class="stats-grid">
-			<StatisticsCard variant="section" title="Where they are from" meta="{countries.length} countries" revealIndex={0}>
+			<StatisticsCard variant="section" title="By Status" meta="{sortedByStatus.length} categories" revealIndex={0}>
+				{#if sortedByStatus.length > 0}
+					<ul class="stat-list">
+						{#each sortedByStatus as [key, count] (key)}
+							<StatRow label={statusLabels[key] || key} count={count as number} {total} />
+						{/each}
+					</ul>
+				{:else}
+					<p class="stat-empty">No data yet</p>
+				{/if}
+			</StatisticsCard>
+
+			<StatisticsCard variant="section" title="By Country" meta="{countries.length} countries" revealIndex={1}>
 				{#if countries.length > 0}
 					<ul class="stat-list">
 						{#each countries as [country, count] (country)}
@@ -139,9 +175,9 @@
 
 			<StatisticsCard
 				variant="section"
-				title="What happened to them"
+				title="By Category"
 				meta="{sortedCategories.length} categories"
-				revealIndex={1}
+				revealIndex={2}
 			>
 				{#if sortedCategories.length > 0}
 					<ul class="stat-list">
@@ -156,9 +192,9 @@
 
 			<StatisticsCard
 				variant="section"
-				title="Their health"
-				meta="As last reported"
-				revealIndex={2}
+				title="By Medical Status"
+				meta="{sortedByMedical.length} statuses"
+				revealIndex={3}
 			>
 				{#if sortedByMedical.length > 0}
 					<ul class="stat-list">
@@ -179,19 +215,31 @@
 </div>
 
 <style>
-	.stats-hero {
-		margin-top: calc(-1 * clamp(1.75rem, 4vw, 2.5rem));
-		padding-block: clamp(2rem, 5vw, 3.25rem);
-		background: var(--color-bg-white);
-		border-bottom: 1px solid var(--color-border-light);
+	.total-badge {
+		flex: none;
 	}
-	.stats-hero h1 {
-		max-width: 760px;
-		margin: 0;
-		font-size: clamp(2.2rem, 5vw, 3.4rem);
+	.total-number {
+		display: block;
+		font-family: var(--font-serif);
+		font-size: 2.75rem;
+		font-weight: 700;
+		line-height: 1;
+		color: var(--color-primary);
+		font-variant-numeric: tabular-nums;
 	}
-	.stats-hero-chart {
-		margin-top: 1.75rem;
+	.total-number-digits {
+		display: none;
+	}
+	@media (scripting: enabled) {
+		.total-number-fallback {
+			display: none;
+		}
+		.total-number-digits {
+			display: inline-block;
+		}
+	}
+	.total-label {
+		color: var(--color-text-muted);
 	}
 	.stats-grid {
 		display: grid;
