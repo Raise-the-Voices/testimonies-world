@@ -78,8 +78,9 @@
 		position: relative;
 		display: inline-flex;
 		padding: 0.25rem;
-		background: var(--color-section-bg);
-		border-radius: 999px;
+		background: var(--color-bg-white);
+		border: 1px solid var(--color-primary);
+		border-radius: var(--radius-control);
 	}
 	/* The pill slides; it never changes size. The two segments are the
 	   same width, so the pill is exactly one of them and a transform
@@ -92,8 +93,7 @@
 		left: 0.25rem;
 		width: calc(50% - 0.25rem);
 		background: var(--color-primary);
-		border-radius: 999px;
-		box-shadow: var(--shadow-card);
+		border-radius: 2px;
 		pointer-events: none;
 		transition: transform var(--motion-duration-overlay) var(--motion-ease-overlay);
 	}
@@ -110,25 +110,25 @@
 		align-items: center;
 		justify-content: center;
 		gap: 0.4rem;
-		padding: 0.45rem 0.9rem;
+		min-height: 44px;
+		padding: 0 0.9rem;
 		border: none;
 		background: transparent;
-		color: var(--color-text-muted);
-		font-size: 0.85rem;
-		font-weight: 600;
-		border-radius: 999px;
+		color: var(--color-primary);
+		font: inherit;
+		font-size: 1rem;
+		font-weight: 700;
 		cursor: pointer;
 		transition: color var(--motion-duration-fast) var(--motion-ease-overlay);
 	}
 	.view-toggle-btn:hover:not(.active) {
-		color: var(--color-text);
+		color: var(--color-primary-deep);
 	}
 	.view-toggle-btn.active {
 		color: var(--color-text-light);
 	}
 	.view-toggle-btn:focus-visible {
-		outline: 2px solid var(--color-primary);
-		outline-offset: 2px;
+		outline-offset: 4px;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.view-toggle-pill,

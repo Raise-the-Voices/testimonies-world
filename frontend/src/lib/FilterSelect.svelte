@@ -21,17 +21,22 @@
 		options,
 		placeholder,
 		ariaLabel,
+		label,
 		onchange,
 	}: {
 		value?: string;
 		options: Option[];
 		placeholder?: string;
 		ariaLabel: string;
+		/** Visible label above the control. */
+		label?: string;
 		onchange?: (e: Event) => void;
 	} = $props();
 </script>
 
 <label class="filter-select">
+	{#if label}<span class="filter-label">{label}</span>{/if}
+	<span class="filter-select-box">
 	<select
 		class="select--filter"
 		bind:value
@@ -48,15 +53,26 @@
 	<span class="filter-select-chevron" aria-hidden="true">
 		<Icon name="chevron-down" size={16} />
 	</span>
+	</span>
 </label>
 
 <style>
 	.filter-select {
-		display: inline-flex;
-		align-items: center;
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		min-width: 0;
+		margin: 0;
+		flex: 1 1 150px;
+	}
+	.filter-label {
+		font-size: 0.94rem;
+		font-weight: 700;
+	}
+	.filter-select-box {
 		position: relative;
-		min-width: 160px;
-		flex: 0 1 220px;
+		display: flex;
+		align-items: center;
 	}
 	.filter-select :global(.select--filter) {
 		width: 100%;

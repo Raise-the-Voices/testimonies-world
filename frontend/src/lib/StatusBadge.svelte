@@ -20,12 +20,12 @@
 	export const statusLabels: Record<string, string> = {
 		detained: 'Detained',
 		disappeared: 'Disappeared',
-		restricted_movement: 'Restricted Movement',
+		restricted_movement: 'Restricted movement',
 		released: 'Released',
 		deceased: 'Deceased',
 		unknown: 'Unknown',
 		stateless: 'Stateless',
-		rights_restricted: 'Rights Restricted',
+		rights_restricted: 'Rights restricted',
 		// Documentation Form Section D added these to the backend enum
 		// (Person.Status). They are absent from STATUS_VALUES — the
 		// /persons filter dropdown still offers only the original 8 —
@@ -41,30 +41,20 @@
 
 <script lang="ts">
 	/**
-	 * StatusBadge — semantic pill for Person.current_status.
+	 * StatusBadge: a coloured dot and the status word (see `.badge` in
+	 * app.css). The colour repeats what the word says; it never replaces it.
 	 *
 	 * Usage:
 	 *   <StatusBadge status={person.current_status} />
-	 *   <StatusBadge status="deceased" variant="overlay" />
-	 *
-	 * The `overlay` variant applies `.badge--overlay` from app.css — a
-	 * floating pill with backdrop blur, intended for use over image cards.
-	 * Default `variant="default"` is a flat pill that matches the legacy
-	 * Marturia styling.
 	 */
 
 	let {
 		status,
 		label,
-		variant = 'default',
 	}: {
 		status: string;
 		label?: string;
-		variant?: 'default' | 'overlay';
 	} = $props();
 </script>
 
-<span
-	class="badge badge-{status}"
-	class:badge--overlay={variant === 'overlay'}
->{label || statusLabels[status] || status}</span>
+<span class="badge badge-{status}">{label || statusLabels[status] || status}</span>

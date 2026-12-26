@@ -1,28 +1,16 @@
 <script lang="ts">
 	/**
-	 * PersonCard — used on /persons (cards view).
+	 * PersonCard: one person in a grid (/persons cards view, the home page).
 	 *
-	 * Layout:
-	 *   ┌────────────────────────────┐
-	 *   │ image      [status badge]  │   <- card-media + overlay badge
-	 *   ├────────────────────────────┤
-	 *   │ Name (truncated)           │
-	 *   │ Country · Last seen · N rpts│   <- single inline metadata line
-	 *   ├────────────────────────────┤
-	 *   │ View details →             │   <- card-cta (footer)
-	 *   └────────────────────────────┘
-	 *
-	 * Humanized variant: no icon-prefixed metadata lines (each line used to
-	 * start with a small globe/pin/clock/newspaper icon, which read as
-	 * "AI-template"). No hover-lift, no image scale-on-hover. The card
-	 * itself still has its border + shadow, but the interaction is just
-	 * a color change on the title.
+	 * The person comes first: their photograph, then their name. When no
+	 * photograph has been shared the name itself takes the portrait's
+	 * place, set large on deep teal, so nobody is shown as a grey icon.
+	 * Status is a coloured dot plus the word, under the name.
 	 *
 	 * The card arrives by scrolling into view (the `reveal` action), not
-	 * by a load-time animation — see $lib/motion.ts.
+	 * by a load-time animation (see $lib/motion.ts).
 	 */
 	import { base } from '$app/paths';
-	import Icon from './Icon.svelte';
 	import StatusBadge, { statusLabels } from './StatusBadge.svelte';
 	import MediaImage from './MediaImage.svelte';
 	import { formatMonthYear } from './dateFormat';
@@ -46,172 +34,119 @@
 			: '',
 	);
 	let formattedLastSeen = $derived(formatMonthYear(person.last_known_date));
-	let hasReportCount = $derived(Number(person.report_count) > 0);
-
-	// Build a single inline metadata string: "Country · Last seen DATE · N reports"
-	let metaLine = $derived.by(() => {
+	let reportCount = $derived(Number(person.report_count) || 0);
+	let place = $derived([person.rough_location, person.country].filter(Boolean).join(', '));
+	let factLine = $derived.by(() => {
 		const parts: string[] = [];
-		if (person.country) parts.push(person.country);
 		if (formattedLastSeen) parts.push(`Last seen ${formattedLastSeen}`);
-		if (hasReportCount) {
-			parts.push(
-				`${person.report_count} report${person.report_count === 1 ? '' : 's'}`,
-			);
-		}
-		return parts.join(' · ');
+		if (reportCount > 0) parts.push(`${reportCount}\u00a0report${reportCount === 1 ? '' : 's'}`);
+		return parts.join(', ');
 	});
 </script>
 
 <article class="person-card" use:reveal={{ index }}>
-	<a class="card-media" {href} aria-label="View details for {person.name}{statusText ? `, ${statusText}` : ''}">
+	<div class="portrait card-portrait">
+		<!-- Always underneath: it shows when there is no photo, and also
+		     when a photo fails to load. -->
+		<span class="portrait-name" aria-hidden="true">{person.name}</span>
 		{#if person.profile_image_url}
 			<MediaImage
 				src={person.profile_image_url}
-				alt={person.name}
+				alt=""
 				loading="lazy"
 				decoding="async"
 				width="400"
-				height="300"
+				height="400"
 			/>
-		{:else}
-			<div class="card-media-placeholder" aria-hidden="true">
-				<Icon name="people" size={36} />
-			</div>
 		{/if}
-		{#if person.current_status}
-			<span class="card-media-overlay">
-				<StatusBadge status={person.current_status} variant="overlay" />
-			</span>
-		{/if}
-	</a>
+	</div>
 
 	<div class="card-body">
-		<h3 class="card-name"><a {href}>{person.name}</a></h3>
-
-		{#if metaLine}
-			<p class="card-meta">{metaLine}</p>
-		{/if}
-
-		<a class="card-cta" {href}>
-			<span>View details</span>
-			<span class="card-cta-arrow"><Icon name="arrow-right" size={16} /></span>
-		</a>
+		<!-- One link per card; it is stretched over the whole card in CSS. -->
+		<h3 class="card-name" class:card-name-hidden={!person.profile_image_url}>
+			<a {href} aria-label="{person.name}{statusText ? `, ${statusText}` : ''}">{person.name}</a>
+		</h3>
+		{#if !person.profile_image_url}<p class="card-meta">No photo yet</p>{/if}
+		{#if place}<p class="card-meta">{place}</p>{/if}
+		{#if person.current_status}<StatusBadge status={person.current_status} />{/if}
+		{#if factLine}<p class="card-meta card-facts">{factLine}</p>{/if}
 	</div>
 </article>
 
 <style>
 	.person-card {
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-card-lg);
-		box-shadow: var(--shadow-card);
-		overflow: hidden;
+		position: relative;
 		display: flex;
 		flex-direction: column;
-		/* Perf: scope layout, style, and paint invalidation to this
-		   card. Without `contain`, an image decode, hover, or
-		   animation frame inside ONE card invalidates the entire
-		   list — and on a 20-row listing the mobile profiler
-		   showed 1.5s of Recalculate Style + 2.4s of Paint mostly
-		   attributable to cascading invalidation. `layout` keeps
-		   the card's box from affecting siblings; `style` keeps
-		   counters / `content` etc. from leaking out; `paint`
-		   keeps the card's shadow + image clipped to its own
-		   layer. Browsers without `contain` degrade gracefully. */
-		contain: layout style paint;
-		/* Perf: skip rendering for cards below the fold on first
-		   paint. The browser reserves `contain-intrinsic-size`
-		   space so the layout doesn't shift when a card wakes
-		   up. 320px ≈ image (aspect-ratio 4/3 on a ~280px-wide
-		   card = 210px) + card-body padding + 3-line clamp +
-		   CTA footer. Slight over-estimate is preferable to
-		   jitter when a card suddenly paints. */
-		content-visibility: auto;
-		contain-intrinsic-size: 0 320px;
-	}
-
-	.card-media {
-		position: relative;
-		display: block;
-		aspect-ratio: 4 / 3;
-		background: var(--color-section-bg);
+		min-width: 0;
+		background: var(--color-bg-white);
+		border: 1px solid var(--color-border-light);
+		border-radius: var(--radius-card);
 		overflow: hidden;
+		/* Perf: keep layout, style and paint work inside this card, and
+		   skip cards below the fold until they are near the viewport. */
+		contain: layout style paint;
+		content-visibility: auto;
+		contain-intrinsic-size: auto 380px;
+		transition: border-color var(--transition-card);
 	}
-	.card-media :global(img),
-	.card-media :global(.media-fallback) {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		display: flex;
-		align-items: center;
-		justify-content: center;
+	.person-card:hover {
+		border-color: var(--color-primary);
 	}
-
-	.card-media-placeholder {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 100%;
-		height: 100%;
-		color: var(--color-text-muted);
-		background: var(--color-bg);
+	.person-card:focus-within {
+		border-color: var(--color-primary);
+		box-shadow: inset 0 0 0 3px #e0a13a;
 	}
 
-	.card-media-overlay {
-		position: absolute;
-		top: 0.75rem;
-		right: 0.75rem;
+	.card-portrait {
+		aspect-ratio: 1 / 1;
 	}
 
 	.card-body {
-		padding: 1.25rem;
 		display: flex;
 		flex-direction: column;
-		flex-grow: 1;
-		gap: 0.75rem;
+		align-items: flex-start;
+		gap: 0.2rem;
+		padding: 0.9rem 1rem 1.1rem;
 	}
-
 	.card-name {
-		font-size: 1rem;
-		font-weight: 700;
-		color: var(--color-text);
 		margin: 0;
-		line-height: 1.3;
-		white-space: nowrap;
+		max-width: 100%;
+		font-family: var(--font-serif);
+		font-size: 1.25rem;
+		line-height: 1.25;
+		overflow-wrap: anywhere;
+	}
+	/* The name is already the portrait; keep it for screen readers only. */
+	.card-name-hidden {
+		height: 0;
 		overflow: hidden;
-		text-overflow: ellipsis;
 	}
-	.card-name :global(a) {
-		color: inherit;
+	.card-name a {
+		color: var(--color-text);
 		text-decoration: none;
+		outline: none;
 	}
-	.card-name :global(a:hover) {
-		color: var(--color-primary);
+	.card-name a::after {
+		content: '';
+		position: absolute;
+		inset: 0;
 	}
-
+	.person-card:hover .card-name a {
+		text-decoration: underline;
+		text-decoration-thickness: 2px;
+	}
 	.card-meta {
 		margin: 0;
-		font-size: 0.82rem;
+		font-size: 0.94rem;
+		line-height: 1.45;
 		color: var(--color-text-muted);
-		line-height: 1.4;
+		overflow-wrap: anywhere;
 	}
 
-	.card-cta {
-		margin-top: auto;
-		padding-top: 0.85rem;
-		border-top: 1px solid var(--color-border-light);
-		display: inline-flex;
-		align-items: center;
-		justify-content: space-between;
-		color: var(--color-primary);
-		font-weight: 700;
-		font-size: 0.78rem;
-		text-transform: uppercase;
-		letter-spacing: 0.06rem;
-		text-decoration: none;
-	}
-	.card-cta:hover {
-		color: var(--color-text);
+	@media (prefers-reduced-motion: reduce) {
+		.person-card {
+			transition: none;
+		}
 	}
 </style>
-

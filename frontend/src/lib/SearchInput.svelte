@@ -14,18 +14,23 @@
 		value = $bindable(''),
 		placeholder = 'Search…',
 		ariaLabel = 'Search',
+		label,
 		oninput,
 		name,
 	}: {
 		value?: string;
 		placeholder?: string;
 		ariaLabel?: string;
+		/** Visible label above the control. */
+		label?: string;
 		oninput?: (e: Event) => void;
 		name?: string;
 	} = $props();
 </script>
 
 <label class="search-input">
+	{#if label}<span class="filter-label">{label}</span>{/if}
+	<span class="search-input-box">
 	<span class="search-input-icon" aria-hidden="true">
 		<Icon name="search" size={18} />
 	</span>
@@ -38,16 +43,26 @@
 		bind:value
 		{oninput}
 	/>
+	</span>
 </label>
 
 <style>
 	.search-input {
 		display: flex;
-		align-items: center;
-		gap: 0.5rem;
+		flex-direction: column;
+		gap: 0.35rem;
+		flex: 2 1 260px;
+		min-width: 0;
+		margin: 0;
+	}
+	.filter-label {
+		font-size: 0.94rem;
+		font-weight: 700;
+	}
+	.search-input-box {
 		position: relative;
-		flex: 1 1 280px;
-		min-width: 220px;
+		display: flex;
+		align-items: center;
 	}
 	.search-input-icon {
 		position: absolute;
