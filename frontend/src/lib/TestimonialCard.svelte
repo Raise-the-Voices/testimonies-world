@@ -63,62 +63,86 @@
 </script>
 
 {#if !isEmpty}
-	<a class="testimonial-card record" href="{base}/testimonials/{testimonial.id}" use:reveal={{ index }}>
-		<div class="record-side muted">
-			{#if safeLocationDisplay}
-				<span>{safeLocationDisplay}</span>
-			{:else if safeCountry}
-				<span>{safeCountry}{#if safeRegion}, {safeRegion}{/if}</span>
+	<a class="testimonial-card" href="{base}/testimonials/{testimonial.id}" use:reveal={{ index }}>
+		{#if safeLocationDisplay || safeCountry}
+			<p class="testimonial-card-location">
+				{#if safeLocationDisplay}
+					{safeLocationDisplay}
+				{:else if safeCountry}
+					{safeCountry}{#if safeRegion}, {safeRegion}{/if}
+				{/if}
+			</p>
+		{/if}
+
+		<h3 class="testimonial-card-title">
+			{#if safeTitle}
+				{safeTitle}
+			{:else}
+				{safeCountry || 'Untitled'} case
+			{/if}
+		</h3>
+
+		{#if safeSummary}
+			<p class="testimonial-card-summary">{safeSummary}</p>
+		{/if}
+
+		<dl class="testimonial-card-meta">
+			{#if testimonial.source_visible && safeSourceLabel}
+				<dt>Source</dt>
+				<dd>{safeSourceLabel}</dd>
 			{/if}
 			{#if testimonial.incident_date}
-				<time datetime={testimonial.incident_date ?? ''}>
-					{new Date(testimonial.incident_date ?? '').toLocaleDateString(undefined, {
-						year: 'numeric',
-						month: 'short',
-						day: 'numeric',
-					})}
-				</time>
+				<dt>Incident</dt>
+				<dd>
+					<time datetime={testimonial.incident_date ?? ''}>
+						{new Date(testimonial.incident_date ?? '').toLocaleDateString(undefined, {
+							year: 'numeric',
+							month: 'short',
+							day: 'numeric',
+						})}
+					</time>
+				</dd>
+			{/if}
+			{#if testimonial.verification_level}
+				<dt>Verification</dt>
+				<dd class="testimonial-card-verification">{(testimonial.verification_level ?? '').replace(/_/g, ' ').replace('level ', 'Level ')}</dd>
+			{/if}
+		</dl>
+
+		{#if testimonial.tags && testimonial.tags.length > 0}
+			<ul class="testimonial-card-tags" aria-label="Tags">
+				{#each testimonial.tags as tag (tag.id)}
+					<li>{sanitizeText(safeText(tag.name))}</li>
+				{/each}
+			</ul>
+		{/if}
+
+		<footer class="testimonial-card-footer">
+			{#if publishedLabel}
+				<time datetime={testimonial.published_at ?? ''}>Published {publishedLabel}</time>
 			{/if}
 			{#if showStatus}
-				<span class="badge badge-{testimonial.status}">{statusLabel(testimonial.status)}</span>
+				<span class="badge badge-{testimonial.status}">
+					{statusLabel(testimonial.status)}
+				</span>
 			{/if}
-		</div>
-
-		<div class="record-main">
-			<h2 class="testimonial-card-title">
-				{#if safeTitle}
-					{safeTitle}
-				{:else}
-					{safeCountry || 'Untitled'} case
-				{/if}
-			</h2>
-			{#if safeSummary}
-				<p class="testimonial-card-summary">{safeSummary}</p>
-			{/if}
-			<p class="testimonial-card-facts">
-				{#if testimonial.source_visible && safeSourceLabel}<span>{safeSourceLabel}</span>{/if}
-				{#if testimonial.verification_level}
-					<span class="testimonial-card-verification"
-						>{(testimonial.verification_level ?? '').replace(/_/g, ' ').replace('level ', 'Level ')}</span
-					>
-				{/if}
-				{#if publishedLabel}
-					<time datetime={testimonial.published_at ?? ''}>Published {publishedLabel}</time>
-				{/if}
-				{#each testimonial.tags ?? [] as tag (tag.id)}
-					<span>{sanitizeText(safeText(tag.name))}</span>
-				{/each}
-			</p>
-		</div>
+		</footer>
 	</a>
 {/if}
 
 <style>
 	.testimonial-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
 		color: inherit;
 		text-decoration: none;
 		/* Keep layout, style and paint work inside this entry. */
 		contain: layout style;
+	}
+	.testimonial-card-location {
+		margin: 0;
+		color: var(--color-text-muted);
 	}
 	.testimonial-card-title {
 		margin: 0;
@@ -132,6 +156,7 @@
 	}
 	.testimonial-card-summary {
 		max-width: 660px;
+		margin: 0;
 		font-family: var(--font-serif);
 		font-size: 1.125rem;
 		line-height: 1.55;
@@ -141,14 +166,32 @@
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}
-	.testimonial-card-facts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 1rem;
-		font-size: 0.94rem;
+	.testimonial-card-meta {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.15rem 1.25rem;
+		margin: 0;
+	}
+	.testimonial-card-meta dt {
+		font-weight: 400;
 		color: var(--color-text-muted);
+	}
+	.testimonial-card-meta dd {
+		margin: 0;
 	}
 	.testimonial-card-verification::first-letter {
 		text-transform: uppercase;
+	}
+	.testimonial-card-tags,
+	.testimonial-card-footer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 1rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: 0.94rem;
+		color: var(--color-text-muted);
 	}
 </style>

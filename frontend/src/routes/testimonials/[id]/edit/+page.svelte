@@ -20,12 +20,12 @@
 
 <div>
 	<header class="form-header">
-		<a href="{base}/testimonials/{t?.id}" class="back-link">Back to testimonial</a>
+		<a href="{base}/testimonials/{t?.id}" class="back-link">← Back to testimonial</a>
 		<h1>Edit testimonial</h1>
 		{#if locked}
 			<p class="form-error" role="alert">
-				This testimonial is {t?.status} and cannot be edited. Ask an advocate if something needs
-				correcting.
+				This testimonial is {t?.status} and cannot be edited. The state machine is the only way
+				forward — contact an Advocate if a correction is required.
 			</p>
 		{:else if data.error}
 			<p class="form-error" role="alert">{data.error}</p>
