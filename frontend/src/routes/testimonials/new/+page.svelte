@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import { user } from '$lib/session';
+	import { isVolunteer, user } from '$lib/session';
 	import TestimonialForm from '$lib/TestimonialForm.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	let currentUser = $derived(data.user ?? $user);
+	let canSubmit = $derived(isVolunteer(currentUser));
 </script>
 
 <svelte:head>
@@ -21,6 +22,9 @@
 			{#if !currentUser.authenticated}
 				You need to be signed in to submit a testimonial.
 				<a href={data.anonHref}>Sign in with Google</a> to continue.
+			{:else if !canSubmit}
+				Your account can read published testimonials. To submit one, ask
+				a coordinator for the Volunteer role.
 			{:else if currentUser.is_staff || (currentUser.groups ?? []).includes('Advocate')}
 				You can publish directly. The default status is
 				<strong>draft</strong>; the buttons below let you submit it for
@@ -33,9 +37,11 @@
 		</p>
 	</header>
 
-	<TestimonialForm
-		mode="create"
-		pageUser={currentUser}
-		anonHref={data.anonHref}
-	/>
+	{#if canSubmit || !currentUser.authenticated}
+		<TestimonialForm
+			mode="create"
+			pageUser={currentUser}
+			anonHref={data.anonHref}
+		/>
+	{/if}
 </div>

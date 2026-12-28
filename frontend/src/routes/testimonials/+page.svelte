@@ -9,7 +9,7 @@
 		type TestimonialPublic,
 	} from '$lib/api/generated/endpoints.schemas';
 	import { asPaginated } from '$lib/api/drfCompat';
-	import { isAdvocate, user } from '$lib/session';
+	import { isAdvocate, isVolunteer, user } from '$lib/session';
 	import Skeleton from '$lib/Skeleton.svelte';
 	import { sanitizeText } from '$lib/sanitize';
 	import TestimonialCard from '$lib/TestimonialCard.svelte';
@@ -22,6 +22,8 @@
 	// SSR-hydrated auth — see +layout.svelte for the full rationale.
 	let currentUser = $derived(data.user ?? $user);
 	let canReview = $derived(isAdvocate(currentUser));
+	// Being signed in is not a role: sign-up is open to anyone.
+	let canSubmit = $derived(isVolunteer(currentUser));
 
 	// Read ?tab=<key> on mount so the post-action redirect from
 	// /testimonials/[id] lands on the matching tab (e.g. after a
@@ -94,7 +96,7 @@
 			key: 'mine',
 			label: 'My drafts',
 			status: TestimonialsListStatus.draft,
-			visible: currentUser.authenticated,
+			visible: canSubmit,
 			errorMessage: 'Could not load your drafts',
 			emptyMessage: "You don't have any drafts yet.",
 			emptyAction: { label: 'Start one', href: `${base}/testimonials/new` },
@@ -111,7 +113,7 @@
 			key: 'rejected',
 			label: 'Rejected',
 			status: TestimonialsListStatus.rejected,
-			visible: currentUser.authenticated,
+			visible: canSubmit,
 			errorMessage: 'Could not load rejected testimonials',
 			emptyMessage: 'Nothing has been rejected yet.',
 		},
@@ -258,11 +260,11 @@
 				are protected; only roles that need to verify sources can read them.
 			</p>
 		</div>
-		{#if currentUser.authenticated}
+		{#if canSubmit}
 			<a class="btn btn-primary" href="{base}/testimonials/new">
 				New testimonial
 			</a>
-		{:else}
+		{:else if !currentUser.authenticated}
 			<a
 				class="btn btn-secondary"
 				href="{base}/accounts/google/login/?next={base}/testimonials"
@@ -320,11 +322,11 @@
 		{:else if data.testimonials.length === 0}
 			<div class="empty-state">
 				<p>No published testimonials yet.</p>
-				{#if currentUser.authenticated}
+				{#if canSubmit}
 					<a class="btn btn-primary" href="{base}/testimonials/new">
 						Submit the first testimonial →
 					</a>
-				{:else}
+				{:else if !currentUser.authenticated}
 					<a class="btn btn-primary" href="{base}/accounts/google/login/?next={base}/testimonials/new">
 						Sign in to contribute
 					</a>
