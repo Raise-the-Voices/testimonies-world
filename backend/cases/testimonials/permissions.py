@@ -2,9 +2,10 @@
 
 Mapping (mirrors the project role matrix in CLAUDE.md):
 
-  - CanSubmitTestimonial:   any authenticated role (volunteer +
-                            advocate + admin) can create a draft
-                            and submit it for review.
+  - CanSubmitTestimonial:   any role (volunteer + advocate + admin)
+                            can create a draft and submit it for
+                            review. A signed-in account without a
+                            role cannot: sign-up is open to anyone.
                             Volunteers cannot publish directly.
 
   - CanReviewTestimonial:   Advocate or is_staff. Required to move a
@@ -28,6 +29,8 @@ change per SYSTEM_RULES §12.
 """
 
 from rest_framework import permissions
+
+from cases.permissions import has_volunteer_role
 
 
 def _is_staff_or_advocate(user) -> bool:
@@ -53,14 +56,13 @@ class CanSubmitTestimonial(permissions.BasePermission):
     parent `IsAuthenticatedOrReadOnly` chain.
     """
 
-    message = 'You must be authenticated to submit testimonials.'
+    message = 'You must be a Volunteer (or higher) to submit testimonials.'
 
     def has_permission(self, request, view) -> bool:
         if request.method in permissions.SAFE_METHODS:
             return True
         # Any state-changing write — drafts, edits, submits.
-        user = request.user
-        return bool(user and user.is_authenticated)
+        return has_volunteer_role(request.user)
 
 
 class CanReviewTestimonial(permissions.BasePermission):

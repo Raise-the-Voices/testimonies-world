@@ -196,3 +196,23 @@ class RoleVisibilityTests(APITestCase):
                 blocked = role == 'member' and name != 'gate-open.jpg'
                 with self.subTest(role=role, name=name):
                     self.get(f'/media/uploads/{name}', 403 if blocked else 404)
+
+    def test_only_roles_can_write_testimonials(self):
+        body = {'title': 't', 'summary': 's', 'narrative': 'n'}
+        own = Testimonial.objects.create(
+            title='Own draft', summary='s', narrative='n', status='draft',
+            created_by=self.users['member'])
+        for role in ('anonymous', 'member'):
+            self.as_role(role)
+            with self.subTest(role=role):
+                for response in (
+                    self.client.post('/api/testimonials/', body, format='json'),
+                    self.client.patch(f'/api/testimonials/{own.pk}/', {'title': 'x'}, format='json'),
+                    self.client.post(f'/api/testimonials/{own.pk}/submit/', {}, format='json'),
+                ):
+                    self.assertEqual(response.status_code, 403)
+        for role in self.TEAM_ROLES:
+            self.as_role(role)
+            with self.subTest(role=role):
+                response = self.client.post('/api/testimonials/', body, format='json')
+                self.assertEqual(response.status_code, 201)
