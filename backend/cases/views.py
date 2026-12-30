@@ -1,42 +1,44 @@
 import logging
+import posixpath
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, IntegerField, Max, Prefetch, Q, When
-from django.db.models.functions import Lower
+from django.db.models import Case, Count, F, IntegerField, Max, Prefetch, Q, When
 from django.http import (
     FileResponse, HttpResponse, HttpResponseForbidden, HttpResponseNotFound,
     HttpResponsePermanentRedirect,
 )
+from django.shortcuts import render
 from django.utils import timezone
+from django.utils.dateparse import parse_date
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views import View
 from django_filters import rest_framework as filters
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import (OpenApiParameter, OpenApiResponse, extend_schema,
                                    inline_serializer)
-from rest_framework import generics, permissions, serializers, viewsets
+from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
-from .ordering import PersonOrderingFilter
-from .search import PersonSearchFilter
-
-from .models import AuditLog, CaseCategory, CaseEvent, FamilyRelationship, Media, Person, Report, Source
-from .permissions import IsVolunteer, IsVolunteerRole
-from contacts.permissions import IsAdvocate
-from .throttles import ActionScopedThrottle
-from .visibility import (
-    can_view_private, media_prefetch, person_detail_prefetches,
-    reports_prefetch, visible_media, visible_persons, visible_relationships,
-    visible_reports, visible_sources,
-)
-from . import adoption
+from . import adoption, audit
 from .adoption import AdoptionStateSerializer
 from .attention import AttentionEntrySerializer, attention_entries
-
-logger = logging.getLogger(__name__)
 from .card.serializers import CaseCardPayloadSerializer
+from .countries import aggregate_countries, country_q
+from .files import lock_case_of, stored_names
+from .models import AuditLog, CaseCategory, CaseEvent, FamilyRelationship, Media, Person, Report, Source
+from .ordering import PersonOrderingFilter
+from .permissions import IsAdvocate, IsVolunteer, IsVolunteerRole
+from .publication import (
+    Publication, internal_report_q, located_q, named_q, public_sort_columns,
+    report_is_internal,
+)
+from .roles import request_is_advocate
+from .search import PersonSearchFilter
 from .serializers import (
     AuditLogSerializer,
     CaseCategorySerializer,
@@ -49,63 +51,30 @@ from .serializers import (
     ReportSerializer,
     SourceSerializer,
 )
+from .statuses import ENDED_STATUSES
+from .storage import (
+    PROTECTED_PREFIX, SENSITIVE_PREFIX, media_storage_router, profile_storage_router,
+)
+from .throttles import WITH_ACTION_LIMITS
+from .viewsets import CaseModelViewSet
+from .visibility import (
+    can_view_private, media_prefetch, person_detail_prefetches, reports_prefetch,
+    visible_media, visible_persons, visible_relationships, visible_reports,
+    visible_sources,
+)
 
-
-def _normalize_country(raw: str) -> str:
-    """Canonicalize a country name so 'Pakistan', 'PAKISTAN', 'pakistan'
-    all collapse to one. Strips whitespace, title-cases the result.
-
-    Keeps an internal allowlist of well-known abbreviations / multi-word
-    names that don't title-case well so the dropdown reads naturally
-    (e.g. 'USA', 'UAE', 'UK', 'South Korea'). Extend as needed.
-    """
-    if not raw:
-        return ''
-    cleaned = raw.strip()
-    upper = cleaned.upper()
-    overrides = {
-        'USA': 'USA',
-        'U.S.A.': 'USA',
-        'US': 'USA',
-        'UAE': 'UAE',
-        'U.A.E.': 'UAE',
-        'UK': 'UK',
-        'U.K.': 'UK',
-        'DRC': 'DRC',
-        'DPRK': 'DPRK',
-    }
-    if upper in overrides:
-        return overrides[upper]
-    return cleaned.title()
-
-
-def _aggregate_countries(qs):
-    """Group persons by normalized country name, summing counts.
-
-    Done in Python (not SQL) so we can normalize the label at the same
-    time — Django ORM can't easily GROUP BY LOWER(country) AND pick a
-    canonical display label in one query across SQLite/Postgres.
-
-    Returns a list of (country, count) sorted by count desc, then name.
-    """
-    counts = {}
-    for raw in qs.values_list('country', flat=True):
-        norm = _normalize_country(raw)
-        if not norm:
-            continue
-        counts[norm] = counts.get(norm, 0) + 1
-    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+logger = logging.getLogger(__name__)
 
 
 class PersonFilter(filters.FilterSet):
-    country = filters.CharFilter(lookup_expr='iexact')
+    country = filters.CharFilter(method='filter_country')
     status = filters.CharFilter(field_name='current_status')
     category = filters.ModelMultipleChoiceFilter(
         field_name='categories',
         queryset=CaseCategory.objects.all(),
     )
     quality = filters.NumberFilter(field_name='quality_tier')
-    name = filters.CharFilter(field_name='name', lookup_expr='icontains')
+    name = filters.CharFilter(method='filter_name')
 
     # --- Recency / staleness filters -----------------------------------
     # `stale` is a relative-day window ("show me cases not touched in
@@ -142,6 +111,17 @@ class PersonFilter(filters.FilterSet):
         fields = ['country', 'current_status', 'medical_status',
                   'quality_tier', 'gender', 'is_published']
 
+    # The public must not find a case by a value that is withheld from it.
+    def filter_country(self, queryset, name, value):
+        if not can_view_private(self.request):
+            queryset = queryset.filter(located_q())
+        return queryset.filter(country_q(value))
+
+    def filter_name(self, queryset, name, value):
+        if not can_view_private(self.request):
+            queryset = queryset.filter(named_q())
+        return queryset.filter(name__icontains=value)
+
     def filter_stale(self, queryset, name, value):
         """`?stale=N` → persons with updated_at older than N days.
 
@@ -161,9 +141,10 @@ class PersonFilter(filters.FilterSet):
             return queryset
         if days < 0:
             return queryset
-        from datetime import timedelta
-        from django.utils import timezone
-        cutoff = timezone.now() - timedelta(days=days)
+        try:
+            cutoff = timezone.now() - timedelta(days=days)
+        except OverflowError:
+            return queryset.none()  # older than the calendar goes
         return queryset.filter(updated_at__lt=cutoff)
 
 
@@ -181,24 +162,23 @@ _STATUS_HISTORY_FIELDS = (
 )
 
 
-class PersonViewSet(viewsets.ModelViewSet):
+class PersonViewSet(CaseModelViewSet):
     """Person CRUD.
 
-    Read access (list / retrieve): anyone (anonymous included) can read
-    published persons. `get_queryset` filters out unpublished rows for
-    anonymous viewers.
+    Read access (list / retrieve): anyone can read public cases, masked as
+    the family asked (see publication.py). The team reads everything.
 
     Write access (create / update / destroy):
         - Must be authenticated (`IsAuthenticatedOrReadOnly`).
         - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+        - Deleting is for staff only.
 
     Delete is hard-delete (not soft) — Person has no provenance
     requirement like Contact does (see contacts/views.py). FKs are CASCADE
     in models.py, so deleting a Person removes its Reports (and any
     Media those Reports reference), its Media rows, and any
-    FamilyRelationship rows on either end. The underlying files
-    (profile image, uploaded media) are removed automatically by
-    Django 3.1+'s FileField behaviour.
+    FamilyRelationship rows on either end. Its files go to quarantine
+    (cases/files.py).
 
     Every delete writes a single `AuditLog` row capturing the snapshot
     *before* the row vanishes, so the deletion is traceable even after
@@ -210,7 +190,7 @@ class PersonViewSet(viewsets.ModelViewSet):
                           is scored (name=100/25, legal_name=80/20,
                           aliases=60, exact vs substring); results are
                           ordered by `-search_score, deceased_rank,
-                          -created_at`. Minimum 3 characters. `country`
+                          -created_at`. Minimum 2 characters. `country`
                           has its own dropdown filter; `summary_narrative`
                           has its own FTS path (cases/search.py,
                           migration 0022). Searching for short substrings
@@ -242,12 +222,8 @@ class PersonViewSet(viewsets.ModelViewSet):
                           cases with no last-known date last in both
                           directions, so the list never opens with
                           the cases whose date was never recorded.
-                          NOTE: this ordering decides the final order
-                          even when ?search= is present — an explicit
-                          ?ordering= wins, and without one the default
-                          applies. The relevance score ?search= computes
-                          (see PersonSearchFilter) narrows the result
-                          set but does not order it.
+                          With ?search= and no explicit ?ordering=, the
+                          best match comes first.
       ?page=N            paginated, PAGE_SIZE=10
     """
 
@@ -283,15 +259,9 @@ class PersonViewSet(viewsets.ModelViewSet):
     # annotation, not a documented sort key. DRF only validates
     # caller-supplied values against it, so the default below is
     # unaffected.
-    ordering = ['deceased_rank', '-created_at']
+    ordering = ['deceased_rank', '-created_at', '-id']
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsVolunteer]
-    # Per-action throttles. `create` is the /submit Person POST — the
-    # highest-friction, highest-spam-risk surface; cap at 10/hour.
-    # Updates/destroys are mutations under the same per-user cap.
-    # The default anon/user throttles from settings still apply on top
-    # of these (ActionScopedThrottle only narrows the scope, doesn't
-    # replace the anon/user rates).
-    throttle_classes = [ActionScopedThrottle]
+    # `create` is the /submit form, the likeliest target for spam.
     throttle_scopes = {
         'create': 'submit',
         'update': 'mutation',
@@ -299,6 +269,8 @@ class PersonViewSet(viewsets.ModelViewSet):
         'destroy': 'mutation',
         'adopt': 'mutation',
     }
+
+    audit_target = 'person'
 
     def get_authenticate_header(self, request):
         # DRF answers a signed-out caller 403 when the authentication
@@ -343,7 +315,9 @@ class PersonViewSet(viewsets.ModelViewSet):
         # query plan that the 'reports' / 'reports__media_files' /
         # 'media_files' / 'relationships_*' prefetches need to
         # traverse, so they degrade to per-row queries).
-        if self.action in ('watchdog', 'related', 'statistics', 'countries'):
+        if self.action == 'attention':
+            pass  # loads what it shows after its own limit
+        elif self.action in ('watchdog', 'related', 'statistics', 'countries'):
             # List-shape endpoints return PersonListSerializer which
             # walks categories + media_files + (for related) reports
             # (for get_report_count + get_days_since_last_report). The
@@ -351,11 +325,13 @@ class PersonViewSet(viewsets.ModelViewSet):
             # also reads the reports table, so we prefetch reports
             # there too. Skip reports__media_files and the two
             # relationship sides — those are detail-only.
-            qs = qs.prefetch_related('categories', media_prefetch(self.request))
+            qs = qs.prefetch_related('categories')
             if self.action in ('watchdog', 'related'):
                 qs = qs.prefetch_related(reports_prefetch(self.request))
+        elif self.action == 'list':
+            qs = qs.prefetch_related('categories', reports_prefetch(self.request))
         else:
-            # list / retrieve / create / update / partial_update /
+            # retrieve / create / update / partial_update /
             # destroy — PersonDetailSerializer walks everything.
             qs = qs.prefetch_related(*person_detail_prefetches(self.request))
 
@@ -373,6 +349,8 @@ class PersonViewSet(viewsets.ModelViewSet):
         # aggregates on top, Django folds this column into their GROUP BY
         # harmlessly — it is functionally dependent on current_status, and
         # the primary key is already in the grouping.
+        if not can_view_private(self.request):
+            qs = qs.annotate(**public_sort_columns())
         return qs.annotate(
             deceased_rank=Case(
                 When(current_status=Person.Status.DECEASED, then=1),
@@ -381,38 +359,10 @@ class PersonViewSet(viewsets.ModelViewSet):
             ),
         )
 
-    # --- Audit log helpers (mirror ReportViewSet) -------------------------
-
-    def _client_ip(self) -> str | None:
-        xff = self.request.META.get('HTTP_X_FORWARDED_FOR')
-        if xff:
-            return xff.split(',')[0].strip()
-        return self.request.META.get('REMOTE_ADDR')
-
-    def _audit(self, action: str, instance: Person, details: str = '') -> None:
-        AuditLog.objects.create(
-            user=self.request.user if self.request.user.is_authenticated else None,
-            action=action,
-            target_type='person',
-            target_id=instance.pk,
-            details=details,
-            ip_address=self._client_ip(),
-        )
-
     def perform_destroy(self, instance):
-        # Capture provenance BEFORE the row vanishes. CASCADE on
-        # Report.person, Media.person, and FamilyRelationship.person_a/b
-        # (cases/models.py) will delete those children + the underlying
-        # files; this audit row is the only surviving trace.
-        details = (
-            f'name={instance.name}; '
-            f'country={instance.country}; '
-            f'reports={instance.reports.count()}; '
-            f'media={instance.media_files.count()}; '
-            f'relationships='
-            f'{instance.relationships_as_a.count() + instance.relationships_as_b.count()}'
-        )
-        self._audit(AuditLog.Action.DELETED, instance, details)
+        if not self.request.user.is_staff:
+            raise PermissionDenied('Only staff can delete a case.')
+        self._audit(AuditLog.Action.DELETED, instance, audit.contents_of_case(instance))
         instance.delete()
 
     def get_serializer_class(self):
@@ -427,15 +377,11 @@ class PersonViewSet(viewsets.ModelViewSet):
         return PersonDetailSerializer
 
     def perform_create(self, serializer):
-        # Mass-assignment guard: `is_published` is a publication gate
-        # that only staff / advocates should control. Volunteers can
-        # still submit cases (the /submit page), but the rows land as
-        # drafts (is_published=False). Silently drop the field rather
-        # than 403-ing — the volunteer shouldn't see the request
-        # fail over a field they can't see in the UI anyway.
+        # Only staff and advocates decide on publication. A volunteer's case is
+        # published by default, but may be entered as a draft.
         user = self.request.user
-        if not (user.is_staff or user.groups.filter(name='Advocate').exists()):
-            serializer.validated_data.pop('is_published', None)
+        if not request_is_advocate(self.request) and serializer.validated_data.get('is_published'):
+            serializer.validated_data.pop('is_published')
         try:
             instance = serializer.save(created_by=user)
         except (OSError, IOError) as exc:
@@ -463,11 +409,10 @@ class PersonViewSet(viewsets.ModelViewSet):
                     'Refresh the page and try again.'
                 ),
             }) from exc
-        # Audit-log the create (audit H-2). The other CRUD ops
-        # (update, destroy, retrieve-private) were already wired;
-        # create was the missing piece. Co-located with the save so a
-        # DB failure on either side surfaces as a 500 to the client.
         self._audit(AuditLog.Action.EDITED, instance, 'created')
+        if getattr(instance, '_first_report_id', None):
+            audit.record(self.request, AuditLog.Action.EDITED, 'report',
+                         instance._first_report_id, 'created with the case')
 
     def perform_update(self, serializer):
         # Same `is_published` guard as perform_create. A volunteer
@@ -476,7 +421,7 @@ class PersonViewSet(viewsets.ModelViewSet):
         # the alternative breaks the /submit flow which legitimately
         # sends other writable fields alongside it.
         user = self.request.user
-        if not (user.is_staff or user.groups.filter(name='Advocate').exists()):
+        if not request_is_advocate(self.request):
             serializer.validated_data.pop('is_published', None)
         # Status-change capture: every edit that touches one of the
         # status-ish fields writes a CaseEvent row. The whole block is
@@ -534,39 +479,35 @@ class PersonViewSet(viewsets.ModelViewSet):
             }) from exc
 
     def retrieve(self, request, *args, **kwargs):
-        # Audit-log every detail view of a Person. Anonymous retrievals are
-        # already gated to `is_published=True` by `get_queryset`, so this
-        # mostly captures authenticated users browsing case details —
-        # which is the paper trail CLAUDE.md promises but `AuditLog.Action`
-        # never actually wired up before this commit.
         instance = self.get_object()
         self._audit(AuditLog.Action.VIEWED, instance, '')
-        return super().retrieve(request, *args, **kwargs)
+        return Response(self.get_serializer(instance).data)
+
+    @extend_schema(exclude=True)
+    @action(detail=True, methods=['get'], url_path='photo-original',
+            permission_classes=[IsAdvocate])
+    def photo_original(self, request, pk=None):
+        """The untouched portrait, with its hidden data."""
+        person = self.get_object()
+        self._audit(AuditLog.Action.DOWNLOADED, person, 'original portrait')
+        return send_original(profile_storage_router(), person.profile_image_original)
 
     @extend_schema(
         responses={200: PersonListSerializer(many=True)},
         description=(
-            'Persons ordered by urgency — most stale first. Excludes '
-            '`released` and `deceased` status. Limited to 50 rows.'
+            'Persons ordered by urgency: never reported on first, then the '
+            'longest without a report. Closed cases are left out. At most 50.'
         ),
     )
     @action(detail=False, methods=['get'])
     def watchdog(self, request):
         """Persons ordered by urgency — days since last report, weighted by critical status."""
+        counted = None if can_view_private(request) else ~internal_report_q('reports__')
         persons = (
             self.get_queryset()
-            .annotate(last_report_date=Max(
-                'reports__date_start',
-                filter=None if can_view_private(request)
-                else Q(reports__is_private=False),
-            ))
-            .exclude(current_status__in=['released', 'deceased'])
-            .order_by('last_report_date')[:50]
-            # prefetch AFTER the slice so Django only walks categories
-            # for the 50 returned rows, not every excluded/non-excluded
-            # person. PersonListSerializer iterates `categories` so this
-            # would otherwise be 50 follow-up queries.
-            .prefetch_related('categories')
+            .annotate(last_report_date=Max('reports__date_start', filter=counted))
+            .exclude(current_status__in=ENDED_STATUSES)
+            .order_by(F('last_report_date').asc(nulls_first=True), 'pk')[:50]
         )
         serializer = PersonListSerializer(persons, many=True, context={'request': request})
         return Response(serializer.data)
@@ -604,25 +545,19 @@ class PersonViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def statistics(self, request):
         """Aggregate statistics for dashboard."""
-        # Total counts every Person (matches the Cases page header for
-        # authenticated users — see PersonViewSet.get_queryset,
-        # cases/views.py:319, which only filters is_published=True when
-        # the request is anonymous). The `by_*` breakdowns stay scoped
-        # to published persons because they describe the *public*
-        # catalog, a different concept from the operator's "total".
-        qs = Person.objects.all()
+        # The same cases as the list: public ones for a visitor, all for the team.
+        qs = visible_persons(request)
         # `count` answers "how many cases were entered", optionally for one
-        # country (?country=, case-insensitive) and since a date
-        # (?created_since=YYYY-MM-DD). A number only, no case data, so it is
-        # safe for anonymous callers such as a funder's progress tracker.
-        counted = qs
-        country = request.query_params.get('country')
-        if country:
-            counted = counted.filter(country__iexact=country.strip())
+        # country (?country=) and since a date (?created_since=YYYY-MM-DD).
+        counted = PersonFilter(
+            {'country': request.query_params.get('country', '').strip()},
+            queryset=qs, request=request).qs
         since = request.query_params.get('created_since')
         if since:
-            from django.utils.dateparse import parse_date
-            since_date = parse_date(since)
+            try:
+                since_date = parse_date(since)
+            except ValueError:  # the right shape, but no such day
+                since_date = None
             if since_date is None:
                 return Response({'created_since': 'Use YYYY-MM-DD.'}, status=400)
             counted = counted.filter(created_at__date__gte=since_date)
@@ -632,16 +567,22 @@ class PersonViewSet(viewsets.ModelViewSet):
             'by_status': dict(
                 qs.values_list('current_status').annotate(c=Count('id')).values_list('current_status', 'c')
             ),
-            'by_country': _aggregate_countries(qs),
+            'by_country': aggregate_countries(self._located(qs)),
             'by_category': list(
                 CaseCategory.objects.annotate(
-                    count=Count('person')
+                    count=Count('person', filter=Q(person__in=qs))
                 ).values('name', 'count').order_by('-count')
             ),
             'by_medical': dict(
                 qs.values_list('medical_status').annotate(c=Count('id')).values_list('medical_status', 'c')
             ),
         })
+
+    def _located(self, queryset):
+        """Without the cases whose country the public must not learn."""
+        if can_view_private(self.request):
+            return queryset
+        return queryset.filter(located_q())
 
     @extend_schema(
         responses=inline_serializer(
@@ -680,9 +621,9 @@ class PersonViewSet(viewsets.ModelViewSet):
             if k != 'country' and v
         }
         if filter_params:
-            qs = PersonFilter(filter_params, queryset=qs).qs
+            qs = PersonFilter(filter_params, queryset=qs, request=request).qs
 
-        rows = _aggregate_countries(qs)
+        rows = aggregate_countries(self._located(qs))
         return Response([
             {'country': name, 'count': count}
             for name, count in rows
@@ -745,17 +686,22 @@ class PersonViewSet(viewsets.ModelViewSet):
         # the annotation could produce zeros for totally unrelated
         # persons — and "no related cases" is what we want for
         # unrelated matches anyway.
-        if target.country:
-            qs = qs.filter(Q(country=target.country) | Q(categories__in=target_category_ids))
-        else:
-            qs = qs.filter(categories__in=target_category_ids)
+        same_country = Q(country=target.country)
+        if not target.country:
+            same_country = Q(pk__in=[])
+        elif not can_view_private(request):
+            # Being listed here must not give a withheld country away.
+            same_country &= located_q()
+            if Publication(target).precision == 'withheld':
+                same_country = Q(pk__in=[])
+        qs = qs.filter(same_country | Q(categories__in=target_category_ids))
 
         # Annotate with the two scoring columns. The conditional
         # expression lets same_country sort work even when the target
         # has no country set (returns 0 for every row, no break).
         qs = qs.annotate(
             same_country=Case(
-                When(country=target.country, then=1),
+                When(same_country, then=1),
                 default=0,
                 output_field=IntegerField(),
             ),
@@ -770,11 +716,6 @@ class PersonViewSet(viewsets.ModelViewSet):
         # recency. The .distinct() above collapses the M2M JOIN
         # duplicates the annotation would otherwise produce.
         qs = qs.order_by('-shared_categories', '-same_country', '-updated_at')[:6]
-
-        # prefetch_related so PersonListSerializer.categories doesn't
-        # trigger N+1 over the result set. Without it, 6 rows = 6
-        # follow-up queries; with it, 1 batched query.
-        qs = qs.prefetch_related('categories')
 
         serializer = PersonListSerializer(qs, many=True, context={'request': request})
         return Response(serializer.data)
@@ -827,8 +768,8 @@ class PersonViewSet(viewsets.ModelViewSet):
                 type=int,
                 required=False,
                 description=(
-                    'At most this many entries. Omitted, or less than 1, '
-                    'or not a number: every qualifying case is returned.'
+                    'At most this many entries. Omitted, less than 1, more '
+                    'than 500, or not a number: at most 500.'
                 ),
             ),
         ],
@@ -969,7 +910,7 @@ class MediaFilter(filters.FilterSet):
         }
 
 
-class ReportViewSet(viewsets.ModelViewSet):
+class ReportViewSet(CaseModelViewSet):
     """Report CRUD.
 
     Read access: anyone (anonymous included) can list + retrieve reports
@@ -988,22 +929,16 @@ class ReportViewSet(viewsets.ModelViewSet):
     `?date_to=` are added by `ReportFilter` for the global reports
     list page.
 
-    Audit log: every update and destroy writes an `AuditLog` row with the
-    actor, the changed field list, and the request IP. Matches the
-    privacy model in CLAUDE.md (reports are the canonical narrative and
-    we want a paper trail of every correction).
+    Every change writes an `AuditLog` row with the actor and the changed fields.
     """
+
+    audit_target = 'report'
 
     serializer_class = ReportSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsVolunteer]
     filterset_class = ReportFilter
     search_fields = ['narrative', 'source_attribution']
     ordering_fields = ['date_start', 'created_at']
-    # Reports are submitted in the second leg of /submit (after the
-    # Person POST). 20/hour is generous — a single submission is one
-    # POST, and a volunteer editing their own reports won't approach
-    # this. The cap is the spam / abuse ceiling.
-    throttle_classes = [ActionScopedThrottle]
     throttle_scopes = {
         'create': 'submit_report',
         'update': 'mutation',
@@ -1031,42 +966,18 @@ class ReportViewSet(viewsets.ModelViewSet):
     # --- Authorship gate -------------------------------------------------
 
     def retrieve(self, request, *args, **kwargs):
-        # Audit-log only when the report is private. Public reports are
-        # noise; private reports are the canonical narrative and the
-        # paper trail CLAUDE.md promises.
         instance = self.get_object()
-        if instance.is_private:
+        if self.is_private_row(instance):
             self._audit(AuditLog.Action.VIEWED, instance, 'private')
-        return super().retrieve(request, *args, **kwargs)
+        return Response(self.get_serializer(instance).data)
 
-    def _user_can_modify(self, user, instance: Report) -> bool:
-        """Staff and Advocates can modify any report. Volunteers can only
-        modify their own. Returns False for everyone else."""
-        if not user or not user.is_authenticated:
-            return False
-        if user.is_staff:
-            return True
-        if user.groups.filter(name='Advocate').exists():
-            return True
-        return instance.created_by_id == user.id
+    def is_private_row(self, instance):
+        return report_is_internal(instance)
 
-    # --- Audit log helpers (mirror contacts/views.py) --------------------
-
-    def _client_ip(self) -> str | None:
-        xff = self.request.META.get('HTTP_X_FORWARDED_FOR')
-        if xff:
-            return xff.split(',')[0].strip()
-        return self.request.META.get('REMOTE_ADDR')
-
-    def _audit(self, action: str, instance: Report, details: str = '') -> None:
-        AuditLog.objects.create(
-            user=self.request.user if self.request.user.is_authenticated else None,
-            action=action,
-            target_type='report',
-            target_id=instance.pk,
-            details=details,
-            ip_address=self._client_ip(),
-        )
+    def _user_can_modify(self, instance: Report) -> bool:
+        """Staff and Advocates any report, a volunteer only their own."""
+        return (request_is_advocate(self.request)
+                or instance.created_by_id == self.request.user.id)
 
     # --- Write hooks -----------------------------------------------------
 
@@ -1079,35 +990,26 @@ class ReportViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         # Authorship gate (must run BEFORE save() so the failure doesn't
         # partially apply).
-        if not self._user_can_modify(self.request.user, serializer.instance):
+        if not self._user_can_modify(serializer.instance):
             raise PermissionDenied(
                 'Only the report author, an advocate, or staff can edit this report.'
             )
         # Capture the field-level delta so the audit row tells us what
         # actually changed, not just that something did.
-        before = {f: getattr(serializer.instance, f) for f in serializer.fields}
+        fields = [f.name for f in Report._meta.concrete_fields if f.name in serializer.fields]
+        before = {f: getattr(serializer.instance, f) for f in fields}
         instance = serializer.save()
-        after = {f: getattr(instance, f) for f in serializer.fields}
-        changed = [
-            f for f in before
-            if str(before[f]) != str(after[f])
-        ]
-        details = f'updated fields: {", ".join(changed) or "(none)"}'
-        self._audit(AuditLog.Action.EDITED, instance, details)
+        after = {f: getattr(instance, f) for f in fields}
+        self._audit(AuditLog.Action.EDITED, instance, audit.changed_fields(before, after))
 
     def perform_destroy(self, instance):
         # Authorship gate (DRF invokes perform_destroy with the already-
         # fetched instance, so we have access to it before the delete).
-        if not self._user_can_modify(self.request.user, instance):
+        if not self._user_can_modify(instance):
             raise PermissionDenied(
                 'Only the report author, an advocate, or staff can delete this report.'
             )
-        # Capture provenance BEFORE the row vanishes. CASCADE on the
-        # Media FK (cases/models.py) will delete any attached media rows
-        # + their underlying files; this audit row is the only surviving
-        # trace of the report that was.
-        person_id = instance.person_id
-        self._audit(AuditLog.Action.DELETED, instance, f'person_id={person_id}')
+        self._audit(AuditLog.Action.DELETED, instance, audit.contents_of_report(instance))
         instance.delete()
 
     # --- Section M (internal) update endpoint (audit H-5) --------------
@@ -1129,6 +1031,7 @@ class ReportViewSet(viewsets.ModelViewSet):
         serializer_class=ReportInternalWriteSerializer,
         url_path='internal',
     )
+    @transaction.atomic
     def internal_update(self, request, pk=None):
         """PATCH/PUT Section M fields. Staff or Advocate group only.
 
@@ -1137,37 +1040,25 @@ class ReportViewSet(viewsets.ModelViewSet):
         via the full ReportSerializer (the same read shape an
         Advocate sees from /api/reports/<id>/).
         """
+        self.lock_row()
         instance = self.get_object()
         serializer = ReportInternalWriteSerializer(
             instance, data=request.data, partial=True,
             context={'request': request},
         )
         serializer.is_valid(raise_exception=True)
+        fields = ReportInternalWriteSerializer.Meta.fields
+        before = {f: getattr(instance, f) for f in fields}
         updated = serializer.save()
-
-        # Audit-log the Section M change separately from the main
-        # Report update path, so the trail is explicit. Diff against
-        # the prior state so the audit row carries what changed, not
-        # just that something did (mirrors ReportViewSet.perform_update).
-        before = {
-            f: getattr(instance, f)
-            for f in ReportInternalWriteSerializer.Meta.fields
-        }
-        # `updated` is the saved instance after our serializer wrote
-        # its subset of fields — re-read to compare.
-        after = {f: getattr(updated, f) for f in before}
-        changed = [
-            f for f in before if str(before[f]) != str(after[f])
-        ]
-        details = f'updated fields: {", ".join(changed) or "(none)"}'
-        self._audit(AuditLog.Action.EDITED, updated, details)
+        after = {f: getattr(updated, f) for f in fields}
+        self._audit(AuditLog.Action.EDITED, updated, audit.changed_fields(before, after))
 
         # Return the full report shape so the caller sees the Section
         # M fields they just wrote.
         return Response(ReportSerializer(updated, context={'request': request}).data)
 
 
-class SourceViewSet(viewsets.ModelViewSet):
+class SourceViewSet(CaseModelViewSet):
     """Standalone CRUD for Report sources.
 
     Most sources are created via the nested `ReportSerializer.sources`
@@ -1181,6 +1072,7 @@ class SourceViewSet(viewsets.ModelViewSet):
     private sources are gated the same way Report reads are.
     """
 
+    audit_target = 'source'
     serializer_class = SourceSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsVolunteer]
     filterset_class = SourceFilter
@@ -1191,46 +1083,17 @@ class SourceViewSet(viewsets.ModelViewSet):
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
-        if instance.is_private or instance.report.is_private:
+        if self.is_private_row(instance):
             self._audit(AuditLog.Action.VIEWED, instance, 'private')
-        return super().retrieve(request, *args, **kwargs)
+        return Response(self.get_serializer(instance).data)
 
-    def _user_can_modify_source(self, user, report) -> bool:
-        """Authorship gate: only the report's author, Advocate, or staff
-        can modify (or attach) a Source. The Source's authorship is
-        its parent Report's authorship — same gate as
-        ReportViewSet._user_can_modify.
+    def is_private_row(self, instance):
+        return instance.is_private or report_is_internal(instance.report)
 
-        Takes the parent Report directly so perform_create (which has
-        the Report in hand but no Source yet) and
-        perform_update/perform_destroy (which have a Source) share
-        the check. Previously took a Source instance and followed
-        ``instance.report`` — fine for update/destroy but made the
-        create path inaccessible (audit H-4).
-        """
-        if not user or not user.is_authenticated:
-            return False
-        if user.is_staff:
-            return True
-        if user.groups.filter(name='Advocate').exists():
-            return True
-        return report.created_by_id == user.id
-
-    def _client_ip(self) -> str | None:
-        xff = self.request.META.get('HTTP_X_FORWARDED_FOR')
-        if xff:
-            return xff.split(',')[0].strip()
-        return self.request.META.get('REMOTE_ADDR')
-
-    def _audit(self, action: str, instance: Source, details: str = '') -> None:
-        AuditLog.objects.create(
-            user=self.request.user if self.request.user.is_authenticated else None,
-            action=action,
-            target_type='source',
-            target_id=instance.pk,
-            details=details,
-            ip_address=self._client_ip(),
-        )
+    def _user_can_modify_source(self, report) -> bool:
+        """A source belongs to whoever wrote its report."""
+        return (request_is_advocate(self.request)
+                or report.created_by_id == self.request.user.id)
 
     def perform_create(self, serializer):
         # Audit H-4: authorship/role gate, matching perform_update and
@@ -1246,7 +1109,7 @@ class SourceViewSet(viewsets.ModelViewSet):
             # future serializer regression. Fail loudly with 400
             # rather than creating an orphan row.
             raise ValidationError({'report': 'This field is required.'})
-        if not self._user_can_modify_source(self.request.user, report):
+        if not self._user_can_modify_source(report):
             raise PermissionDenied(
                 'Only the report author, an advocate, or staff '
                 'can attach a source to this report.'
@@ -1255,9 +1118,7 @@ class SourceViewSet(viewsets.ModelViewSet):
         self._audit(AuditLog.Action.EDITED, instance, 'created')
 
     def perform_update(self, serializer):
-        if not self._user_can_modify_source(
-            self.request.user, serializer.instance.report,
-        ):
+        if not self._user_can_modify_source(serializer.instance.report):
             raise PermissionDenied(
                 'Only the report author, an advocate, or staff can edit this source.'
             )
@@ -1265,9 +1126,7 @@ class SourceViewSet(viewsets.ModelViewSet):
         self._audit(AuditLog.Action.EDITED, instance, 'updated')
 
     def perform_destroy(self, instance):
-        if not self._user_can_modify_source(
-            self.request.user, instance.report,
-        ):
+        if not self._user_can_modify_source(instance.report):
             raise PermissionDenied(
                 'Only the report author, an advocate, or staff can delete this source.'
             )
@@ -1299,7 +1158,7 @@ class MediaPagination(PageNumberPagination):
     max_page_size = 500
 
 
-class MediaViewSet(viewsets.ModelViewSet):
+class MediaViewSet(CaseModelViewSet):
     """Media CRUD.
 
     Reads are gated by visibility (see visibility.py): the public, signed
@@ -1315,6 +1174,7 @@ class MediaViewSet(viewsets.ModelViewSet):
     would hide it from other volunteers mid-investigation.
     """
 
+    audit_target = 'media'
     serializer_class = MediaSerializer
     # Per-viewset pagination so the person detail gallery can ask for
     # a page big enough to hold a whole case's media. See
@@ -1327,10 +1187,6 @@ class MediaViewSet(viewsets.ModelViewSet):
     # no group) upload/edit/delete media. The sensitive-tier gate inside
     # perform_create / perform_update still applies on top of this.
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsVolunteer]
-    # Uploads are heavier (multipart, 50 MB cap) and a common spam
-    # surface. 30/hour is a real-user ceiling — a case has maybe 1-5
-    # attached media files.
-    throttle_classes = [ActionScopedThrottle]
     throttle_scopes = {
         'create': 'media_upload',
         'update': 'mutation',
@@ -1343,39 +1199,30 @@ class MediaViewSet(viewsets.ModelViewSet):
         # nested objects (person, report, uploaded_by) so a list view
         # doesn't trigger one query per row per FK.
         return visible_media(self.request).select_related(
-            'person', 'report', 'uploaded_by')
+            'person', 'report__person')
+
+    def lock_row(self):
+        # The case first, then the item: the order `cases.files` uses.
+        media = self.get_object()
+        lock_case_of(media)
+        super().lock_row()
+
+    def is_private_row(self, instance):
+        return instance.visibility == Media.Visibility.SENSITIVE
 
     def retrieve(self, request, *args, **kwargs):
-        # Audit-log sensitive-tier media. The sensitive tier is the
-        # evidence tier — every retrieval gets a row.
         instance = self.get_object()
-        if instance.visibility == Media.Visibility.SENSITIVE:
+        if self.is_private_row(instance):
             self._audit(AuditLog.Action.VIEWED, instance, 'sensitive')
-        return super().retrieve(request, *args, **kwargs)
+        return Response(self.get_serializer(instance).data)
 
-    def _can_mark_sensitive(self, user) -> bool:
-        """Only advocates and staff can put media in the sensitive tier."""
-        if not user or not user.is_authenticated:
-            return False
-        return user.is_staff or user.groups.filter(name='Advocate').exists()
-
-    # --- Audit log helpers (mirror the other viewsets) -------------------
-
-    def _client_ip(self) -> str | None:
-        xff = self.request.META.get('HTTP_X_FORWARDED_FOR')
-        if xff:
-            return xff.split(',')[0].strip()
-        return self.request.META.get('REMOTE_ADDR')
-
-    def _audit(self, action: str, instance: Media, details: str = '') -> None:
-        AuditLog.objects.create(
-            user=self.request.user if self.request.user.is_authenticated else None,
-            action=action,
-            target_type='media',
-            target_id=instance.pk,
-            details=details,
-            ip_address=self._client_ip(),
-        )
+    @extend_schema(exclude=True)
+    @action(detail=True, methods=['get'], permission_classes=[IsAdvocate])
+    def original(self, request, pk=None):
+        """The untouched upload behind a cleaned public copy."""
+        media = self.get_object()
+        self._audit(AuditLog.Action.DOWNLOADED, media, 'original file')
+        return send_original(media_storage_router(), media.original_file, media.original_name)
 
     def _check_sensitive_upload(self, serializer):
         # When updating, the field may be omitted (partial PATCH) — fall
@@ -1383,9 +1230,9 @@ class MediaViewSet(viewsets.ModelViewSet):
         # doesn't touch visibility at all.
         visibility = serializer.validated_data.get(
             'visibility',
-            getattr(serializer.instance, 'visibility', 'public'),
+            getattr(serializer.instance, 'visibility', None),
         )
-        if visibility == Media.Visibility.SENSITIVE and not self._can_mark_sensitive(self.request.user):
+        if visibility == Media.Visibility.SENSITIVE and not request_is_advocate(self.request):
             raise PermissionDenied(
                 'Only advocates can upload or mark media as sensitive.'
             )
@@ -1405,15 +1252,13 @@ class MediaViewSet(viewsets.ModelViewSet):
         self._audit(AuditLog.Action.EDITED, instance, 'updated')
 
     def perform_destroy(self, instance):
-        # Audit-log the destroy (audit H-2). The default DRF destroy
-        # was silent — no paper trail when a media row was removed.
-        # Capture provenance BEFORE the delete so this audit row is
-        # the only surviving trace after the cascade. Mirrors the
-        # shape used by PersonViewSet.perform_destroy.
+        if not (request_is_advocate(self.request)
+                or instance.uploaded_by_id == self.request.user.id):
+            raise PermissionDenied('Only the uploader, an advocate, or staff can delete this item.')
         details = (
             f'visibility={instance.visibility}; '
             f'person_id={instance.person_id}; '
-            f'report_id={instance.report_id}'
+            f'report_id={instance.report_id}; files={stored_names(instance)}'
         )
         self._audit(AuditLog.Action.DELETED, instance, details)
         instance.delete()
@@ -1444,125 +1289,54 @@ class FamilyRelationshipFilter(filters.FilterSet):
         fields = ['relationship_type']
 
 
-class FamilyRelationshipViewSet(viewsets.ModelViewSet):
+class FamilyRelationshipViewSet(CaseModelViewSet):
     """Family-relationship CRUD.
 
-    Read access: anonymous visitors can read relationships whose
-    BOTH persons are published — the public case-detail page renders
-    the family section for these rows. Anon reads are also gated
-    server-side in `get_queryset`, so unpublished persons' family
-    links never leak via this endpoint.
+    Reading: the public sees links between two public cases that show their
+    full names. The team sees everything.
 
-    Authenticated volunteers / advocates / staff read everything.
-
-    Write access (create / update / destroy):
-        - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-        - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-    Audit log: every successful create/update/delete writes an `AuditLog`
-    row with `target_type='relationship'`, mirroring the Report / Person
-    / Contact viewsets. Provenance is captured *before* delete so the
-    audit row survives the cascade.
-
-    Validation: the serializer enforces no-self-link and no-duplicate-
-    pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-    validation only — no business logic in the viewset beyond the
-    gate + audit trail.
-
-    History note (C6 + M1, reverted 2026-09-22): the previous tighten
-    to `IsAuthenticated` blocked the public case-detail page from
-    rendering the family sidebar. UX was chosen over the original
-    C6+M1 anon-tightening; defense-in-depth is preserved by the
-    `is_published=True` filter on both sides in `get_queryset`, so
-    relationships involving unpublished persons remain invisible to
-    anon. Operators reviewing this tradeoff: if anon should not see
-    family links at all, revert permission_classes back to
-    `[permissions.IsAuthenticated, IsVolunteer]` and keep the
-    queryset filter (a no-op for authed viewers).
+    Writing: Volunteer or higher. Deleting: Advocate or staff.
+    Every change writes an `AuditLog` row.
     """
 
+    audit_target = 'relationship'
     serializer_class = FamilyRelationshipSerializer
     filterset_class = FamilyRelationshipFilter
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsVolunteer]
 
     def get_queryset(self):
-        # Public viewers only see relationships whose BOTH persons are
-        # published. A relationship between an unpublished draft and a
-        # published case must not leak the unpublished side's name to a
-        # scraper. Volunteers see everything.
         return (
             visible_relationships(self.request)
             .select_related('person_a', 'person_b')
             .order_by('id')
         )
-    # Family-relationship writes are uncommon (1-2 per case); keep
-    # them under the generic mutation cap.
-    throttle_classes = [ActionScopedThrottle]
-    throttle_scopes = {
-        'create': 'mutation',
-        'update': 'mutation',
-        'partial_update': 'mutation',
-        'destroy': 'mutation',
-    }
 
-    # --- Audit log helpers (mirror ContactViewSet / PersonViewSet) -------
-
-    def _client_ip(self) -> str | None:
-        xff = self.request.META.get('HTTP_X_FORWARDED_FOR')
-        if xff:
-            return xff.split(',')[0].strip()
-        return self.request.META.get('REMOTE_ADDR')
-
-    def _audit(self, action: str, instance: FamilyRelationship, details: str = '') -> None:
-        AuditLog.objects.create(
-            user=self.request.user if self.request.user.is_authenticated else None,
-            action=action,
-            target_type='relationship',
-            target_id=instance.pk,
-            details=details,
-            ip_address=self._client_ip(),
-        )
+    def _save(self, serializer):
+        """Two people linking the same pair at once wait for each other here,
+        and the second one is checked against the first one's link."""
+        people = [serializer.validated_data.get(side) or getattr(serializer.instance, side)
+                  for side in ('person_a', 'person_b')]
+        list(Person.objects.select_for_update(no_key=True)
+             .filter(pk__in=[p.pk for p in people]).order_by('pk').values_list('pk'))
+        serializer.validate(serializer.validated_data)
+        return serializer.save()
 
     # --- Write hooks -----------------------------------------------------
 
     def perform_create(self, serializer):
-        instance = serializer.save()
+        instance = self._save(serializer)
         self._audit(AuditLog.Action.EDITED, instance, 'created')
 
     def perform_update(self, serializer):
-        # Capture the field-level delta so the audit row tells us what
-        # actually changed, not just that something did. We snapshot
-        # only the writable primitive fields — read-only derived
-        # fields like `person_a_name` have no model attribute, and FK
-        # fields need `to_representation` to give us the underlying
-        # ID rather than the related object.
-        before = {
-            name: serializer.fields[name].to_representation(
-                getattr(serializer.instance, name)
-            )
-            for name in serializer.fields
-            if not serializer.fields[name].read_only
-        }
-        instance = serializer.save()
-        after = {
-            name: serializer.fields[name].to_representation(
-                getattr(instance, name)
-            )
-            for name in serializer.fields
-            if not serializer.fields[name].read_only
-        }
-        changed = [
-            f for f in before
-            if str(before[f]) != str(after[f])
-        ]
-        details = f'updated fields: {", ".join(changed) or "(none)"}'
-        self._audit(AuditLog.Action.EDITED, instance, details)
+        fields = ('person_a_id', 'person_b_id', 'relationship_type', 'notes')
+        before = {f: getattr(serializer.instance, f) for f in fields}
+        instance = self._save(serializer)
+        after = {f: getattr(instance, f) for f in fields}
+        self._audit(AuditLog.Action.EDITED, instance, audit.changed_fields(before, after))
 
     def perform_destroy(self, instance):
-        # Capture provenance BEFORE the row vanishes. CASCADE on the
-        # FKs will fire if either Person is later hard-deleted, but
-        # the audit row is the only surviving trace of *this*
-        # relationship regardless.
+        if not request_is_advocate(self.request):
+            raise PermissionDenied('Only an advocate or staff can delete a family link.')
         details = (
             f'person_a_id={instance.person_a_id}; '
             f'person_b_id={instance.person_b_id}; '
@@ -1572,137 +1346,64 @@ class FamilyRelationshipViewSet(viewsets.ModelViewSet):
         instance.delete()
 
 
-# --- Protected media ----------------------------------------------------
-#    Routes /media/<path> through Django so we can enforce auth + the
-#    matching Media.visibility tier (or, for profile images, that the
-#    associated Person is published). nginx proxies /media/ to gunicorn
-#    so the alias-based direct-from-disk path no longer exists. The previous
-#    design — alias /opt/rtv-cases/backend/media/ + Cache-Control: public —
-#    let anyone with a guessed URL download sensitive evidence files.
-
-import os
-import posixpath
-
-from django.views import View
+# --- Protected files --------------------------------------------------------
+# Everything outside the public folder. nginx sends /media/ to Django, so this
+# view decides about every byte.
 
 
-def _can_view_media(request, media: Media) -> bool:
-    """Same rows as MediaViewSet.get_queryset; see visibility.py."""
-    return visible_media(request).filter(pk=media.pk).exists()
+def _send(storage, name, filename):
+    try:
+        return FileResponse(storage.open(name), filename=filename)
+    except FileNotFoundError:
+        return HttpResponseNotFound('File missing on disk.')
+
+
+def send_original(storage, name, filename=None):
+    if not name:
+        return Response({'detail': 'There is no separate original.'}, status=404)
+    response = _send(storage, name, filename or posixpath.basename(name))
+    if response.status_code == 200:
+        response.as_attachment = True
+        response.set_headers(response.file_to_stream)
+    return response
 
 
 class MediaDownloadView(View):
-    """Authenticated media download gate at ``/media/<path>``.
+    """``/media/<stored name>`` for signed-in people who may see the row.
 
-    Replaces the previous function-based ``serve_protected_media`` so
-    the security-critical "download a file off disk" path is a named
-    class with explicit methods (``get`` only — POST/PUT/DELETE are
-    405 by ``View``'s default dispatch). The previous implementation
-    was a function that accepted ``(request, path)``; the URL config
-    in ``testimonies/urls.py`` still passes the captured path as the
-    second kwarg, which ``View.get(request, *args, **kwargs)``
-    receives unchanged.
-
-    Three buckets:
-
-      1. ``/media/uploads/<file>`` — backed by a Media row. Visibility
-         tier must permit the requester, per ``_can_view_media``.
-      2. ``/media/profiles/<file>`` — legacy. Profile images now live
-         under PUBLIC_MEDIA_ROOT and are served by nginx at
-         ``/public-media/profiles/<file>`` with no auth gate, so this
-         branch only redirects old links (indexed pages, bookmarks,
-         copied image URLs) to their new home. The redirect is issued
-         before the auth check below, because the target is public.
-      3. Anything else — admin upload artifacts, manual imports, etc.
-         Default-deny. Returning 404 (not 403) avoids leaking which
-         paths exist.
-
-    All branches audit-log sensitive downloads (matching the VIEWED
-    rule for MediaViewSet / PersonViewSet).
+    Any name without a row is a 404. Old ``/media/profiles/`` links are sent
+    to the public folder, where portraits live now.
     """
 
-    http_method_names = ["get", "head", "options"]
+    http_method_names = ['get', 'head', 'options']
 
-    def get(self, request, *args, **kwargs):
-        # The URL pattern is ``re_path(r'^media/(?P<path>.*)$', ...)``
-        # so the captured path lands in kwargs. Fall back to positional
-        # args for callers that pass ``path`` positionally.
-        path = kwargs.get("path") or (args[0] if args else "")
-
-        safe_path = posixpath.normpath(path).lstrip("/")
-        if safe_path.startswith("..") or safe_path.startswith("/"):
-            return HttpResponseNotFound()
-        basename = os.path.basename(safe_path)
-
-        # Legacy profile-image URLs. These moved to the public tree,
-        # which has no auth gate, so redirect before the login check —
-        # otherwise an anonymous visitor following an old link gets a
-        # 401 for a file that is deliberately public. 301 so caches
-        # and crawlers update.
-        if safe_path.startswith("profiles/"):
-            return HttpResponsePermanentRedirect(
-                f"{settings.PUBLIC_MEDIA_URL}{safe_path}"
-            )
-
-        # Anything served from /media/ requires login. The auth gate
-        # is the default — public files are served by nginx directly
-        # at /public-media/ and never touch this view.
+    def get(self, request, path):
+        name = posixpath.normpath(path)
+        if name.startswith('profiles/'):
+            return HttpResponsePermanentRedirect(f'{settings.PUBLIC_MEDIA_URL}{name}')
         if not request.user.is_authenticated:
-            return HttpResponse("Authentication required.", status=401)
+            return HttpResponse('Authentication required.', status=401)
+        if not name.startswith((PROTECTED_PREFIX, SENSITIVE_PREFIX)):
+            return HttpResponseNotFound('Not found.')
 
-        # ---- Protected tiers: uploads/ (restricted) + sensitive/ ----
-        # Public files live under PUBLIC_MEDIA_ROOT and are reached via
-        # /public-media/ — see nginx config. They deliberately do NOT
-        # pass through this gate, so an attacker with a guessed URL for
-        # /media/public/<file> still gets a 404 (file not present at
-        # that path) rather than an unauthenticated read.
-        if safe_path.startswith("uploads/") or safe_path.startswith(
-            "sensitive/"
-        ):
-            try:
-                media = Media.objects.get(file__iendswith=basename)
-            except Media.DoesNotExist:
-                return HttpResponseNotFound("Not found.")
-
-            if not _can_view_media(request, media):
-                return HttpResponseForbidden(
-                    "You do not have permission to view this media.",
-                )
-
+        # Old imports can have two rows for one file. One visible row is enough.
+        rows = Media.objects.filter(file=name)
+        media = visible_media(request).filter(pk__in=rows.values('pk')).first()
+        if media:
             if media.visibility == Media.Visibility.SENSITIVE:
-                AuditLog.objects.create(
-                    user=request.user,
-                    action=AuditLog.Action.VIEWED,
-                    target_type="media",
-                    target_id=media.pk,
-                    details="sensitive file download",
-                    ip_address=(
-                        request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
-                        or request.META.get("REMOTE_ADDR")
-                    ),
-                )
-
-            try:
-                return FileResponse(media.file.open("rb"), filename=basename)
-            except FileNotFoundError:
-                return HttpResponseNotFound("File missing on disk.")
-
-        # ---- Anything else: default-deny -----------------------------
-        return HttpResponseNotFound("Not found.")
+                audit.record(request, AuditLog.Action.VIEWED, 'media', media.pk,
+                             'sensitive file download')
+            return _send(media.file.storage, name,
+                         media.original_name or posixpath.basename(name))
+        person = Person.objects.filter(profile_image=name).first()
+        if person and can_view_private(request):
+            return _send(person.profile_image.storage, name, posixpath.basename(name))
+        if person or rows.exists():
+            return HttpResponseForbidden('You do not have permission to view this media.')
+        return HttpResponseNotFound('Not found.')
 
 
-# Backwards-compat alias — ``testimonies.urls`` still names the
-# function. Kept so a search for the old name returns a hit, and so
-# any third-party code that imported it from this module keeps
-# working until we cut over the URL config.
-serve_protected_media = MediaDownloadView.as_view()
-
-
-# ---------------------------------------------------------------------------
-# AuditLog — staff-only read-only API powering the SvelteKit
-# /dashboard/audit-logs page. Replaces the prior pattern of accessing
-# audit history through Django admin only.
-# ---------------------------------------------------------------------------
+# --- Audit log ---------------------------------------------------------------
 
 
 class AuditLogFilter(filters.FilterSet):
@@ -1781,11 +1482,18 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     # (the `details` column echoes case narratives, IPs, and user
     # activity). 120/min is 2/sec — well above a human reviewer's
     # pace; blocks scrapers that sweep the entire log.
-    throttle_classes = [ActionScopedThrottle]
+    throttle_classes = WITH_ACTION_LIMITS
     throttle_scopes = {
         'list': 'audit_log',
         'retrieve': 'audit_log',
     }
+
+    def paginate_queryset(self, queryset):
+        page = super().paginate_queryset(queryset)
+        return page and audit.add_target_labels(self.request, page)
+
+    def get_object(self):
+        return audit.add_target_labels(self.request, [super().get_object()])[0]
 
     @extend_schema(
         description=(
@@ -1798,58 +1506,10 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         return super().list(request, *args, **kwargs)
 
 
-# === Self-audit / debug endpoints =====================================
-# These are deliberately scoped to staff — they're for the operator
-# running smoke tests on the data lifecycle, not for the public UI.
-# Keep them small and read-only.
-
-
-class DebugRecentPersonsView(generics.ListAPIView):
-    """GET /api/debug/recent-persons/ — last 5 created persons, staff-only.
-
-    Self-audit endpoint for smoke-testing the create → DB → retrieve
-    lifecycle: after a POST /api/persons/ with a unique name, hit this
-    endpoint to confirm the row landed in PostgreSQL without scanning
-    the full /api/persons/ list. Returns the 5 most recent persons
-    (newest first) using PersonListSerializer so the response shape
-    matches the public list endpoint.
-
-    Permission: IsAdminUser (staff). Non-staff get 403. The path lives
-    under /api/debug/ to make the operator-facing intent obvious and
-    to keep it visually separate from production routes.
-
-    Not paginated — the slice is hard-capped at 5 so the response
-    payload is bounded regardless of caller intent.
-    """
-
-    permission_classes = [permissions.IsAdminUser]
-    serializer_class = PersonListSerializer
-    pagination_class = None  # we hand-pick 5; pagination_class=None disables DRF pagination
-
-    def get_queryset(self):
-        return Person.objects.order_by('-created_at')[:5]
-
-
-# === Logout success / done screen =====================================
-# Rendered as a plain Django view so the auth chrome (header, card,
-# footer) lives in `account/logged_out.html` and matches the rest of
-# /accounts/*. allauth redirects here via ACCOUNT_LOGOUT_REDIRECT_URL
-# after the logout cookie is cleared.
-from urllib.parse import urlparse as _urlparse
-from django.shortcuts import render as _render
-
-
 def logout_done(request):
-    """GET /logout/done/ — success screen after the volunteer signs out.
-
-    Reads `next` from the query string so the "Return to" button can
-    take the user back where they were (e.g. `/persons/123/`). Falls
-    back to the landing page if no `next` is present. The same-origin
-    check is an open-redirect guard — without it, an attacker could
-    craft `/logout/done/?next=https://evil.example` and use the
-    success screen as a redirector.
-    """
-    raw_next = request.GET.get('next', '/')
-    parsed = _urlparse(raw_next)
-    safe_next = raw_next if (not parsed.netloc or parsed.netloc == request.get_host()) else '/'
-    return _render(request, 'account/logged_out.html', {'next': safe_next})
+    """GET /logout/done/: the page after signing out, with a link back."""
+    back = request.GET.get('next', '')
+    if not url_has_allowed_host_and_scheme(
+            back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        back = '/'
+    return render(request, 'account/logged_out.html', {'next': back})

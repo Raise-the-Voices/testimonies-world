@@ -37,3 +37,23 @@ class RequestIdMiddleware:
     def __call__(self, request):
         request.request_id = uuid.uuid4().hex[:12]
         return self.get_response(request)
+
+
+class NoStoreMiddleware:
+    """Personal answers must not stay in a browser or proxy cache.
+
+    Covers the API and files for signed-in people, and the account pages.
+    Public files and static files are not touched.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        path = request.path_info
+        if path.startswith(('/accounts/', '/logout/', '/api/session/')) or (
+            path.startswith(('/api/', '/media/')) and request.user.is_authenticated
+        ):
+            response['Cache-Control'] = 'no-store'
+        return response

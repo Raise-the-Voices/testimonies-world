@@ -14,9 +14,12 @@ Permission matrix for Report:
 """
 
 from datetime import date
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import F
 from django.test import TestCase
@@ -230,9 +233,7 @@ class MediaUploadValidationTests(BaseTestCase):
             'person': self.person.id,
             'media_type': 'photo',
             'visibility': 'public',
-            'file': SimpleUploadedFile(
-                'photo.jpg', b'fake-jpeg', 'image/jpeg',
-            ),
+            'file': SimpleUploadedFile('photo.png', _make_png_bytes(), 'image/png'),
         }
         res = self.client.post('/api/media/', payload, format='multipart')
         self.assertEqual(res.status_code, 201)
@@ -716,9 +717,7 @@ class PersonDeletePermissionTests(BaseTestCase):
     """Permission + cascade coverage for `PersonViewSet.perform_destroy`.
 
     Mirrors `ReportPermissionTests` but for Person. There is no
-    authorship gate on Person delete (any volunteer+ may delete any
-    person — symmetrical with create/edit, which also accept any
-    volunteer). The interesting bits are: the gate, the audit row, and
+    authorship gate on Person delete: only staff may delete. The interesting bits are: the gate, the audit row, and
     the cascade.
     """
 
@@ -752,19 +751,13 @@ class PersonDeletePermissionTests(BaseTestCase):
 
     # --- Permission gate --------------------------------------------------
 
-    def test_volunteer_can_delete_person(self):
+    def test_volunteer_and_advocate_cannot_delete_person(self):
         person = self._create_person()
-        self.client.force_login(self.volunteer)
-        res = self.client.delete(f'/api/persons/{person["id"]}/')
-        self.assertEqual(res.status_code, 204)
-        self.assertFalse(Person.objects.filter(pk=person['id']).exists())
-
-    def test_advocate_can_delete_person(self):
-        person = self._create_person()
-        self.client.force_login(self.advocate)
-        res = self.client.delete(f'/api/persons/{person["id"]}/')
-        self.assertEqual(res.status_code, 204)
-        self.assertFalse(Person.objects.filter(pk=person['id']).exists())
+        for user in (self.volunteer, self.advocate):
+            self.client.force_login(user)
+            res = self.client.delete(f'/api/persons/{person["id"]}/')
+            self.assertEqual(res.status_code, 403)
+        self.assertTrue(Person.objects.filter(pk=person['id']).exists())
 
     def test_staff_can_delete_person(self):
         person = self._create_person()
@@ -806,7 +799,7 @@ class PersonDeletePermissionTests(BaseTestCase):
             media_type=Media.MediaType.PHOTO,
         )
 
-        self.client.force_login(self.volunteer)
+        self.client.force_login(self.staff)
         res = self.client.delete(f'/api/persons/{person["id"]}/')
         self.assertEqual(res.status_code, 204)
 
@@ -817,7 +810,7 @@ class PersonDeletePermissionTests(BaseTestCase):
         )
         self.assertEqual(logs.count(), 1)
         log = logs.first()
-        self.assertEqual(log.user, self.volunteer)
+        self.assertEqual(log.user, self.staff)
         self.assertIn('Test Person', log.details)
         self.assertIn('Pakistan', log.details)
         self.assertIn('reports=1', log.details)
@@ -848,7 +841,7 @@ class PersonDeletePermissionTests(BaseTestCase):
             relationship_type=FamilyRelationship.RelationType.SIBLING,
         )
 
-        self.client.force_login(self.volunteer)
+        self.client.force_login(self.staff)
         res = self.client.delete(f'/api/persons/{primary["id"]}/')
         self.assertEqual(res.status_code, 204)
 
@@ -942,12 +935,15 @@ class FamilyRelationshipPermissionTests(BaseTestCase):
         rel = FamilyRelationship.objects.get(pk=rid)
         self.assertEqual(rel.relationship_type, 'spouse')
 
-    def test_volunteer_can_delete_relationship(self):
+    def test_only_an_advocate_deletes_a_relationship(self):
         self.client.force_login(self.volunteer)
         rid = self.client.post(
             '/api/relationships/', self._payload(), format='json',
         ).json()['id']
+        res = self.client.delete(f'/api/relationships/{rid}/')
+        self.assertEqual(res.status_code, 403)
 
+        self.client.force_login(self.advocate)
         res = self.client.delete(f'/api/relationships/{rid}/')
         self.assertEqual(res.status_code, 204)
         self.assertFalse(FamilyRelationship.objects.filter(pk=rid).exists())
@@ -1106,6 +1102,7 @@ class FamilyRelationshipPermissionTests(BaseTestCase):
             '/api/relationships/', self._payload(), format='json',
         ).json()['id']
 
+        self.client.force_login(self.advocate)
         self.client.delete(f'/api/relationships/{rid}/')
 
         self.assertFalse(FamilyRelationship.objects.filter(pk=rid).exists())
@@ -1158,28 +1155,18 @@ class FamilyRelationshipPermissionTests(BaseTestCase):
         self.assertEqual(res.status_code, 400)
         self.assertIn('opposite direction', str(res.content).lower())
 
-    def test_reverse_pair_directed_allowed(self):
-        # parent: reverse (B, A, parent) should succeed — direction
-        # carries meaning (B is parent of A is a different fact from
-        # A is parent of B).
+    def test_reverse_pair_directed_is_refused(self):
         self.client.force_login(self.volunteer)
-        first = self.client.post(
-            '/api/relationships/',
-            self._payload(relationship_type='parent'),
-            format='json',
-        )
+        payload = self._payload(relationship_type='parent')
+        first = self.client.post('/api/relationships/', payload, format='json')
         self.assertEqual(first.status_code, 201, first.content)
 
-        second = self.client.post(
-            '/api/relationships/',
-            self._payload(
-                person_a=self.bob['id'],
-                person_b=self.alice['id'],
-                relationship_type='parent',
-            ),
-            format='json',
-        )
-        self.assertEqual(second.status_code, 201, second.content)
+        payload.update(person_a=self.bob['id'], person_b=self.alice['id'])
+        for kind, message in (('parent', 'contradicts'), ('child', 'opposite direction')):
+            res = self.client.post(
+                '/api/relationships/', {**payload, 'relationship_type': kind}, format='json')
+            self.assertEqual(res.status_code, 400)
+            self.assertIn(message, str(res.json()))
 
     # --- Filter ----------------------------------------------------------
 
@@ -1253,21 +1240,12 @@ class MassAssignmentGuardTests(BaseTestCase):
         p.update(overrides)
         return p
 
-    def test_volunteer_cannot_set_is_published_on_create(self):
-        # The model default is is_published=True. The guard fires
-        # when a volunteer tries to override it. To prove the guard
-        # is doing something, send is_published=False — the volunteer
-        # must NOT be able to hide a case they just submitted.
+    def test_volunteer_may_enter_a_draft(self):
         self.client.force_login(self.volunteer)
-        res = self.client.post(
-            '/api/persons/',
-            self.base_payload(is_published=False),
-            format='json',
-        )
-        self.assertEqual(res.status_code, 201)
-        # Guard dropped is_published=False, so model default (True)
-        # applies — volunteer cannot hide the case.
-        self.assertTrue(Person.objects.get(pk=res.json()['id']).is_published)
+        for sent, stored in (({'is_published': False}, False), ({'is_published': True}, True), ({}, True)):
+            res = self.client.post('/api/persons/', self.base_payload(**sent), format='json')
+            self.assertEqual(res.status_code, 201)
+            self.assertIs(res.json()['is_published'], stored)
 
     def test_outsider_cannot_create_person_at_all(self):
         # Outsider is authenticated but not in Volunteer/Advocate — the
@@ -1586,33 +1564,14 @@ class ProtectedMediaViewTests(BaseTestCase):
         res = self.client.get('/media/profiles/never-existed.jpg')
         self.assertEqual(res.status_code, 301)
 
-    def test_profile_image_saves_into_public_media_root(self):
-        # Person.profile_image is bound to public_media_storage, so the
-        # bytes must land under PUBLIC_MEDIA_ROOT and the generated URL
-        # must point at the unauthenticated /public-media/ prefix.
-        from pathlib import Path
-        from django.conf import settings
-        from django.core.files.uploadedfile import SimpleUploadedFile
+    def test_profile_image_of_a_public_case_is_a_public_file(self):
         person = Person.objects.create(
-            name='Has Photo',
-            country='Pakistan',
-            is_published=True,
-        )
-        person.profile_image.save(
-            'face.jpg',
-            SimpleUploadedFile('face.jpg', b'jpeg', 'image/jpeg'),
-            save=True,
-        )
-        self.addCleanup(person.profile_image.delete, save=False)
+            name='Has Photo', country='Pakistan', is_published=True)
+        person.profile_image.save('face.png', ContentFile(_make_png_bytes()))
 
-        self.assertTrue(person.profile_image.url.startswith('/public-media/'))
+        self.assertTrue(person.profile_image.url.startswith('/public-media/profiles/'))
         on_disk = Path(settings.PUBLIC_MEDIA_ROOT) / person.profile_image.name
         self.assertTrue(on_disk.exists(), f'{on_disk} was not written')
-        # And emphatically NOT in the auth-gated tree.
-        self.assertFalse(
-            (Path(settings.MEDIA_ROOT) / person.profile_image.name).exists()
-        )
-
 
 class DashboardTests(BaseTestCase):
     """Coverage for the role-scoped aggregator at /api/dashboard/.
@@ -2723,7 +2682,7 @@ class PersonWriteSerializerMultipartTests(BaseTestCase):
         payload = self._minimal_payload()
         res = self.client.post(self.URL, {**payload, 'profile_image': img})
         self.assertEqual(res.status_code, 201, res.content)
-        self.assertIn('profile', res.json()['profile_image'])
+        self.assertIn('/public-media/profiles/', res.json()['profile_image'])
 
     def test_multipart_with_corrupt_image_returns_400(self):
         """profile_image whose bytes aren't a real image → 400, NOT 500."""
@@ -3310,9 +3269,7 @@ class MediaSubmitFlowApiTests(BaseTestCase):
             'media_type': 'photo',
             'visibility': 'public',
             'description': '_diag file branch',
-            'file': SimpleUploadedFile(
-                'photo.jpg', b'fake-jpeg', 'image/jpeg',
-            ),
+            'file': SimpleUploadedFile('photo.png', _make_png_bytes(), 'image/png'),
         }, format='multipart')
         self.assertEqual(res.status_code, 201, res.content)
         created = res.json()
@@ -3380,17 +3337,18 @@ class StatisticsCountTests(BaseTestCase):
         Person.objects.create(name='Draft', country='PAKISTAN', is_published=False)
         Person.objects.create(name='Elsewhere', country='Syria', is_published=True)
 
-    def test_count_without_filters_is_every_case(self):
+    def test_count_without_filters(self):
         res = self.client.get('/api/persons/statistics/')
         self.assertEqual(res.status_code, 200, res.content)
-        self.assertEqual(res.json()['count'], 4)
+        # The draft is not counted: the number equals the public list.
+        self.assertEqual(res.json()['count'], 3)
+        self.assertEqual(res.json()['total'], 3)
 
     def test_count_by_country_and_since(self):
         res = self.client.get(
             '/api/persons/statistics/?country=pakistan&created_since=2026-08-01')
         self.assertEqual(res.status_code, 200, res.content)
-        # Unpublished cases count too; only the number is returned.
-        self.assertEqual(res.json()['count'], 2)
+        self.assertEqual(res.json()['count'], 1)
 
     def test_bad_date_is_refused(self):
         res = self.client.get('/api/persons/statistics/?created_since=August')
@@ -3507,25 +3465,14 @@ class ReportAbductionFieldsTests(BaseTestCase):
         self.assertEqual(row.place_of_abduction, 'Old City')
         self.assertEqual(row.abductors, 'Agency A')
 
-    def test_abduction_free_text_is_html_stripped(self):
+    def test_abduction_free_text_is_kept_as_typed(self):
         res = self.client.post(self.URL, {
-            'person': self.person.pk,
-            'narrative': 'n',
-            'date_start': '2026-01-15',
-            'place_of_abduction': '<b>Old City</b>',
-            'abductors': '<script>alert(1)</script>Agency A',
+            'person': self.person.pk, 'narrative': 'n', 'date_start': '2026-01-15',
+            'place_of_abduction': 'A & B <corner>',
         }, format='json')
         self.assertEqual(res.status_code, 201, res.content)
-        row = Report.objects.get(pk=res.json()['id'])
-        # bleach with tags=[] + strip=True drops the markup but keeps the
-        # text content — the XSS vector is gone because the browser no
-        # longer sees a tag to execute. Assert on the markup, not the text.
-        self.assertNotIn('<script', row.abductors)
-        self.assertNotIn('</script>', row.abductors)
-        self.assertIn('Agency A', row.abductors)
-        self.assertNotIn('<b>', row.place_of_abduction)
-        self.assertIn('Old City', row.place_of_abduction)
-
+        self.assertEqual(Report.objects.get(pk=res.json()['id']).place_of_abduction,
+                         'A & B <corner>')
 
 class PersonFamilyPayloadTests(BaseTestCase):
     """Contract for ``PersonDetailSerializer.get_family`` — the flattened
@@ -3669,4 +3616,3 @@ class PersonFatherNamePayloadTests(BaseTestCase):
             person_a=self.child, person_b=blank,
             relationship_type='parent')
         self.assertIsNone(self._detail(self.child)['father_name'])
-

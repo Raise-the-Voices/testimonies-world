@@ -5,7 +5,7 @@ Coverage:
 - ThrottleTests            — 429 after threshold on each scoped rate
 - CookieSecurityTests      — session + CSRF cookie flags in prod-mode
 - SecurityHeadersTests     — HSTS, X-CTO, X-Frame, Referrer-Policy
-- InputSanitizationTests   — bleach strips HTML from text/url fields
+- InputSanitizationTests   — dangerous links are dropped, text is kept
 - JsonErrorHandlerTests    — JSON 404/500 envelopes, no path or traceback leak
 
 These pin the security posture in CI: any future refactor of
@@ -270,74 +270,39 @@ class SecurityHeadersTests(BaseTestCase):
         self.assertIn('includeSubDomains', hsts)
 
 
-class InputSanitizationTests(BaseTestCase):
-    """Verify that free-text fields and URL fields are sanitized on
-    input — XSS payloads never reach the database.
-
-    Defense-in-depth: this catches a regression where someone adds
-    a new TextField to a model and forgets to add it to a
-    serializer's `text_fields` list.
-    """
+class InputTests(BaseTestCase):
+    """Text is stored as it was typed; whoever shows it escapes it. Only web
+    addresses are limited, because an address can itself be an attack."""
 
     def setUp(self):
         self.volunteer = make_user('vol', in_group='Volunteer')
         self.client = APIClient()
         self.client.force_login(self.volunteer)
 
-    def test_person_summary_narrative_strips_script(self):
+    def test_text_is_stored_as_typed(self):
+        text = 'R&D <unit 5> said "no" & <b>left</b> &amp; came back'
         res = self.client.post('/api/persons/', {
-            'name': 'X',
-            'country': 'Y',
-            'summary_narrative': '<script>alert(1)</script>safe text',
+            'name': "Ann & O'Neil", 'country': 'Y', 'summary_narrative': text,
         }, format='json')
         self.assertEqual(res.status_code, 201, res.content)
         person = Person.objects.get(pk=res.json()['id'])
-        # bleach with tags=[] + strip=True drops the <script> opening
-        # tag (and the </script> closing tag) entirely. Note: the
-        # TEXT CONTENT inside the stripped tag ("alert(1)") is
-        # preserved — that's what `strip=True` does: it keeps the
-        # text and drops the markup. The XSS vector is gone because
-        # the browser no longer sees a `<script>` element to
-        # execute. We assert on the markup, not the text.
-        self.assertNotIn('<script', person.summary_narrative)
-        self.assertNotIn('</script>', person.summary_narrative)
-        self.assertIn('safe text', person.summary_narrative)
+        self.assertEqual((person.name, person.summary_narrative), ("Ann & O'Neil", text))
+        # Saving what the form was given back changes nothing.
+        self.client.patch(f'/api/persons/{person.pk}/', {
+            'summary_narrative': res.json()['summary_narrative']}, format='json')
+        person.refresh_from_db()
+        self.assertEqual(person.summary_narrative, text)
 
-    def test_person_strips_dangerous_attributes(self):
-        """`<img src=x onerror=alert(1)>` is a classic XSS pivot.
-        bleach-strip removes the entire <img> tag, so the onerror
-        attribute has no element to attach to — the XSS vector is
-        gone. The text content of the tag is preserved.
-        """
-        res = self.client.post('/api/persons/', {
-            'name': 'X',
-            'country': 'Y',
-            'summary_narrative': '<img src=x onerror=alert(1)>clean',
-        }, format='json')
-        self.assertEqual(res.status_code, 201, res.content)
-        person = Person.objects.get(pk=res.json()['id'])
-        # No tag markup survives — that's what matters for XSS.
-        self.assertNotIn('<img', person.summary_narrative)
-        self.assertNotIn('onerror=', person.summary_narrative)
-        self.assertIn('clean', person.summary_narrative)
-
-    def test_report_narrative_strips_script(self):
-        person = Person.objects.create(name='Anchor', country='Y')
         res = self.client.post('/api/reports/', {
-            'person': person.pk,
-            'narrative': '<script>document.location="//evil/"</script>real narrative',
-            'source_type': 'firsthand',
+            'person': person.pk, 'narrative': text, 'source_type': 'firsthand',
         }, format='json')
-        self.assertEqual(res.status_code, 201, res.content)
-        report = Report.objects.get(pk=res.json()['id'])
-        # bleach with tags=[] + strip=True drops the entire
-        # <script>...</script> tag including its text content
-        # (because the tag is non-empty and would otherwise be
-        # left as literal text in the output — the `strip=True`
-        # flag is what makes it disappear entirely).
-        self.assertNotIn('<script', report.narrative)
-        self.assertNotIn('</script>', report.narrative)
-        self.assertIn('real narrative', report.narrative)
+        self.assertEqual(res.json()['narrative'], text)
+
+    def test_the_admin_escapes_it(self):
+        person = Person.objects.create(name='<script>x</script>', country='Y')
+        self.client.force_login(User.objects.create_superuser('root', password='x'))
+        for url in ('/admin/cases/person/', f'/admin/cases/person/{person.pk}/change/'):
+            self.assertNotContains(self.client.get(url), '<script>x</script>')
 
     def test_authoritative_url_rejects_javascript_scheme(self):
         """`javascript:alert(1)` is the canonical XSS pivot via URL
@@ -370,29 +335,6 @@ class InputSanitizationTests(BaseTestCase):
         self.assertEqual(res.status_code, 201, res.content)
         person = Person.objects.get(pk=res.json()['id'])
         self.assertEqual(person.authoritative_url, 'https://example.org/case/123')
-
-    def test_patch_only_sanitizes_provided_fields(self):
-        """Sanitization on PATCH should only touch fields present in
-        the payload — omitted fields keep their existing value.
-        """
-        person = Person.objects.create(
-            name='Orig', country='Y',
-            summary_narrative='<p>existing</p>',
-        )
-        # PATCH a single field; the existing summary_narrative must
-        # not be re-sanitized (it would still be safe — bleach is
-        # idempotent — but the principle matters: a PATCH shouldn't
-        # mutate fields the caller didn't send).
-        res = self.client.patch(
-            f'/api/persons/{person.pk}/',
-            {'name': 'New'},
-            format='json',
-        )
-        self.assertEqual(res.status_code, 200, res.content)
-        person.refresh_from_db()
-        self.assertEqual(person.name, 'New')
-        # summary_narrative unchanged
-        self.assertEqual(person.summary_narrative, '<p>existing</p>')
 
 
 # --- Custom JSON error handlers (C2 hardening) -------------------------
