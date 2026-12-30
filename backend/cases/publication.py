@@ -90,7 +90,7 @@ class Publication:
             and not person.information_restricted_from_publication
         )
 
-        if self.anonymous:
+        if not self.named:
             labels.append(WITHHELD_IDENTITY)
         if self.precision == 'withheld':
             labels.append(WITHHELD_LOCATION)
