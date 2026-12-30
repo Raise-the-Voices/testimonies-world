@@ -48,7 +48,12 @@
 	const mayManage = (owner: number | null | undefined) =>
 		isAdvocate(currentUser) || (isTeam && (userId === undefined || owner === userId));
 
-	const withheld = $derived(person.withheld ?? []);
+	// Only the team is told that a name is published in part.
+	const withheld = $derived.by(() => {
+		const list = person.withheld ?? [];
+		const partial = person.public_identity_level === 'partial' && !list.includes('identity');
+		return partial ? ['identity', ...list] : list;
+	});
 	const published = $derived(person.is_published !== false);
 	// Tab titles and link previews leave this page, so they never carry a name
 	// that is withheld from the public.
@@ -833,9 +838,7 @@
 								</p>
 							{:else}
 								<p class="muted">
-									{withheld.length > 0 && !isTeam
-										? 'The text of this report is withheld to protect the person and the family.'
-										: 'This report has no text.'}
+									{isTeam ? 'This report has no text.' : 'The text of this report is not published.'}
 								</p>
 							{/if}
 							{#if report.suspected_reason}

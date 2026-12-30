@@ -97,6 +97,10 @@ describe('the head of the page', () => {
 		await waitFor(() => expect(document.title).toContain('ED-2026-0042'));
 		expect(document.head.innerHTML).not.toContain('Ahmad');
 		expect(document.head.innerHTML).not.toContain('Taken from');
+		cleanup();
+		show(advocate, { public_identity_level: 'partial' });
+		await waitFor(() => expect(document.title).toContain('Case 1'));
+		expect(document.head.innerHTML).not.toContain('Ahmad');
 	});
 });
 
