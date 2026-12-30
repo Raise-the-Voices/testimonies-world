@@ -323,6 +323,39 @@ class PublicFolderTests(FileTestCase):
             self.assertEqual(self.on_disk('public_media'), [])
             media = row
 
+    def test_a_change_that_is_rolled_back_leaves_no_public_file(self):
+        media = self.upload(visibility='restricted')
+        files.begin_tracking()
+        with self.assertRaises(RuntimeError), transaction.atomic():
+            # No commit callbacks: a rolled back change never runs them.
+            media.visibility = 'public'
+            media.save()
+            self.assertEqual(len(self.on_disk('public_media')), 1)
+            raise RuntimeError('a later step failed')
+        files.drop_unclaimed()
+        row = Media.objects.get(pk=media.pk)
+        self.assertEqual(row.visibility, 'restricted')
+        self.assertEqual(self.on_disk('public_media'), [])
+        self.assertEqual(self.on_disk('sensitive_media'), [])
+        self.assertEqual(Path(row.file.path).read_bytes(), picture())
+
+    def test_a_change_that_is_kept_keeps_its_public_file(self):
+        media = self.upload(visibility='restricted')
+        files.begin_tracking()
+        self.change(media, visibility='public')
+        files.drop_unclaimed()
+        row = Media.objects.get(pk=media.pk)
+        self.assertEqual(self.on_disk('public_media'), [row.file.name.removeprefix('public/')])
+        self.assertTrue(row.file.storage.exists(row.original_file))
+
+    def test_every_request_starts_and_ends_the_tracking(self):
+        from django.core.signals import request_finished, request_started
+        from cases import signals
+        for signal, receiver in ((request_started, signals.start_tracking_files),
+                                 (request_finished, signals.drop_files_of_rolled_back_changes)):
+            self.assertTrue(signal.disconnect(receiver), receiver)
+            signal.connect(receiver)
+
     def test_two_rows_with_one_file(self):
         first = self.upload()
         second = Media.objects.create(person=self.person, file=first.file.name,

@@ -26,6 +26,7 @@ import logging
 import os
 import re
 import shutil
+import threading
 import uuid
 from pathlib import Path
 
@@ -129,6 +130,37 @@ def check_item(media, visibility, upload):
 
 # --- Moving -----------------------------------------------------------------
 
+# Files made during one request. A change that is rolled back afterwards leaves
+# them without a row, and one of them may be in the public folder.
+_made = threading.local()
+
+
+def begin_tracking():
+    _made.names = []
+
+
+def _track(storage, name):
+    names = getattr(_made, 'names', None)
+    if names is not None:
+        names.append((storage, name))
+    return name
+
+
+def drop_unclaimed():
+    """At the end of a request: remove the files it made that no row uses.
+    They are second names of files that stay where they are, so nothing is lost."""
+    names, _made.names = getattr(_made, 'names', None), None
+    for storage, name in names or ():
+        try:
+            if storage.exists(name) and not in_use(name):
+                Path(storage.path(name)).unlink()
+        except Exception:
+            log.exception('Cannot remove %s, made by a change that did not happen. '
+                          'Run repair_data when this is solved.', name)
+            if _is_public_name(name) and Path(storage.path(name)).exists():
+                _shut(Path(storage.path(name)))
+
+
 def _random_name(folder, extension, mark=''):
     return f'{folder}{mark}{uuid.uuid4().hex}.{extension}'
 
@@ -136,7 +168,7 @@ def _random_name(folder, extension, mark=''):
 def _store(storage, content, folder, extension, mark=''):
     name = _random_name(folder, extension, mark)
     try:
-        return storage.save(name, content)
+        return _track(storage, storage.save(name, content))
     except BaseException:
         Path(storage.path(name)).unlink(missing_ok=True)  # half a file
         raise
@@ -168,7 +200,7 @@ def _duplicate(storage, name, folder):
     _copy(Path(storage.path(name)), Path(storage.path(new)))
     if _is_public_name(new):
         os.chmod(storage.path(new), 0o644)
-    return new
+    return _track(storage, new)
 
 
 def _publish(storage, master, folder):

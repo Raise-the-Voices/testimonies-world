@@ -3,6 +3,7 @@ the admin or a command. The rules are in `cases.files`."""
 
 from pathlib import Path
 
+from django.core.signals import request_finished, request_started
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
@@ -67,3 +68,13 @@ def keep_deleted_files(sender, instance, **kwargs):
     file = getattr(instance, field)
     files.retire_after_commit(
         storage(), [file.name if file else '', getattr(instance, original_field)])
+
+
+@receiver(request_started)
+def start_tracking_files(sender, **kwargs):
+    files.begin_tracking()
+
+
+@receiver(request_finished)
+def drop_files_of_rolled_back_changes(sender, **kwargs):
+    files.drop_unclaimed()
