@@ -193,6 +193,7 @@
 			title={reportId === null ? 'New report' : 'Report'}
 			{canMarkSensitive}
 			withLinks={reportId === null}
+			privateIsFixed={reportId !== null && loaded.is_private && !canMarkSensitive}
 		/>
 		{#if reportId !== null}
 			<p class="field-help">

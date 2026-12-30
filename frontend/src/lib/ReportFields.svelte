@@ -15,8 +15,17 @@
 		canMarkSensitive: boolean;
 		/** Once a report exists, its media are changed on the case page. */
 		withLinks?: boolean;
+		/** A private report stays private for anyone but an advocate. */
+		privateIsFixed?: boolean;
 	}
-	let { form = $bindable(), errors, title, canMarkSensitive, withLinks = true }: Props = $props();
+	let {
+		form = $bindable(),
+		errors,
+		title,
+		canMarkSensitive,
+		withLinks = true,
+		privateIsFixed = false,
+	}: Props = $props();
 
 	let visibility: 'public' | 'private' = $derived(form.is_private ? 'private' : 'public');
 </script>
@@ -125,10 +134,21 @@
 		</div>
 
 		<label class="check-row">
-			<input id="report_is_private" type="checkbox" bind:checked={form.is_private} />
+			<input
+				id="report_is_private"
+				type="checkbox"
+				bind:checked={form.is_private}
+				disabled={privateIsFixed}
+				aria-describedby="report_is_private-help"
+			/>
 			<span>
 				<strong>Keep this report private</strong>
-				<span class="field-help">Only volunteers, advocates and admins can read a private report.</span>
+				<span class="field-help" id="report_is_private-help">
+					Only volunteers, advocates and admins can read a private report.
+					{#if privateIsFixed}
+						Only an advocate or an administrator can make a private report public again.
+					{/if}
+				</span>
 			</span>
 		</label>
 	</div>

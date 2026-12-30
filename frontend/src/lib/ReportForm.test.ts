@@ -145,3 +145,41 @@ describe('editing a report', () => {
 		expect(document.querySelector('form')).toBeNull();
 	});
 });
+
+describe('the private setting of a saved report', () => {
+	it('is fixed with a reason for a volunteer, and free for an advocate', async () => {
+		stubServer({ 'GET /reports/3/': report, 'GET /sources/?report=3': { results: [], next: null } });
+		open({ canMarkSensitive: false });
+		const box = await screen.findByRole('checkbox', { name: /Keep this report private/ });
+		expect((box as HTMLInputElement).disabled).toBe(true);
+		expect(screen.getByText(/Only an advocate or an administrator can make a private report public again/)).toBeTruthy();
+		cleanup();
+		open({ canMarkSensitive: true });
+		const free = await screen.findByRole('checkbox', { name: /Keep this report private/ });
+		expect((free as HTMLInputElement).disabled).toBe(false);
+	});
+
+	it('can still be set on a report that is not private yet', async () => {
+		stubServer({
+			'GET /reports/3/': { ...report, is_private: false },
+			'GET /sources/?report=3': { results: [], next: null },
+		});
+		open({ canMarkSensitive: false });
+		const box = await screen.findByRole('checkbox', { name: /Keep this report private/ });
+		expect((box as HTMLInputElement).disabled).toBe(false);
+	});
+
+	it('shows the server\'s reason when it refuses', async () => {
+		stubServer({
+			'GET /reports/3/': { ...report, is_private: false },
+			'GET /sources/?report=3': { results: [], next: null },
+			'PATCH /reports/3/': () => refuse(400, { is_private: ['Only an advocate or an administrator can make this less strict.'] }),
+		});
+		open({ canMarkSensitive: false });
+		await fireEvent.click(await screen.findByRole('checkbox', { name: /Keep this report private/ }));
+		await fireEvent.click(await screen.findByRole('checkbox', { name: /Keep this report private/ }));
+		await fireEvent.input(await screen.findByDisplayValue('Two men in uniform stopped the car.'), { target: { value: 'Changed.' } });
+		await fireEvent.submit(document.querySelector('form')!);
+		await screen.findByText(/Only an advocate or an administrator can make this less strict/);
+	});
+});
