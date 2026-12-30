@@ -146,7 +146,7 @@
 
 	/** The case an earlier attempt saved without its answer reaching us. */
 	async function findCase({ fields, report }: CaseBody): Promise<SavedCase | undefined> {
-		const { results } = await getPersons({ search: String(fields.name), ordering: '-created_at' });
+		const { results } = await getPersons({ name: String(fields.name), ordering: '-created_at' });
 		for (const row of results.filter((r) => r.name === fields.name)) {
 			const found = await getPerson(row.id);
 			const same = found.reports?.find((r) => r.narrative === report.narrative);

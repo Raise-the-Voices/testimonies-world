@@ -88,6 +88,22 @@ class FirstReportTests(BaseTestCase):
                     '/api/persons/', {'name': 'N', 'country': 'C', **answer}, format=style)
                 self.assertEqual(response.json()['is_published'], expected, (style, answer))
 
+    def test_the_form_finds_a_case_whose_answer_was_lost(self):
+        """The submit page looks by name, newest first, then compares both texts."""
+        Person.objects.create(name='李四', country='C')
+        for name in ('李', "O'Neil & <Sons>", 'علي  حسن'):
+            sent = self.client.post('/api/persons/', {
+                'name': name, 'country': 'C', 'is_published': False,
+                'public_identity_level': 'anonymous', 'consent_public_publication': 'no',
+                'report': {**self.REPORT, 'narrative': 'Line\nTwo & <b>', 'is_private': True},
+            }, format='json').json()
+            rows = self.client.get(
+                '/api/persons/', {'name': name, 'ordering': '-created_at'}).json()['results']
+            self.assertEqual((rows[0]['id'], rows[0]['name']), (sent['id'], name))
+            reports = self.client.get(f'/api/persons/{sent["id"]}/').json()['reports']
+            self.assertEqual([(r['id'], r['narrative']) for r in reports],
+                             [(sent['report_id'], 'Line\nTwo & <b>')])
+
     def test_without_a_report_as_before(self):
         response = self.client.post('/api/persons/', {'name': 'N', 'country': 'C'}, format='json')
         self.assertEqual(response.status_code, 201)

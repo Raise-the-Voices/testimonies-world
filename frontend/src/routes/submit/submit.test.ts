@@ -52,7 +52,7 @@ describe('submitting a case', () => {
 				name: 'Layla Test',
 				reports: [{ id: 3, narrative: 'She was taken from her home at night.' }],
 			},
-			'GET /persons/?': rows({ id: 9, name: 'Layla Test' }),
+			'GET /persons/?name=Layla+Test&ordering=-created_at': rows({ id: 9, name: 'Layla Test' }),
 		});
 		open();
 		await submit();
