@@ -6,7 +6,7 @@
 	its own frame; name it with `ariaLabel`.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { fade, panel } from '$lib/motion';
 
 	interface Props {
@@ -43,7 +43,18 @@
 
 	const titleId = `modal-title-${Math.random().toString(36).slice(2, 9)}`;
 	let dialogEl: HTMLDivElement | null = $state(null);
-	let triggerEl: HTMLElement | null = null;
+
+	/**
+	 * Back to where the dialog was opened. When that row was deleted, the list
+	 * it was in takes the focus, so Tab goes on from there.
+	 */
+	async function giveFocusBack(path: HTMLElement[]) {
+		await tick();
+		const next = path.find((el) => el.isConnected);
+		if (!next) return;
+		if (next !== path[0] && next.tabIndex < 0) next.tabIndex = -1;
+		next.focus({ preventScroll: next !== path[0] });
+	}
 
 	function close() {
 		if (dismissable && canClose()) onClose();
@@ -54,7 +65,9 @@
 	$effect(() => {
 		if (!open) return;
 		if (typeof document === 'undefined') return;
-		triggerEl = (document.activeElement as HTMLElement) ?? null;
+		const path: HTMLElement[] = [];
+		for (let el = document.activeElement; el instanceof HTMLElement && el !== document.body; el = el.parentElement)
+			path.push(el);
 		const prevOverflow = document.body.style.overflow;
 		document.body.style.overflow = 'hidden';
 		// Defer focus until the dialog is rendered.
@@ -98,7 +111,7 @@
 		return () => {
 			document.removeEventListener('keydown', onKey);
 			document.body.style.overflow = prevOverflow;
-			triggerEl?.focus();
+			void giveFocusBack(path);
 		};
 	});
 
