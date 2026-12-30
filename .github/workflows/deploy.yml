@@ -118,6 +118,7 @@ jobs:
             echo "::warning::The secret DEPLOY_HOST_KEY is not set, so the identity of the server is not verified."
             options+=(-o StrictHostKeyChecking=accept-new)
           fi
+          # shellcheck disable=SC2029
           server() { ssh "${options[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "$@"; }
 
           incoming=$(server 'mktemp -d /tmp/rtv-frontend.XXXXXXXX')

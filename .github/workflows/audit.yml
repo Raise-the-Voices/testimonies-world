@@ -40,7 +40,7 @@ jobs:
           npm ci
           npm run build
 
-      # Audit H-7: boot `vite preview` on the production build, wait
+      # Boot `vite preview` on the production build, wait
       # for it to be ready, then run lhci autorun against it.
       # Vite preview serves the static build output — no adapter-node
       # boot, no top-level server.init() hang. The 30s readiness

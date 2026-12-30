@@ -211,7 +211,7 @@ jobs:
           if ! git diff --exit-code -- openapi.yml frontend/src/lib/api/generated/; then
             echo
             echo '=== DRIFT DETECTED — diff above ==='
-            echo 'Run `npm run gen:api` locally and commit the result.'
+            echo "Run \"npm run gen:api\" locally and commit the result."
             exit 1
           fi
           echo 'No drift. openapi.yml and src/lib/api/generated/ match what CI just generated.'
