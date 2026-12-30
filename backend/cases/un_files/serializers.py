@@ -31,10 +31,6 @@ def looks_like_gibberish(text):
 
 
 class DisappearanceFileSerializer(serializers.ModelSerializer):
-    # Deliberately not run through cases.sanitizers: it stores "&" as "&amp;",
-    # which would then be printed on the UN form. Both outputs (Svelte text and
-    # form.py) escape the values themselves.
-
     class Meta:
         model = DisappearanceFile
         exclude = ['id', 'person', 'updated_by', 'created_at']

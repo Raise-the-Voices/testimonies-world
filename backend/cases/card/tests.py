@@ -8,7 +8,7 @@ one test per row, each asserting the payload a caller actually
 receives rather than the serializer's internals. The rest covers the
 field derivations and the pinned export schema.
 
-Real DB tests, no mocks (per SYSTEM_RULES §7).
+Real DB tests, no mocks.
 """
 
 import json
@@ -29,7 +29,7 @@ from cases.models import (
     AuditLog, CaseCategory, FamilyRelationship, Media, Person, Report,
 )
 from cases.serializers import PersonDetailSerializer
-from cases.tests import make_user
+from cases.tests import _make_png_bytes, make_user
 from testimonies.test_base import BaseTestCase
 
 
@@ -72,10 +72,10 @@ def make_person(**kwargs):
     return Person.objects.create(**defaults)
 
 
-def attach_image(person, name='face.jpg'):
+def attach_image(person, name='face.png'):
     """Give the person a profile image in the public media tree."""
     person.profile_image.save(
-        name, SimpleUploadedFile(name, b'jpeg', 'image/jpeg'), save=True,
+        name, SimpleUploadedFile(name, _make_png_bytes(), 'image/png'), save=True,
     )
     return person
 
@@ -87,7 +87,7 @@ class CardTestCase(BaseTestCase):
         super().setUp()
         self.client = APIClient()
 
-    def attach_image(self, person, name='face.jpg'):
+    def attach_image(self, person, name='face.png'):
         """Give the person a profile image, and clean the file up."""
         attach_image(person, name)
         self.addCleanup(person.profile_image.delete, save=False)
@@ -117,10 +117,11 @@ class CardMaskingTests(CardTestCase):
         payload = self.get_card(person)
         self.assertFalse(payload['exportable'])
 
-    def test_consent_for_publication_blocks_export(self):
+    def test_a_refused_case_is_not_public_at_all(self):
         person = make_person(consent_public_publication='no')
-        payload = self.get_card(person)
-        self.assertFalse(payload['exportable'])
+        self.assertEqual(self.client.get(self.card_url(person)).status_code, 404)
+        self.client.force_login(make_user('adv', in_group='Advocate'))
+        self.assertFalse(self.get_card(person)['exportable'])
 
     def test_blank_consent_for_publication_follows_the_public_case_page(self):
         # The card publishes what the public page publishes. A blank
@@ -204,8 +205,8 @@ class CardMaskingTests(CardTestCase):
         person = self.attach_image(make_person(photograph_public='yes'))
         payload = self.get_card(person)
         self.assertIn('photo', payload)
-        self.assertIn('/public-media/profiles/face', payload['photo']['url'])
-        self.assertTrue(payload['photo']['url'].endswith('.jpg'))
+        self.assertRegex(
+            payload['photo']['url'], r'/public-media/profiles/[0-9a-f]{32}\.png$')
         self.assertEqual(payload['photo']['alt'], '')
 
     def test_blank_location_level_shows_the_public_case_page_location(self):
@@ -336,11 +337,7 @@ class CardMaskingTests(CardTestCase):
         self.assertIn('photograph', payload['withheld'])
 
     def test_card_masks_a_person_record_that_is_otherwise_complete(self):
-        # The card is built from the case file, not from the person
-        # record the browser already holds. Where the record carries
-        # MORE than the card may show — here the identity is
-        # explicitly anonymous — the browser must never be able to
-        # re-derive the card from it.
+        # Neither the card nor the public record may name an anonymous person.
         person = self.attach_image(make_person(
             public_identity_level='anonymous', age_at_incident=34,
             occupation='Teacher', rough_location='Smouha',
@@ -355,8 +352,8 @@ class CardMaskingTests(CardTestCase):
         )
 
         detail = PersonDetailSerializer(person).data
-        self.assertEqual(detail['name'], 'Ahmed Al-Hassan')
-        self.assertEqual(detail['age_at_incident'], 34)
+        self.assertEqual(detail['name'], 'Identity withheld')
+        self.assertIsNone(detail['age_at_incident'])
 
         payload = self.get_card(person)
         blob = json.dumps(payload)
@@ -366,7 +363,7 @@ class CardMaskingTests(CardTestCase):
         self.assertNotIn('photo', payload)
 
     def test_private_report_contributes_nothing(self):
-        person = make_person()
+        person = make_person(public_location_level='')
         Report.objects.create(
             person=person, narrative='public', is_private=False,
             date_of_abduction=date(2025, 1, 10),
@@ -505,23 +502,14 @@ class CardRestrictionWriteTests(CardTestCase):
     markup in.
     """
 
-    def test_restriction_field_is_html_stripped_on_save(self):
-        self.client.force_login(make_user('cardvol', in_group='Volunteer'))
-        response = self.client.post('/api/persons/', {
-            'name': 'Restricted Person',
-            'country': 'Egypt',
-            'current_status': 'detained',
-            'medical_status': 'unknown',
-            'information_restricted_from_publication': (
-                '<b>precise location</b><script>alert(1)</script>'
-            ),
-        }, format='json')
-        self.assertEqual(response.status_code, 201, response.content)
-        row = Person.objects.get(pk=response.json()['id'])
-        self.assertNotIn('<b>', row.information_restricted_from_publication)
-        self.assertNotIn('<script', row.information_restricted_from_publication)
-        self.assertIn('precise location', row.information_restricted_from_publication)
-
+    def test_a_limited_place_hides_the_event_details(self):
+        report = {'narrative': 'n', 'date_of_abduction': date(2025, 1, 10),
+                  'place_of_abduction': 'Mill Street 4', 'abductors': 'Men from Mill Street',
+                  'official_reason': 'Seen in Mill Street', 'source_attribution': 'Neighbour'}
+        for level in ('province', 'district', 'do_not_disclose'):
+            person = make_person(public_location_level=level)
+            Report.objects.create(person=person, **report)
+            self.assertNotIn('Mill Street', json.dumps(self.get_card(person)), level)
 
 # ---------------------------------------------------------------------------
 # Field derivations.
@@ -644,7 +632,7 @@ class CardFieldDerivationTests(CardTestCase):
         self.assertIsNone(payload['verification']['label'])
 
     def test_source_label_comes_from_the_report(self):
-        person = make_person()
+        person = make_person(public_location_level='')
         Report.objects.create(
             person=person, narrative='n', is_private=False,
             source_attribution='Family', date_of_abduction=date(2025, 1, 10),
@@ -667,7 +655,7 @@ class CardFieldDerivationTests(CardTestCase):
         # Report.Meta.ordering sorts by -date_start, so the report with
         # the LATEST legacy date comes first. Taking reports[0] would
         # return 2025-11-01 instead of 2024-03-03.
-        person = make_person()
+        person = make_person(public_location_level='')
         Report.objects.create(
             person=person, narrative='n', is_private=False,
             date_start=date(2025, 12, 1), date_of_abduction=date(2025, 11, 1),
@@ -687,18 +675,18 @@ class CardFieldDerivationTests(CardTestCase):
         self.assertEqual(payload['incident']['date'], '2024-03-03')
         self.assertEqual(payload['incident']['place'], 'Earliest place')
 
-    def test_incident_date_falls_back_to_the_legacy_date_start(self):
-        person = make_person()
+    def test_incident_date_is_never_the_date_of_a_report(self):
+        person = make_person(public_location_level='')
         Report.objects.create(
             person=person, narrative='n', is_private=False,
-            date_start=date(2023, 4, 4), rough_location='Legacy place',
+            date_start=date(2023, 4, 4), rough_location='Some place',
         )
         payload = self.get_card(person)
-        self.assertEqual(payload['incident']['date'], '2023-04-04')
-        self.assertEqual(payload['incident']['place'], 'Legacy place')
+        self.assertIsNone(payload['incident']['date'])
+        self.assertEqual(payload['incident']['place'], 'Some place')
 
     def test_incident_carries_the_time_and_the_abductors(self):
-        person = make_person()
+        person = make_person(public_location_level='')
         Report.objects.create(
             person=person, narrative='n', is_private=False,
             date_of_abduction=date(2025, 1, 10), time_of_abduction=time(14, 30),

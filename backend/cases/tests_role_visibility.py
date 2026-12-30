@@ -8,7 +8,6 @@ anonymous visitor sees. The write gates have their own tests.
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.cache import cache
-from django.test import override_settings
 
 from casework.models import CaseworkRecord
 from contacts.models import Contact
@@ -49,11 +48,11 @@ class RoleVisibilityTests(APITestCase):
             Media.objects.create(
                 url=f'https://example.test/{visibility}', person=cls.person,
                 report=cls.report, visibility=visibility)
-        Media.objects.create(url='https://example.test/of-private-report',
+        Media.objects.create(url='https://example.test/of-private-report', visibility='public',
                              person=cls.person, report=cls.private_report)
-        Media.objects.create(url='https://example.test/of-hidden-person',
+        Media.objects.create(url='https://example.test/of-hidden-person', visibility='public',
                              person=cls.hidden)
-        Media.objects.create(url='https://example.test/of-hidden-report',
+        Media.objects.create(url='https://example.test/of-hidden-report', visibility='public',
                              report=cls.hidden_report)
         FamilyRelationship.objects.create(
             person_a=cls.person, person_b=cls.hidden, relationship_type='sibling')
@@ -108,12 +107,6 @@ class RoleVisibilityTests(APITestCase):
                 self.assertNotIn('Hidden Person', body)
                 self.assertNotIn('private-', body)
 
-    @override_settings(STORAGES={
-        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
-        # The manifest storage needs collectstatic to have run first.
-        'staticfiles': {
-            'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
-    })
     def test_filter_forms_do_not_list_hidden_records(self):
         for role in self.PUBLIC_ROLES:
             self.as_role(role)
@@ -189,7 +182,7 @@ class RoleVisibilityTests(APITestCase):
             'gate-restricted.jpg': {'person': self.person, 'visibility': 'restricted'},
         }
         for name, fields in cases.items():
-            Media.objects.create(file=f'uploads/{name}', **fields)
+            Media.objects.create(file=f'uploads/{name}', **{'visibility': 'public', **fields})
         for role in ('member', 'volunteer', 'advocate', 'staff'):
             self.as_role(role)
             for name in cases:

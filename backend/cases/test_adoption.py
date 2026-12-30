@@ -12,7 +12,7 @@ attention entry carries only adopted_by_me / adopter_name /
 adoption_expires_on, and no adopter name on a case that withholds
 anything.
 
-Real DB tests, no mocks (per SYSTEM_RULES §7).
+Real DB tests, no mocks.
 """
 
 from datetime import timedelta

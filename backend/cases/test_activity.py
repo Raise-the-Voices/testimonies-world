@@ -9,7 +9,7 @@ The rules this suite holds:
   - nothing private reaches the payload;
   - only published things are in the feed.
 
-Real DB tests, no mocks (per SYSTEM_RULES §7).
+Real DB tests, no mocks.
 """
 
 from datetime import timedelta

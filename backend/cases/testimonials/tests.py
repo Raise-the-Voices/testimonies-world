@@ -11,7 +11,7 @@ Covers the contract spelled out in the design doc:
   - encrypted-source endpoint: only Advocate+ can decrypt; every
     read leaves an AuditLog trace.
 
-Real DB tests, no mocks (per SYSTEM_RULES §7). Cryptography round-
+Real DB tests, no mocks. Cryptography round-
 trips are exercised with a fresh key generated per test process
 (`_TEST_FERNET_KEY` below) — there is no DEV fallback key in
 encryption.py (audit H-6, 2026-09-30). The previous
@@ -609,7 +609,7 @@ class TestimonialStatusFilterTests(BaseTestCase):
         `status` is in `TestimonialWriteSerializer.Meta.exclude`, so
         any payload value is silently dropped. The model default
         (DRAFT) wins. This is the mass-assignment guard from
-        SYSTEM_RULES §5 applied to the most dangerous field on the
+        Server-controlled fields, applied to the most dangerous field on the
         model.
         """
         self.client.force_login(self.author)

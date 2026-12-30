@@ -6,7 +6,7 @@ the `<cases-watchdog>` element.
 The path is part of the contract: it does not change when the file
 moves, and it serves only the app's own component files.
 
-Real DB tests, no mocks (per SYSTEM_RULES §7).
+Real DB tests, no mocks.
 """
 
 from django.test import Client

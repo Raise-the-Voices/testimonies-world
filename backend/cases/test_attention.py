@@ -11,7 +11,7 @@ The rules this suite holds:
   - a private report does not keep a case looking fresh;
   - released, deceased and unpublished cases are not in the list.
 
-Real DB tests, no mocks (per SYSTEM_RULES §7).
+Real DB tests, no mocks.
 """
 
 from datetime import timedelta

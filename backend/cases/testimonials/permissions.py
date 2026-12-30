@@ -10,12 +10,10 @@ Mapping (mirrors the project role matrix in CLAUDE.md):
 
   - CanReviewTestimonial:   Advocate or is_staff. Required to move a
                             testimonial from `under_review` to
-                            `approved` or `rejected`.
+                            `published` or `rejected`.
 
-  - CanPublishTestimonial:  Advocate or is_staff. Required to move
-                            a testimonial from `approved` to
-                            `published`, or from `published` to
-                            `archived`.
+  - CanPublishTestimonial:  Advocate or is_staff. Required to archive
+                            a `published` testimonial.
 
   - CanViewEncryptedSource: Advocate or is_staff. Required to read
                             the decrypted source identity or
@@ -25,27 +23,13 @@ Mapping (mirrors the project role matrix in CLAUDE.md):
 
 These match the existing `cases.IsVolunteer` / `cases.IsAdvocate` /
 `is_staff` pattern — extending roles here would be a stop-and-ask
-change per SYSTEM_RULES §12.
+change.
 """
 
 from rest_framework import permissions
 
-from cases.permissions import has_volunteer_role
-
-
-def _is_staff_or_advocate(user) -> bool:
-    """Helper: True for admin or Advocate group members.
-
-    Volunteers fall through to False — they can read public
-    testimonials but never decrypt source identities or precise
-    locations, because decryption exposes the same identity that
-    source_visibility='hidden' is meant to protect.
-    """
-    if not user or not user.is_authenticated:
-        return False
-    if user.is_staff:
-        return True
-    return user.groups.filter(name='Advocate').exists()
+from cases.models import Testimonial
+from cases.roles import request_is_advocate, request_is_team
 
 
 class CanSubmitTestimonial(permissions.BasePermission):
@@ -62,7 +46,7 @@ class CanSubmitTestimonial(permissions.BasePermission):
         if request.method in permissions.SAFE_METHODS:
             return True
         # Any state-changing write — drafts, edits, submits.
-        return has_volunteer_role(request.user)
+        return request_is_team(request)
 
 
 class CanReviewTestimonial(permissions.BasePermission):
@@ -75,7 +59,7 @@ class CanReviewTestimonial(permissions.BasePermission):
             return True
         # Object-level check is on the viewset's transition actions;
         # the gate here is for the action route itself.
-        return _is_staff_or_advocate(request.user)
+        return request_is_advocate(request)
 
 
 class CanPublishTestimonial(permissions.BasePermission):
@@ -86,7 +70,7 @@ class CanPublishTestimonial(permissions.BasePermission):
     def has_permission(self, request, view) -> bool:
         if request.method in permissions.SAFE_METHODS:
             return True
-        return _is_staff_or_advocate(request.user)
+        return request_is_advocate(request)
 
 
 class CanViewEncryptedSource(permissions.BasePermission):
@@ -103,7 +87,7 @@ class CanViewEncryptedSource(permissions.BasePermission):
     message = 'Only Advocates or Admins can decrypt source identities.'
 
     def has_permission(self, request, view) -> bool:
-        return _is_staff_or_advocate(request.user)
+        return request_is_advocate(request)
 
 
 class CanEditOwnOrReview(permissions.BasePermission):
@@ -114,9 +98,8 @@ class CanEditOwnOrReview(permissions.BasePermission):
     `partial_update`. Without this, any authenticated user could PATCH
     any testimonial — including ones they didn't author. The
     chain-of-custody principle is that published rows are not editable
-    by their original author (use a workflow transition or contact an
-    advocate); for drafts and in-flight rows, the author retains edit
-    rights until the row is published.
+    by their original author, nor is a text a reviewer is reading: what is
+    approved must be what was reviewed.
 
     Note: this class does NOT have `has_permission`. It's only checked
     at object level (DRF calls it after `get_object()` returns the row).
@@ -132,16 +115,13 @@ class CanEditOwnOrReview(permissions.BasePermission):
     def has_object_permission(self, request, view, obj) -> bool:
         if request.method in permissions.SAFE_METHODS:
             return True
-        user = request.user
-        if not user or not user.is_authenticated:
-            return False
-        if _is_staff_or_advocate(user):
+        if request_is_advocate(request):
             return True
-        if obj.created_by_id != user.id:
+        if not request.user.is_authenticated or obj.created_by_id != request.user.id:
             return False
-        # Local import: avoid circular at module load.
-        from cases.models import Testimonial
-        if obj.status in (Testimonial.Status.PUBLISHED,
-                          Testimonial.Status.ARCHIVED):
+        if obj.status not in (Testimonial.Status.DRAFT, Testimonial.Status.REJECTED):
+            self.message = (
+                'This testimonial is being reviewed or was already published. '
+                'Ask an Advocate to change it.')
             return False
         return True

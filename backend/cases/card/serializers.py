@@ -37,9 +37,11 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from cases.models import Person
-from cases.models import PublicIdentityLevel, PublicLocationLevel
-from cases.serializers import _absolute_media_url
+from cases.publication import Publication, report_is_internal
+from cases.serializers import _stored_url
 from cases.serializers import father_name as _father_name
+from cases.storage import PROFILE_PREFIX
+from cases.visibility import can_view_private
 
 # --- Vocabularies ------------------------------------------------------
 
@@ -96,40 +98,6 @@ CATEGORY_HEADLINE_PRIORITY = (
     'Other',
 )
 
-# --- Withholding vocabulary ---------------------------------------------
-
-# The strings a card reader sees when something is withheld ("Location
-# withheld"). They name the item and never the value behind it.
-WITHHELD_LOCATION = 'precise location'
-WITHHELD_IDENTITY = 'identity'
-WITHHELD_PHOTO = 'photograph'
-
-# The placeholder shown in place of a name that is not cleared for
-# publication. Deliberately constant — the card must not leak the
-# length or the shape of the real name.
-WITHHELD_DISPLAY_NAME = 'Identity withheld'
-
-# The generic marker for a restriction line that names an item the
-# card cannot map to a payload block. The line itself is never copied
-# — see `_parse_restrictions`.
-WITHHELD_OTHER = 'other restricted information'
-
-# Keyword → the payload block it withholds. `information_restricted_from_publication`
-# is a free-text list of items a human wrote ("precise location",
-# "family names", "photograph"); each line is matched
-# case-insensitively against these keywords and the matching block is
-# dropped from the payload.
-#
-# Deliberately short. Wider substring matching ("age", "date") fires
-# on innocent words — "village" contains "age", "image" contains
-# "age" — so the list holds only the three items the card can drop
-# whole.
-RESTRICTION_KEYWORDS = (
-    ('location', WITHHELD_LOCATION),
-    ('name', WITHHELD_IDENTITY),
-    ('photo', WITHHELD_PHOTO),
-)
-
 # --- Location disclosure ------------------------------------------------
 
 # Which Person fields each disclosure level may show, in display
@@ -170,18 +138,6 @@ def _title_case(text):
     return ' '.join(word[:1].upper() + word[1:] for word in text.split())
 
 
-def _partial_name(name):
-    """First name plus the initial of the second: "Ahmed Al-Hassan" →
-    "Ahmed A.". Used when the case is published at `partial`
-    identity level."""
-    parts = (name or '').split()
-    if not parts:
-        return None
-    if len(parts) == 1:
-        return parts[0]
-    return f'{parts[0]} {parts[1][0]}.'
-
-
 # --- Field derivations --------------------------------------------------
 
 def _public_reports(person):
@@ -192,7 +148,7 @@ def _public_reports(person):
     abductors and reason must never reach a card, and the only
     reliable way to guarantee that is not to look.
     """
-    return [report for report in person.reports.all() if not report.is_private]
+    return [report for report in person.reports.all() if not report_is_internal(report)]
 
 
 def _anchor_report(reports):
@@ -251,77 +207,17 @@ def _headline(person):
     return None
 
 
-def _effective_identity_level(person):
-    """`public_identity_level`, with a blank read as the public page.
-
-    The public case page shows the full name, so a blank level
-    publishes the full name: the flag is the absence of a decision,
-    and the page is the decision already in force.
-
-    An explicit level is honoured as written: 'partial' publishes the
-    first name and an initial, 'anonymous' withholds the identity —
-    and with it the age, the occupation and the father's name.
-    """
-    level = (person.public_identity_level or '').strip()
-    if level == PublicIdentityLevel.PARTIAL:
-        return PublicIdentityLevel.PARTIAL
-    if level == PublicIdentityLevel.ANONYMOUS:
-        return PublicIdentityLevel.ANONYMOUS
-    return PublicIdentityLevel.FULL
-
-
-def _effective_location_precision(person):
-    """`public_location_level`, with a blank read as the public page.
-
-    The public case page shows the district and the coarse place, so a
-    blank level publishes the same. An explicit level narrows it, and
-    'do not disclose' withholds the location entirely.
-    """
-    level = (person.public_location_level or '').strip()
-    if level == PublicLocationLevel.DO_NOT_DISCLOSE:
-        return 'withheld'
-    if level == PublicLocationLevel.PROVINCE:
-        return 'province'
-    if level == PublicLocationLevel.DISTRICT:
-        return 'district'
-    return 'city'
-
-
-def _parse_restrictions(person):
-    """Split `information_restricted_from_publication` into the payload
-    blocks it blocks and the labels the reader is shown.
-
-    The field is documented as a free-text list of items withheld from
-    publication. Each line is matched case-insensitively against
-    RESTRICTION_KEYWORDS. A line that matches nothing blocks nothing —
-    we cannot guess which field it meant — but it is still reported,
-    under a fixed generic label.
-
-    The raw line NEVER reaches the payload. It is free text a human
-    typed, and it routinely names the very value that is being
-    withheld ("precise location: 12 Rue de la Paix"). Copying it into
-    `withheld` would publish the value inside the array that exists
-    to say it was withheld. So a matching line contributes its
-    canonical label ("precise location" / "identity" / "photograph"),
-    and a line that matches nothing contributes the generic marker.
-    """
-    blocked = set()
-    labels = []
-    for raw in (person.information_restricted_from_publication or '').splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        lowered = line.lower()
-        matched = False
-        for keyword, block in RESTRICTION_KEYWORDS:
-            if keyword in lowered:
-                blocked.add(block)
-                matched = True
-                if block not in labels:
-                    labels.append(block)
-        if not matched and WITHHELD_OTHER not in labels:
-            labels.append(WITHHELD_OTHER)
-    return blocked, labels
+def public_location(case):
+    """The place as one `Publication` allows it, or None when withheld."""
+    if case.precision == 'withheld':
+        return None
+    parts = [_clean(getattr(case.person, field))
+             for field in LOCATION_DISCLOSURE[case.precision]]
+    return {
+        'country': _clean(case.person.country),
+        'display': ', '.join(part for part in parts if part) or None,
+        'precision': case.precision,
+    }
 
 
 def build_card_payload(person, request=None):
@@ -330,112 +226,39 @@ def build_card_payload(person, request=None):
     Returns a plain dict. The keys that must not appear at all — the
     location and the photo — are simply absent from it.
     """
-    blocked, restriction_labels = _parse_restrictions(person)
-    withheld = list(restriction_labels)
-
+    case = Publication(person)
     reports = _public_reports(person)
     anchor = _anchor_report(reports)
 
-    # --- Identity --------------------------------------------------------
-    # A restriction that names the identity withholds it exactly the
-    # way an anonymous identity level does: the reader is told the
-    # identity exists, not what it is.
-    identity_level = _effective_identity_level(person)
-    if WITHHELD_IDENTITY in blocked:
-        identity_level = PublicIdentityLevel.ANONYMOUS
+    location = public_location(case)
 
-    if identity_level == PublicIdentityLevel.ANONYMOUS:
-        display_name = WITHHELD_DISPLAY_NAME
-    elif identity_level == PublicIdentityLevel.PARTIAL:
-        display_name = _partial_name(person.name) or WITHHELD_DISPLAY_NAME
-    else:
-        display_name = _clean(person.name) or WITHHELD_DISPLAY_NAME
-
-    if display_name == WITHHELD_DISPLAY_NAME:
-        # No name to publish at all — fall back to the anonymous shape
-        # rather than publishing age, occupation and father's name
-        # next to a placeholder.
-        identity_level = PublicIdentityLevel.ANONYMOUS
-
-    if identity_level == PublicIdentityLevel.ANONYMOUS:
-        father_name = None
-        age = None
-        occupation = None
-    else:
-        father_name = _father_name(person)
-        age = _age(person, anchor.date_of_abduction if anchor else None)
-        occupation = _clean(person.occupation)
-
-    if identity_level == PublicIdentityLevel.ANONYMOUS:
-        withheld.append(WITHHELD_IDENTITY)
-
-    # --- Location --------------------------------------------------------
-    precision = _effective_location_precision(person)
-    if precision == 'withheld' or WITHHELD_LOCATION in blocked:
-        location = None
-        withheld.append(WITHHELD_LOCATION)
-    else:
-        parts = [
-            _clean(getattr(person, field))
-            for field in LOCATION_DISCLOSURE[precision]
-        ]
-        location = {
-            'country': _clean(person.country),
-            'display': ', '.join(part for part in parts if part) or None,
-            'precision': precision,
-        }
-
-    # --- Incident --------------------------------------------------------
-    incident = {
-        'date': None,
-        'time': None,
-        'place': None,
-        'abductors': None,
-        'detail': None,
-    }
+    incident = dict.fromkeys(('date', 'time', 'place', 'abductors', 'detail'))
     if anchor is not None:
-        incident['date'] = (
-            anchor.date_of_abduction.isoformat() if anchor.date_of_abduction
-            else (anchor.date_start.isoformat() if anchor.date_start else None)
-        )
+        # Never the date of a report: that would be an invented abduction date.
+        if anchor.date_of_abduction:
+            incident['date'] = anchor.date_of_abduction.isoformat()
         incident['time'] = (
             anchor.time_of_abduction.strftime('%H:%M')
             if anchor.time_of_abduction else None
         )
-        incident['place'] = (
-            _clean(anchor.place_of_abduction)
-            or _clean(anchor.rough_location)
-            or _clean(person.rough_location)
-        )
-        incident['abductors'] = _clean(anchor.abductors)
-        incident['detail'] = (
-            _clean(anchor.official_reason) or _clean(anchor.suspected_reason)
-        )
+        # The place of the event is finer than any level a family can choose.
+        if case.exact_place:
+            incident['place'] = _clean(anchor.place_of_abduction)
+        if case.shows_place('rough_location'):
+            incident['place'] = (
+                incident['place'] or _clean(anchor.rough_location)
+                or _clean(person.rough_location)
+            )
+        if case.free_text:
+            incident['abductors'] = _clean(anchor.abductors)
+            incident['detail'] = (
+                _clean(anchor.official_reason) or _clean(anchor.suspected_reason)
+            )
 
-    # --- Photo -----------------------------------------------------------
-    # The photo key is OMITTED, not nulled: a card that shows a
-    # placeholder where a photograph should be invites the reader to
-    # assume the photograph exists. It exists — it is just not ours to
-    # publish.
     photo = None
-    if person.profile_image:
-        # The profile image lives in the PUBLIC media tree, so the
-        # public case page already shows it. A blank flag follows the
-        # page; an explicit 'no' withholds it from the poster, and a
-        # decision that is still pending withholds it too — the
-        # poster never runs ahead of the decision.
-        photo_allowed = (
-            person.photograph_public not in ('no', 'pending')
-            and WITHHELD_PHOTO not in blocked
-            and identity_level != PublicIdentityLevel.ANONYMOUS
-        )
-        if photo_allowed:
-            photo = {
-                'url': _absolute_media_url(person.profile_image.url, request),
-                'alt': '',
-            }
-        else:
-            withheld.append(WITHHELD_PHOTO)
+    name = person.profile_image.name if person.profile_image else ''
+    if case.photo and name and (name.startswith(PROFILE_PREFIX) or can_view_private(request)):
+        photo = {'url': _stored_url(person.profile_image.url, name, request), 'alt': ''}
 
     # --- Verification ----------------------------------------------------
     verification_level = (
@@ -448,25 +271,13 @@ def build_card_payload(person, request=None):
     }
 
     # --- Source ----------------------------------------------------------
-    source_label = _clean(anchor.source_attribution) if anchor else None
-    source_label = source_label or _clean(person.authoritative_source)
+    source_label = None
+    if case.free_text and anchor:
+        source_label = _clean(anchor.source_attribution)
+    if case.named:
+        source_label = source_label or _clean(person.authoritative_source)
 
-    # --- Exportable ------------------------------------------------------
-    # Computed on the server. The client cannot influence it.
-    #
-    # The poster publishes what the public case page publishes, so the
-    # case being PUBLISHED is the operative fact: a published case is
-    # already out there, and a picture of it adds nothing. A blank
-    # consent flag is not a refusal, so it does not block.
-    #
-    # An explicit refusal does block: consent for public publication
-    # recorded as 'no' is a human decision, and the poster is a
-    # publication.
-    exportable = bool(
-        person.is_published
-        and person.consent_public_publication != 'no'
-    )
-
+    display_name = case.display_name
     status_label = PERSON_STATUS_LABELS.get(person.current_status, person.current_status)
 
     payload = {
@@ -479,24 +290,22 @@ def build_card_payload(person, request=None):
         'status_label': status_label,
         'identity': {
             'display_name': display_name,
-            'father_name': father_name,
-            'age': age,
-            'occupation': occupation,
+            'father_name': _father_name(person, public=True) if case.named else None,
+            'age': None if case.anonymous else _age(
+                person, anchor.date_of_abduction if anchor else None),
+            'occupation': None if case.anonymous else _clean(person.occupation),
         },
         'incident': incident,
         'categories': [category.name for category in person.categories.all()],
         'verification': verification,
         'source_label': source_label,
-        'exportable': exportable,
-        'withheld': withheld,
+        'exportable': case.is_public,
+        'withheld': case.withheld,
     }
     if location is not None:
         payload['location'] = location
     if photo is not None:
         payload['photo'] = photo
-    # A restriction line and the block it withholds can name the same
-    # item ("precise location"); the reader should see it once.
-    payload['withheld'] = list(dict.fromkeys(withheld))
     return payload
 
 
