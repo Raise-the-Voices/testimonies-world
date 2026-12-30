@@ -72,15 +72,16 @@ npm run gen:api            # after an API change; commit the result
 ## Permissions
 Roles are groups, defined in `cases/roles.py`. Signing in alone grants nothing.
 - Public: browse published persons, public reports/media
-- Volunteer: enter/edit cases and reports, upload media, restricted media, **submit testimonial drafts**
-- Advocate: also casework, contacts, family links, sensitive media, **review / publish testimonials, decrypt source identities**
+- Volunteer: enter/edit cases and reports, upload media, restricted media, **submit testimonial drafts**. Can make a report private or a file less visible, but cannot make a private report public again, and shows a file to more people only when they uploaded it
+- Advocate: also casework, contacts, family links, sensitive media, **review / publish testimonials, read review notes, decrypt source identities**, make private reports public, show any file to more people
 - Admin (staff): everything including deleting cases and audit logs
+- Review notes of a testimonial: its author, Advocates and staff only
 
 ## Privacy model
 - `cases/publication.py` decides what of a case the public sees. It follows the family's answers (identity and location level, photograph, consent, restrictions). Every public surface asks it; each rule exists for a loaded row and as a query, and `cases/test_publication.py` checks that both agree
 - The public API answers with lists of allowed fields (`PUBLIC_*_FIELDS`). A new field stays private until it is added there
 - `cases/visibility.py` decides which rows a request may see. Reports that are private, or whose review says internal or do not publish, are for the team only
-- Media.visibility is the most a file may be shown. `cases/files.py` keeps each file in the folder its case, report and visibility allow, and publishes only cleaned copies of images
+- Media.visibility is the most a file may be shown. `cases/files.py` keeps each file in the folder its case, report and visibility allow, and publishes cleaned copies of images. Videos and documents are published as uploaded, with whatever place, author and device data they hold
 - nginx serves `public_media` without asking Django. Everything else goes through `MediaDownloadView`
 
 ## Testimonials

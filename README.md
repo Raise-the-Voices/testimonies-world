@@ -55,8 +55,8 @@ volunteers and caseworkers who are doing this alongside their day jobs.
   </thead>
   <tbody>
     <tr><td><b>Public</b></td><td>Read published cases, public reports, published testimonials</td></tr>
-    <tr><td><b>Volunteer</b></td><td>Open and edit cases, add reports, attach and see restricted media, draft testimonials, record what a family allows and make it stricter. Cannot delete cases</td></tr>
-    <tr><td><b>Advocate</b></td><td>Also casework records, contacts, family links, sensitive media, review and publish testimonials, make a family's answers less strict</td></tr>
+    <tr><td><b>Volunteer</b></td><td>Open and edit cases, add reports, attach and see restricted media, draft testimonials, record what a family allows and make it stricter, make a report private or a file less visible. Show a file to more people only when they uploaded it. Cannot delete cases or make a private report public again</td></tr>
+    <tr><td><b>Advocate</b></td><td>Also casework records, contacts, family links, sensitive media, review and publish testimonials, read review notes, make a family's answers less strict, make a private report public, show any file to more people</td></tr>
     <tr><td><b>Admin</b></td><td>Everything, including deleting cases, audit logs and users</td></tr>
   </tbody>
 </table>
@@ -128,8 +128,11 @@ staff only, because risk metadata can expose a source to retaliation.
 
 **Media**: three tiers. `public` is anyone. `restricted` needs the Volunteer role.
 `sensitive` needs Advocate or staff. A file marked public is only public while its
-case and report are. Public images are copies without hidden data such as the
-place a photo was taken.
+case and report are. Public photos are copies without hidden data such as the
+place a photo was taken. Videos and documents are published exactly as uploaded
+and can contain the place, the author and the device. Anyone who may edit a file
+can make it less visible; showing it to more people is for whoever uploaded it,
+Advocates and staff.
 
 **Testimonials**: `source` and `precise_location` are Fernet-encrypted in the
 database. They are read through separate endpoints
