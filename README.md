@@ -122,7 +122,7 @@ from the response entirely when the requester lacks the role.
 **Internal**: `risk_level`, `risk_concerns`, `internal_notes`. Advocate and
 staff only, because risk metadata can expose a source to retaliation.
 
-**Media**: three tiers. `public` is anyone. `restricted` needs a session.
+**Media**: three tiers. `public` is anyone. `restricted` needs the Volunteer role.
 `sensitive` needs Advocate or staff, and the file is served through Django
 behind an auth check, never off disk at a guessable URL. Public media is the
 only tree nginx serves directly.
