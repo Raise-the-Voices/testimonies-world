@@ -172,6 +172,8 @@ paths:
   /api/casework/:
     get:
       operationId: casework_list
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       parameters:
       - in: query
         name: action_type
@@ -238,6 +240,8 @@ paths:
           description: ''
     post:
       operationId: casework_create
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       tags:
       - casework
       requestBody:
@@ -290,6 +294,8 @@ paths:
           description: ''
     put:
       operationId: casework_update
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       parameters:
       - in: path
         name: id
@@ -322,6 +328,8 @@ paths:
           description: ''
     patch:
       operationId: casework_partial_update
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       parameters:
       - in: path
         name: id
@@ -353,6 +361,8 @@ paths:
           description: ''
     delete:
       operationId: casework_destroy
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       parameters:
       - in: path
         name: id
@@ -426,6 +436,8 @@ paths:
   /api/contacts/:
     get:
       operationId: contacts_list
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       parameters:
       - name: ordering
         required: false
@@ -478,6 +490,8 @@ paths:
           description: ''
     post:
       operationId: contacts_create
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       tags:
       - contacts
       requestBody:
@@ -504,6 +518,8 @@ paths:
   /api/contacts/{id}/:
     get:
       operationId: contacts_retrieve
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       parameters:
       - in: path
         name: id
@@ -524,6 +540,8 @@ paths:
           description: ''
     put:
       operationId: contacts_update
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       parameters:
       - in: path
         name: id
@@ -556,6 +574,8 @@ paths:
           description: ''
     patch:
       operationId: contacts_partial_update
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       parameters:
       - in: path
         name: id
@@ -587,6 +607,8 @@ paths:
           description: ''
     delete:
       operationId: contacts_destroy
+      description: CRUD with an audit trail, limits per action and safe simultaneous
+        edits.
       parameters:
       - in: path
         name: id
@@ -637,51 +659,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedDashboardResponseList'
           description: Role-scoped dashboard payload.
-  /api/debug/recent-persons/:
-    get:
-      operationId: debug_recent_persons_list
-      description: |-
-        GET /api/debug/recent-persons/ — last 5 created persons, staff-only.
-
-        Self-audit endpoint for smoke-testing the create → DB → retrieve
-        lifecycle: after a POST /api/persons/ with a unique name, hit this
-        endpoint to confirm the row landed in PostgreSQL without scanning
-        the full /api/persons/ list. Returns the 5 most recent persons
-        (newest first) using PersonListSerializer so the response shape
-        matches the public list endpoint.
-
-        Permission: IsAdminUser (staff). Non-staff get 403. The path lives
-        under /api/debug/ to make the operator-facing intent obvious and
-        to keep it visually separate from production routes.
-
-        Not paginated — the slice is hard-capped at 5 so the response
-        payload is bounded regardless of caller intent.
-      parameters:
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
-        schema:
-          type: string
-      - name: search
-        required: false
-        in: query
-        description: A search term.
-        schema:
-          type: string
-      tags:
-      - debug
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PersonList'
-          description: ''
   /api/media/:
     get:
       operationId: media_list
@@ -1106,21 +1083,20 @@ paths:
       description: |-
         Person CRUD.
 
-        Read access (list / retrieve): anyone (anonymous included) can read
-        published persons. `get_queryset` filters out unpublished rows for
-        anonymous viewers.
+        Read access (list / retrieve): anyone can read public cases, masked as
+        the family asked (see publication.py). The team reads everything.
 
         Write access (create / update / destroy):
             - Must be authenticated (`IsAuthenticatedOrReadOnly`).
             - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+            - Deleting is for staff only.
 
         Delete is hard-delete (not soft) — Person has no provenance
         requirement like Contact does (see contacts/views.py). FKs are CASCADE
         in models.py, so deleting a Person removes its Reports (and any
         Media those Reports reference), its Media rows, and any
-        FamilyRelationship rows on either end. The underlying files
-        (profile image, uploaded media) are removed automatically by
-        Django 3.1+'s FileField behaviour.
+        FamilyRelationship rows on either end. Its files go to quarantine
+        (cases/files.py).
 
         Every delete writes a single `AuditLog` row capturing the snapshot
         *before* the row vanishes, so the deletion is traceable even after
@@ -1132,7 +1108,7 @@ paths:
                               is scored (name=100/25, legal_name=80/20,
                               aliases=60, exact vs substring); results are
                               ordered by `-search_score, deceased_rank,
-                              -created_at`. Minimum 3 characters. `country`
+                              -created_at`. Minimum 2 characters. `country`
                               has its own dropdown filter; `summary_narrative`
                               has its own FTS path (cases/search.py,
                               migration 0022). Searching for short substrings
@@ -1164,12 +1140,8 @@ paths:
                               cases with no last-known date last in both
                               directions, so the list never opens with
                               the cases whose date was never recorded.
-                              NOTE: this ordering decides the final order
-                              even when ?search= is present — an explicit
-                              ?ordering= wins, and without one the default
-                              applies. The relevance score ?search= computes
-                              (see PersonSearchFilter) narrows the result
-                              set but does not order it.
+                              With ?search= and no explicit ?ordering=, the
+                              best match comes first.
           ?page=N            paginated, PAGE_SIZE=10
       parameters:
       - in: query
@@ -1328,21 +1300,20 @@ paths:
       description: |-
         Person CRUD.
 
-        Read access (list / retrieve): anyone (anonymous included) can read
-        published persons. `get_queryset` filters out unpublished rows for
-        anonymous viewers.
+        Read access (list / retrieve): anyone can read public cases, masked as
+        the family asked (see publication.py). The team reads everything.
 
         Write access (create / update / destroy):
             - Must be authenticated (`IsAuthenticatedOrReadOnly`).
             - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+            - Deleting is for staff only.
 
         Delete is hard-delete (not soft) — Person has no provenance
         requirement like Contact does (see contacts/views.py). FKs are CASCADE
         in models.py, so deleting a Person removes its Reports (and any
         Media those Reports reference), its Media rows, and any
-        FamilyRelationship rows on either end. The underlying files
-        (profile image, uploaded media) are removed automatically by
-        Django 3.1+'s FileField behaviour.
+        FamilyRelationship rows on either end. Its files go to quarantine
+        (cases/files.py).
 
         Every delete writes a single `AuditLog` row capturing the snapshot
         *before* the row vanishes, so the deletion is traceable even after
@@ -1354,7 +1325,7 @@ paths:
                               is scored (name=100/25, legal_name=80/20,
                               aliases=60, exact vs substring); results are
                               ordered by `-search_score, deceased_rank,
-                              -created_at`. Minimum 3 characters. `country`
+                              -created_at`. Minimum 2 characters. `country`
                               has its own dropdown filter; `summary_narrative`
                               has its own FTS path (cases/search.py,
                               migration 0022). Searching for short substrings
@@ -1386,12 +1357,8 @@ paths:
                               cases with no last-known date last in both
                               directions, so the list never opens with
                               the cases whose date was never recorded.
-                              NOTE: this ordering decides the final order
-                              even when ?search= is present — an explicit
-                              ?ordering= wins, and without one the default
-                              applies. The relevance score ?search= computes
-                              (see PersonSearchFilter) narrows the result
-                              set but does not order it.
+                              With ?search= and no explicit ?ordering=, the
+                              best match comes first.
           ?page=N            paginated, PAGE_SIZE=10
       tags:
       - persons
@@ -1422,21 +1389,20 @@ paths:
       description: |-
         Person CRUD.
 
-        Read access (list / retrieve): anyone (anonymous included) can read
-        published persons. `get_queryset` filters out unpublished rows for
-        anonymous viewers.
+        Read access (list / retrieve): anyone can read public cases, masked as
+        the family asked (see publication.py). The team reads everything.
 
         Write access (create / update / destroy):
             - Must be authenticated (`IsAuthenticatedOrReadOnly`).
             - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+            - Deleting is for staff only.
 
         Delete is hard-delete (not soft) — Person has no provenance
         requirement like Contact does (see contacts/views.py). FKs are CASCADE
         in models.py, so deleting a Person removes its Reports (and any
         Media those Reports reference), its Media rows, and any
-        FamilyRelationship rows on either end. The underlying files
-        (profile image, uploaded media) are removed automatically by
-        Django 3.1+'s FileField behaviour.
+        FamilyRelationship rows on either end. Its files go to quarantine
+        (cases/files.py).
 
         Every delete writes a single `AuditLog` row capturing the snapshot
         *before* the row vanishes, so the deletion is traceable even after
@@ -1448,7 +1414,7 @@ paths:
                               is scored (name=100/25, legal_name=80/20,
                               aliases=60, exact vs substring); results are
                               ordered by `-search_score, deceased_rank,
-                              -created_at`. Minimum 3 characters. `country`
+                              -created_at`. Minimum 2 characters. `country`
                               has its own dropdown filter; `summary_narrative`
                               has its own FTS path (cases/search.py,
                               migration 0022). Searching for short substrings
@@ -1480,12 +1446,8 @@ paths:
                               cases with no last-known date last in both
                               directions, so the list never opens with
                               the cases whose date was never recorded.
-                              NOTE: this ordering decides the final order
-                              even when ?search= is present — an explicit
-                              ?ordering= wins, and without one the default
-                              applies. The relevance score ?search= computes
-                              (see PersonSearchFilter) narrows the result
-                              set but does not order it.
+                              With ?search= and no explicit ?ordering=, the
+                              best match comes first.
           ?page=N            paginated, PAGE_SIZE=10
       parameters:
       - in: path
@@ -1511,21 +1473,20 @@ paths:
       description: |-
         Person CRUD.
 
-        Read access (list / retrieve): anyone (anonymous included) can read
-        published persons. `get_queryset` filters out unpublished rows for
-        anonymous viewers.
+        Read access (list / retrieve): anyone can read public cases, masked as
+        the family asked (see publication.py). The team reads everything.
 
         Write access (create / update / destroy):
             - Must be authenticated (`IsAuthenticatedOrReadOnly`).
             - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+            - Deleting is for staff only.
 
         Delete is hard-delete (not soft) — Person has no provenance
         requirement like Contact does (see contacts/views.py). FKs are CASCADE
         in models.py, so deleting a Person removes its Reports (and any
         Media those Reports reference), its Media rows, and any
-        FamilyRelationship rows on either end. The underlying files
-        (profile image, uploaded media) are removed automatically by
-        Django 3.1+'s FileField behaviour.
+        FamilyRelationship rows on either end. Its files go to quarantine
+        (cases/files.py).
 
         Every delete writes a single `AuditLog` row capturing the snapshot
         *before* the row vanishes, so the deletion is traceable even after
@@ -1537,7 +1498,7 @@ paths:
                               is scored (name=100/25, legal_name=80/20,
                               aliases=60, exact vs substring); results are
                               ordered by `-search_score, deceased_rank,
-                              -created_at`. Minimum 3 characters. `country`
+                              -created_at`. Minimum 2 characters. `country`
                               has its own dropdown filter; `summary_narrative`
                               has its own FTS path (cases/search.py,
                               migration 0022). Searching for short substrings
@@ -1569,12 +1530,8 @@ paths:
                               cases with no last-known date last in both
                               directions, so the list never opens with
                               the cases whose date was never recorded.
-                              NOTE: this ordering decides the final order
-                              even when ?search= is present — an explicit
-                              ?ordering= wins, and without one the default
-                              applies. The relevance score ?search= computes
-                              (see PersonSearchFilter) narrows the result
-                              set but does not order it.
+                              With ?search= and no explicit ?ordering=, the
+                              best match comes first.
           ?page=N            paginated, PAGE_SIZE=10
       parameters:
       - in: path
@@ -1611,21 +1568,20 @@ paths:
       description: |-
         Person CRUD.
 
-        Read access (list / retrieve): anyone (anonymous included) can read
-        published persons. `get_queryset` filters out unpublished rows for
-        anonymous viewers.
+        Read access (list / retrieve): anyone can read public cases, masked as
+        the family asked (see publication.py). The team reads everything.
 
         Write access (create / update / destroy):
             - Must be authenticated (`IsAuthenticatedOrReadOnly`).
             - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+            - Deleting is for staff only.
 
         Delete is hard-delete (not soft) — Person has no provenance
         requirement like Contact does (see contacts/views.py). FKs are CASCADE
         in models.py, so deleting a Person removes its Reports (and any
         Media those Reports reference), its Media rows, and any
-        FamilyRelationship rows on either end. The underlying files
-        (profile image, uploaded media) are removed automatically by
-        Django 3.1+'s FileField behaviour.
+        FamilyRelationship rows on either end. Its files go to quarantine
+        (cases/files.py).
 
         Every delete writes a single `AuditLog` row capturing the snapshot
         *before* the row vanishes, so the deletion is traceable even after
@@ -1637,7 +1593,7 @@ paths:
                               is scored (name=100/25, legal_name=80/20,
                               aliases=60, exact vs substring); results are
                               ordered by `-search_score, deceased_rank,
-                              -created_at`. Minimum 3 characters. `country`
+                              -created_at`. Minimum 2 characters. `country`
                               has its own dropdown filter; `summary_narrative`
                               has its own FTS path (cases/search.py,
                               migration 0022). Searching for short substrings
@@ -1669,12 +1625,8 @@ paths:
                               cases with no last-known date last in both
                               directions, so the list never opens with
                               the cases whose date was never recorded.
-                              NOTE: this ordering decides the final order
-                              even when ?search= is present — an explicit
-                              ?ordering= wins, and without one the default
-                              applies. The relevance score ?search= computes
-                              (see PersonSearchFilter) narrows the result
-                              set but does not order it.
+                              With ?search= and no explicit ?ordering=, the
+                              best match comes first.
           ?page=N            paginated, PAGE_SIZE=10
       parameters:
       - in: path
@@ -1710,21 +1662,20 @@ paths:
       description: |-
         Person CRUD.
 
-        Read access (list / retrieve): anyone (anonymous included) can read
-        published persons. `get_queryset` filters out unpublished rows for
-        anonymous viewers.
+        Read access (list / retrieve): anyone can read public cases, masked as
+        the family asked (see publication.py). The team reads everything.
 
         Write access (create / update / destroy):
             - Must be authenticated (`IsAuthenticatedOrReadOnly`).
             - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+            - Deleting is for staff only.
 
         Delete is hard-delete (not soft) — Person has no provenance
         requirement like Contact does (see contacts/views.py). FKs are CASCADE
         in models.py, so deleting a Person removes its Reports (and any
         Media those Reports reference), its Media rows, and any
-        FamilyRelationship rows on either end. The underlying files
-        (profile image, uploaded media) are removed automatically by
-        Django 3.1+'s FileField behaviour.
+        FamilyRelationship rows on either end. Its files go to quarantine
+        (cases/files.py).
 
         Every delete writes a single `AuditLog` row capturing the snapshot
         *before* the row vanishes, so the deletion is traceable even after
@@ -1736,7 +1687,7 @@ paths:
                               is scored (name=100/25, legal_name=80/20,
                               aliases=60, exact vs substring); results are
                               ordered by `-search_score, deceased_rank,
-                              -created_at`. Minimum 3 characters. `country`
+                              -created_at`. Minimum 2 characters. `country`
                               has its own dropdown filter; `summary_narrative`
                               has its own FTS path (cases/search.py,
                               migration 0022). Searching for short substrings
@@ -1768,12 +1719,8 @@ paths:
                               cases with no last-known date last in both
                               directions, so the list never opens with
                               the cases whose date was never recorded.
-                              NOTE: this ordering decides the final order
-                              even when ?search= is present — an explicit
-                              ?ordering= wins, and without one the default
-                              applies. The relevance score ?search= computes
-                              (see PersonSearchFilter) narrows the result
-                              set but does not order it.
+                              With ?search= and no explicit ?ordering=, the
+                              best match comes first.
           ?page=N            paginated, PAGE_SIZE=10
       parameters:
       - in: path
@@ -1954,8 +1901,8 @@ paths:
         name: limit
         schema:
           type: integer
-        description: 'At most this many entries. Omitted, or less than 1, or not a
-          number: every qualifying case is returned.'
+        description: 'At most this many entries. Omitted, less than 1, more than 500,
+          or not a number: at most 500.'
       tags:
       - persons
       security:
@@ -2147,8 +2094,8 @@ paths:
   /api/persons/watchdog/:
     get:
       operationId: persons_watchdog_list
-      description: Persons ordered by urgency — most stale first. Excludes `released`
-        and `deceased` status. Limited to 50 rows.
+      description: 'Persons ordered by urgency: never reported on first, then the
+        longest without a report. Closed cases are left out. At most 50.'
       parameters:
       - in: query
         name: category
@@ -2481,38 +2428,11 @@ paths:
       description: |-
         Family-relationship CRUD.
 
-        Read access: anonymous visitors can read relationships whose
-        BOTH persons are published — the public case-detail page renders
-        the family section for these rows. Anon reads are also gated
-        server-side in `get_queryset`, so unpublished persons' family
-        links never leak via this endpoint.
+        Reading: the public sees links between two public cases that show their
+        full names. The team sees everything.
 
-        Authenticated volunteers / advocates / staff read everything.
-
-        Write access (create / update / destroy):
-            - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-            - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-        Audit log: every successful create/update/delete writes an `AuditLog`
-        row with `target_type='relationship'`, mirroring the Report / Person
-        / Contact viewsets. Provenance is captured *before* delete so the
-        audit row survives the cascade.
-
-        Validation: the serializer enforces no-self-link and no-duplicate-
-        pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-        validation only — no business logic in the viewset beyond the
-        gate + audit trail.
-
-        History note (C6 + M1, reverted 2026-09-22): the previous tighten
-        to `IsAuthenticated` blocked the public case-detail page from
-        rendering the family sidebar. UX was chosen over the original
-        C6+M1 anon-tightening; defense-in-depth is preserved by the
-        `is_published=True` filter on both sides in `get_queryset`, so
-        relationships involving unpublished persons remain invisible to
-        anon. Operators reviewing this tradeoff: if anon should not see
-        family links at all, revert permission_classes back to
-        `[permissions.IsAuthenticated, IsVolunteer]` and keep the
-        queryset filter (a no-op for authed viewers).
+        Writing: Volunteer or higher. Deleting: Advocate or staff.
+        Every change writes an `AuditLog` row.
       parameters:
       - name: ordering
         required: false
@@ -2569,38 +2489,11 @@ paths:
       description: |-
         Family-relationship CRUD.
 
-        Read access: anonymous visitors can read relationships whose
-        BOTH persons are published — the public case-detail page renders
-        the family section for these rows. Anon reads are also gated
-        server-side in `get_queryset`, so unpublished persons' family
-        links never leak via this endpoint.
+        Reading: the public sees links between two public cases that show their
+        full names. The team sees everything.
 
-        Authenticated volunteers / advocates / staff read everything.
-
-        Write access (create / update / destroy):
-            - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-            - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-        Audit log: every successful create/update/delete writes an `AuditLog`
-        row with `target_type='relationship'`, mirroring the Report / Person
-        / Contact viewsets. Provenance is captured *before* delete so the
-        audit row survives the cascade.
-
-        Validation: the serializer enforces no-self-link and no-duplicate-
-        pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-        validation only — no business logic in the viewset beyond the
-        gate + audit trail.
-
-        History note (C6 + M1, reverted 2026-09-22): the previous tighten
-        to `IsAuthenticated` blocked the public case-detail page from
-        rendering the family sidebar. UX was chosen over the original
-        C6+M1 anon-tightening; defense-in-depth is preserved by the
-        `is_published=True` filter on both sides in `get_queryset`, so
-        relationships involving unpublished persons remain invisible to
-        anon. Operators reviewing this tradeoff: if anon should not see
-        family links at all, revert permission_classes back to
-        `[permissions.IsAuthenticated, IsVolunteer]` and keep the
-        queryset filter (a no-op for authed viewers).
+        Writing: Volunteer or higher. Deleting: Advocate or staff.
+        Every change writes an `AuditLog` row.
       tags:
       - relationships
       requestBody:
@@ -2630,38 +2523,11 @@ paths:
       description: |-
         Family-relationship CRUD.
 
-        Read access: anonymous visitors can read relationships whose
-        BOTH persons are published — the public case-detail page renders
-        the family section for these rows. Anon reads are also gated
-        server-side in `get_queryset`, so unpublished persons' family
-        links never leak via this endpoint.
+        Reading: the public sees links between two public cases that show their
+        full names. The team sees everything.
 
-        Authenticated volunteers / advocates / staff read everything.
-
-        Write access (create / update / destroy):
-            - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-            - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-        Audit log: every successful create/update/delete writes an `AuditLog`
-        row with `target_type='relationship'`, mirroring the Report / Person
-        / Contact viewsets. Provenance is captured *before* delete so the
-        audit row survives the cascade.
-
-        Validation: the serializer enforces no-self-link and no-duplicate-
-        pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-        validation only — no business logic in the viewset beyond the
-        gate + audit trail.
-
-        History note (C6 + M1, reverted 2026-09-22): the previous tighten
-        to `IsAuthenticated` blocked the public case-detail page from
-        rendering the family sidebar. UX was chosen over the original
-        C6+M1 anon-tightening; defense-in-depth is preserved by the
-        `is_published=True` filter on both sides in `get_queryset`, so
-        relationships involving unpublished persons remain invisible to
-        anon. Operators reviewing this tradeoff: if anon should not see
-        family links at all, revert permission_classes back to
-        `[permissions.IsAuthenticated, IsVolunteer]` and keep the
-        queryset filter (a no-op for authed viewers).
+        Writing: Volunteer or higher. Deleting: Advocate or staff.
+        Every change writes an `AuditLog` row.
       parameters:
       - in: path
         name: id
@@ -2686,38 +2552,11 @@ paths:
       description: |-
         Family-relationship CRUD.
 
-        Read access: anonymous visitors can read relationships whose
-        BOTH persons are published — the public case-detail page renders
-        the family section for these rows. Anon reads are also gated
-        server-side in `get_queryset`, so unpublished persons' family
-        links never leak via this endpoint.
+        Reading: the public sees links between two public cases that show their
+        full names. The team sees everything.
 
-        Authenticated volunteers / advocates / staff read everything.
-
-        Write access (create / update / destroy):
-            - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-            - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-        Audit log: every successful create/update/delete writes an `AuditLog`
-        row with `target_type='relationship'`, mirroring the Report / Person
-        / Contact viewsets. Provenance is captured *before* delete so the
-        audit row survives the cascade.
-
-        Validation: the serializer enforces no-self-link and no-duplicate-
-        pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-        validation only — no business logic in the viewset beyond the
-        gate + audit trail.
-
-        History note (C6 + M1, reverted 2026-09-22): the previous tighten
-        to `IsAuthenticated` blocked the public case-detail page from
-        rendering the family sidebar. UX was chosen over the original
-        C6+M1 anon-tightening; defense-in-depth is preserved by the
-        `is_published=True` filter on both sides in `get_queryset`, so
-        relationships involving unpublished persons remain invisible to
-        anon. Operators reviewing this tradeoff: if anon should not see
-        family links at all, revert permission_classes back to
-        `[permissions.IsAuthenticated, IsVolunteer]` and keep the
-        queryset filter (a no-op for authed viewers).
+        Writing: Volunteer or higher. Deleting: Advocate or staff.
+        Every change writes an `AuditLog` row.
       parameters:
       - in: path
         name: id
@@ -2753,38 +2592,11 @@ paths:
       description: |-
         Family-relationship CRUD.
 
-        Read access: anonymous visitors can read relationships whose
-        BOTH persons are published — the public case-detail page renders
-        the family section for these rows. Anon reads are also gated
-        server-side in `get_queryset`, so unpublished persons' family
-        links never leak via this endpoint.
+        Reading: the public sees links between two public cases that show their
+        full names. The team sees everything.
 
-        Authenticated volunteers / advocates / staff read everything.
-
-        Write access (create / update / destroy):
-            - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-            - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-        Audit log: every successful create/update/delete writes an `AuditLog`
-        row with `target_type='relationship'`, mirroring the Report / Person
-        / Contact viewsets. Provenance is captured *before* delete so the
-        audit row survives the cascade.
-
-        Validation: the serializer enforces no-self-link and no-duplicate-
-        pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-        validation only — no business logic in the viewset beyond the
-        gate + audit trail.
-
-        History note (C6 + M1, reverted 2026-09-22): the previous tighten
-        to `IsAuthenticated` blocked the public case-detail page from
-        rendering the family sidebar. UX was chosen over the original
-        C6+M1 anon-tightening; defense-in-depth is preserved by the
-        `is_published=True` filter on both sides in `get_queryset`, so
-        relationships involving unpublished persons remain invisible to
-        anon. Operators reviewing this tradeoff: if anon should not see
-        family links at all, revert permission_classes back to
-        `[permissions.IsAuthenticated, IsVolunteer]` and keep the
-        queryset filter (a no-op for authed viewers).
+        Writing: Volunteer or higher. Deleting: Advocate or staff.
+        Every change writes an `AuditLog` row.
       parameters:
       - in: path
         name: id
@@ -2819,38 +2631,11 @@ paths:
       description: |-
         Family-relationship CRUD.
 
-        Read access: anonymous visitors can read relationships whose
-        BOTH persons are published — the public case-detail page renders
-        the family section for these rows. Anon reads are also gated
-        server-side in `get_queryset`, so unpublished persons' family
-        links never leak via this endpoint.
+        Reading: the public sees links between two public cases that show their
+        full names. The team sees everything.
 
-        Authenticated volunteers / advocates / staff read everything.
-
-        Write access (create / update / destroy):
-            - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-            - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-        Audit log: every successful create/update/delete writes an `AuditLog`
-        row with `target_type='relationship'`, mirroring the Report / Person
-        / Contact viewsets. Provenance is captured *before* delete so the
-        audit row survives the cascade.
-
-        Validation: the serializer enforces no-self-link and no-duplicate-
-        pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-        validation only — no business logic in the viewset beyond the
-        gate + audit trail.
-
-        History note (C6 + M1, reverted 2026-09-22): the previous tighten
-        to `IsAuthenticated` blocked the public case-detail page from
-        rendering the family sidebar. UX was chosen over the original
-        C6+M1 anon-tightening; defense-in-depth is preserved by the
-        `is_published=True` filter on both sides in `get_queryset`, so
-        relationships involving unpublished persons remain invisible to
-        anon. Operators reviewing this tradeoff: if anon should not see
-        family links at all, revert permission_classes back to
-        `[permissions.IsAuthenticated, IsVolunteer]` and keep the
-        queryset filter (a no-op for authed viewers).
+        Writing: Volunteer or higher. Deleting: Advocate or staff.
+        Every change writes an `AuditLog` row.
       parameters:
       - in: path
         name: id
@@ -2887,10 +2672,7 @@ paths:
         `?date_to=` are added by `ReportFilter` for the global reports
         list page.
 
-        Audit log: every update and destroy writes an `AuditLog` row with the
-        actor, the changed field list, and the request IP. Matches the
-        privacy model in CLAUDE.md (reports are the canonical narrative and
-        we want a paper trail of every correction).
+        Every change writes an `AuditLog` row with the actor and the changed fields.
       parameters:
       - in: query
         name: date_from
@@ -2975,10 +2757,7 @@ paths:
         `?date_to=` are added by `ReportFilter` for the global reports
         list page.
 
-        Audit log: every update and destroy writes an `AuditLog` row with the
-        actor, the changed field list, and the request IP. Matches the
-        privacy model in CLAUDE.md (reports are the canonical narrative and
-        we want a paper trail of every correction).
+        Every change writes an `AuditLog` row with the actor and the changed fields.
       tags:
       - reports
       requestBody:
@@ -3024,10 +2803,7 @@ paths:
         `?date_to=` are added by `ReportFilter` for the global reports
         list page.
 
-        Audit log: every update and destroy writes an `AuditLog` row with the
-        actor, the changed field list, and the request IP. Matches the
-        privacy model in CLAUDE.md (reports are the canonical narrative and
-        we want a paper trail of every correction).
+        Every change writes an `AuditLog` row with the actor and the changed fields.
       parameters:
       - in: path
         name: id
@@ -3068,10 +2844,7 @@ paths:
         `?date_to=` are added by `ReportFilter` for the global reports
         list page.
 
-        Audit log: every update and destroy writes an `AuditLog` row with the
-        actor, the changed field list, and the request IP. Matches the
-        privacy model in CLAUDE.md (reports are the canonical narrative and
-        we want a paper trail of every correction).
+        Every change writes an `AuditLog` row with the actor and the changed fields.
       parameters:
       - in: path
         name: id
@@ -3123,10 +2896,7 @@ paths:
         `?date_to=` are added by `ReportFilter` for the global reports
         list page.
 
-        Audit log: every update and destroy writes an `AuditLog` row with the
-        actor, the changed field list, and the request IP. Matches the
-        privacy model in CLAUDE.md (reports are the canonical narrative and
-        we want a paper trail of every correction).
+        Every change writes an `AuditLog` row with the actor and the changed fields.
       parameters:
       - in: path
         name: id
@@ -3177,10 +2947,7 @@ paths:
         `?date_to=` are added by `ReportFilter` for the global reports
         list page.
 
-        Audit log: every update and destroy writes an `AuditLog` row with the
-        actor, the changed field list, and the request IP. Matches the
-        privacy model in CLAUDE.md (reports are the canonical narrative and
-        we want a paper trail of every correction).
+        Every change writes an `AuditLog` row with the actor and the changed fields.
       parameters:
       - in: path
         name: id
@@ -3533,7 +3300,7 @@ paths:
         Lookup-table CRUD for testimonial tags.
 
         Read-open to anyone (tags are public taxonomy); writes require
-        Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+        Advocate or staff (mass-assignment guard —
         `is_published`-style gates don't apply here but the principle of
         "server controls metadata" does, and creating a tag shouldn't be
         free for any random authenticated user).
@@ -3574,7 +3341,7 @@ paths:
         Lookup-table CRUD for testimonial tags.
 
         Read-open to anyone (tags are public taxonomy); writes require
-        Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+        Advocate or staff (mass-assignment guard —
         `is_published`-style gates don't apply here but the principle of
         "server controls metadata" does, and creating a tag shouldn't be
         free for any random authenticated user).
@@ -3608,7 +3375,7 @@ paths:
         Lookup-table CRUD for testimonial tags.
 
         Read-open to anyone (tags are public taxonomy); writes require
-        Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+        Advocate or staff (mass-assignment guard —
         `is_published`-style gates don't apply here but the principle of
         "server controls metadata" does, and creating a tag shouldn't be
         free for any random authenticated user).
@@ -3637,7 +3404,7 @@ paths:
         Lookup-table CRUD for testimonial tags.
 
         Read-open to anyone (tags are public taxonomy); writes require
-        Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+        Advocate or staff (mass-assignment guard —
         `is_published`-style gates don't apply here but the principle of
         "server controls metadata" does, and creating a tag shouldn't be
         free for any random authenticated user).
@@ -3677,7 +3444,7 @@ paths:
         Lookup-table CRUD for testimonial tags.
 
         Read-open to anyone (tags are public taxonomy); writes require
-        Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+        Advocate or staff (mass-assignment guard —
         `is_published`-style gates don't apply here but the principle of
         "server controls metadata" does, and creating a tag shouldn't be
         free for any random authenticated user).
@@ -3716,7 +3483,7 @@ paths:
         Lookup-table CRUD for testimonial tags.
 
         Read-open to anyone (tags are public taxonomy); writes require
-        Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+        Advocate or staff (mass-assignment guard —
         `is_published`-style gates don't apply here but the principle of
         "server controls metadata" does, and creating a tag shouldn't be
         free for any random authenticated user).
@@ -3788,9 +3555,8 @@ paths:
         description: |-
           Filter by workflow status. Role-scoped:
            - `?status=draft` narrows to the requester's OWN drafts for any authenticated user ("My drafts" semantic).
-           - `?status=under_review`, `?status=rejected`, and `?status=published` widen for Advocate+ so the Review queue / Rejected tab / Published list surface actually shows the whole org.
-           - Volunteers on any non-DRAFT status get a defensive narrow to their own rows.
-           - Anonymous callers get PUBLISHED-only regardless of the value.
+           - `?status=published` lists every published row for everybody.
+           - Any other status lists all rows for Advocate+ and only the requester's own rows for others.
           Unknown values fall through to the role-based default (no narrowing).
       tags:
       - testimonials
@@ -4408,16 +4174,7 @@ components:
       description: |-
         Read-only serializer for the AuditLog API at /api/audit-logs/.
 
-        Used by staff-only via AuditLogViewSet (IsAdminUser). The `user`
-        field is rendered as a primary-key integer for predictability
-        across the API surface — the frontend resolves the FK to a
-        username by joining against the user list it already has, rather
-        than us nesting a User object on every audit row (which would
-        bloat list payloads and let stale username data leak into the
-        audit response after a rename).
-
-        If a user was deleted (SET_NULL) the FK is null — the frontend
-        renders '—' for those rows.
+        Staff only. `target_label` is set by `audit.add_target_labels`.
       properties:
         id:
           type: integer
@@ -4430,6 +4187,10 @@ components:
           type: integer
           readOnly: true
           nullable: true
+        user_name:
+          type: string
+          readOnly: true
+          nullable: true
         action:
           allOf:
           - $ref: '#/components/schemas/ActionEnum'
@@ -4440,6 +4201,10 @@ components:
         target_id:
           type: integer
           readOnly: true
+        target_label:
+          type: string
+          readOnly: true
+          description: Name of the person the row is about, or empty.
         details:
           type: string
           readOnly: true
@@ -4453,9 +4218,11 @@ components:
       - id
       - ip_address
       - target_id
+      - target_label
       - target_type
       - timestamp
       - user
+      - user_name
     BlankEnum:
       enum:
       - ''
@@ -4901,6 +4668,9 @@ components:
           type: string
         target_id:
           type: integer
+        target_label:
+          type: string
+          description: Name of the person, or empty.
         details:
           type: string
         ip_address:
@@ -4912,6 +4682,7 @@ components:
       - id
       - ip_address
       - target_id
+      - target_label
       - target_type
       - timestamp
       - user
@@ -5034,7 +4805,7 @@ components:
       properties:
         open_cases:
           type: integer
-          description: Published persons count.
+          description: All cases this user may see.
         my_open_casework:
           type: integer
           description: Casework records visible to this user with status in (open,
@@ -5043,8 +4814,8 @@ components:
           type: integer
         stale_cases:
           type: integer
-          description: 'Watchdog count: persons needing attention, capped at 50 by
-            the underlying /api/persons/watchdog/ action.'
+          description: Open public cases without a report in the last 30 days, or
+            without any report.
       required:
       - my_open_casework
       - open_cases
@@ -5116,9 +4887,8 @@ components:
               `UniqueConstraint(fields=['person_a','person_b'])` but we drop
               DRF's auto-validator (see `get_unique_together_validators`)
               so the volunteer sees a friendlier message.
-            - For undirected types (`sibling`, `spouse`, `other`), the
-              reverse-ordered pair is also rejected. `parent` / `child`
-              allow either direction (direction carries meaning).
+            - A row in the opposite direction is rejected as well: it either
+              repeats the same fact or contradicts it.
       properties:
         id:
           type: integer
@@ -5165,9 +4935,8 @@ components:
               `UniqueConstraint(fields=['person_a','person_b'])` but we drop
               DRF's auto-validator (see `get_unique_together_validators`)
               so the volunteer sees a friendlier message.
-            - For undirected types (`sibling`, `spouse`, `other`), the
-              reverse-ordered pair is also rejected. `parent` / `child`
-              allow either direction (direction carries meaning).
+            - A row in the opposite direction is rejected as well: it either
+              repeats the same fact or contradicts it.
       properties:
         person_a:
           type: integer
@@ -5229,11 +4998,21 @@ components:
         id:
           type: integer
           readOnly: true
+        original_url:
+          type: string
+          nullable: true
+          readOnly: true
+          description: The untouched upload, when `file` is a cleaned copy. Advocates
+            and staff only.
         file:
           type: string
           format: uri
           nullable: true
           pattern: (?:jpg|jpeg|png|gif|webp|heic|tiff|bmp|pdf|mp4|mov|webm)$
+        original_name:
+          type: string
+          readOnly: true
+          nullable: true
         url:
           type: string
           format: uri
@@ -5297,6 +5076,8 @@ components:
       required:
       - created_at
       - id
+      - original_name
+      - original_url
       - uploaded_by
     MediaRequest:
       type: object
@@ -5854,9 +5635,8 @@ components:
               `UniqueConstraint(fields=['person_a','person_b'])` but we drop
               DRF's auto-validator (see `get_unique_together_validators`)
               so the volunteer sees a friendlier message.
-            - For undirected types (`sibling`, `spouse`, `other`), the
-              reverse-ordered pair is also rejected. `parent` / `child`
-              allow either direction (direction carries meaning).
+            - A row in the opposite direction is rejected as well: it either
+              repeats the same fact or contradicts it.
       properties:
         person_a:
           type: integer
@@ -5941,6 +5721,13 @@ components:
           description: Human-readable public case reference, e.g. "ED-2026-0042".
             Blank means the case has no citable reference yet.
           maxLength: 32
+        report:
+          allOf:
+          - $ref: '#/components/schemas/_FirstReportRequest'
+          writeOnly: true
+          description: Optional first report, saved together with the case or not
+            at all. Same fields as POST /api/reports/ without `person`. In a multipart
+            form, send it as one JSON string.
         name:
           type: string
           minLength: 1
@@ -6596,7 +6383,7 @@ components:
         Create / update shape for any role (Volunteer can create drafts).
 
         Server-controlled fields are read-only and silently dropped on
-        input (SYSTEM_RULES §5):
+        input:
           - status + all `*_by` + `*_at` workflow fields: only mutated
             via the transition actions, never via direct PATCH.
           - schema_version + is_exported: server-pinned.
@@ -6685,6 +6472,21 @@ components:
           items:
             $ref: '#/components/schemas/CaseCategory'
           readOnly: true
+        days_since_last_report:
+          type: integer
+          nullable: true
+          readOnly: true
+        profile_image_url:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+        withheld:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: What the family asked not to publish. Never the value itself.
         reports:
           type: array
           items:
@@ -6694,9 +6496,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Media'
-          readOnly: true
-        days_since_last_report:
-          type: integer
           readOnly: true
         family:
           type: array
@@ -6708,11 +6507,12 @@ components:
           type: string
           nullable: true
           readOnly: true
-        profile_image_url:
+        profile_image_original_url:
           type: string
-          format: uri
           nullable: true
           readOnly: true
+          description: The untouched portrait, when the shown one is a cleaned copy.
+            Advocates and staff only.
         status_history:
           type: array
           items:
@@ -7000,10 +6800,12 @@ components:
       - id
       - media_files
       - name
+      - profile_image_original_url
       - profile_image_url
       - reports
       - status_history
       - updated_at
+      - withheld
     PersonList:
       type: object
       description: Lightweight serializer for list views.
@@ -7016,9 +6818,6 @@ components:
           items:
             $ref: '#/components/schemas/CaseCategory'
           readOnly: true
-        report_count:
-          type: integer
-          readOnly: true
         days_since_last_report:
           type: integer
           nullable: true
@@ -7027,6 +6826,15 @@ components:
           type: string
           format: uri
           nullable: true
+          readOnly: true
+        withheld:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: What the family asked not to publish. Never the value itself.
+        report_count:
+          type: integer
           readOnly: true
         name:
           type: string
@@ -7303,6 +7111,7 @@ components:
       - profile_image_url
       - report_count
       - updated_at
+      - withheld
     PersonWrite:
       type: object
       description: Serializer for creating/updating persons.
@@ -7320,6 +7129,11 @@ components:
           description: Human-readable public case reference, e.g. "ED-2026-0042".
             Blank means the case has no citable reference yet.
           maxLength: 32
+        report_id:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: The id of the report created by this request, or null.
         name:
           type: string
           maxLength: 255
@@ -7590,6 +7404,7 @@ components:
       - created_by
       - id
       - name
+      - report_id
       - updated_at
     PersonWriteRequest:
       type: object
@@ -7605,6 +7420,13 @@ components:
           description: Human-readable public case reference, e.g. "ED-2026-0042".
             Blank means the case has no citable reference yet.
           maxLength: 32
+        report:
+          allOf:
+          - $ref: '#/components/schemas/_FirstReportRequest'
+          writeOnly: true
+          description: Optional first report, saved together with the case or not
+            at all. Same fields as POST /api/reports/ without `person`. In a multipart
+            form, send it as one JSON string.
         name:
           type: string
           minLength: 1
@@ -8945,7 +8767,7 @@ components:
       description: |-
         Public-facing payload — masks source + location by visibility flags.
 
-        Server-side masking is the security boundary (SYSTEM_RULES §10).
+        Server-side masking is the security boundary.
         The frontend never sees redacted fields in the first place.
 
         The `source_visible` boolean captures whether *any* source
@@ -9027,9 +8849,11 @@ components:
         linked_person_id:
           type: integer
           readOnly: true
+          nullable: true
         linked_report_id:
           type: integer
           readOnly: true
+          nullable: true
         schema_version:
           type: integer
           readOnly: true
@@ -9117,7 +8941,7 @@ components:
         Create / update shape for any role (Volunteer can create drafts).
 
         Server-controlled fields are read-only and silently dropped on
-        input (SYSTEM_RULES §5):
+        input:
           - status + all `*_by` + `*_at` workflow fields: only mutated
             via the transition actions, never via direct PATCH.
           - schema_version + is_exported: server-pinned.
@@ -9195,7 +9019,7 @@ components:
         Create / update shape for any role (Volunteer can create drafts).
 
         Server-controlled fields are read-only and silently dropped on
-        input (SYSTEM_RULES §5):
+        input:
           - status + all `*_by` + `*_at` workflow fields: only mutated
             via the transition actions, never via direct PATCH.
           - schema_version + is_exported: server-pinned.
@@ -9332,6 +9156,699 @@ components:
         * `yes` - Yes
         * `no` - No
         * `unknown` - Unknown
+    _FirstReport:
+      type: object
+      description: A report sent together with its new case, so without `person`.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        media_files:
+          type: array
+          items:
+            $ref: '#/components/schemas/Media'
+          readOnly: true
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/_NestedSource'
+        source_type:
+          $ref: '#/components/schemas/SourceTypeEnum'
+        source_attribution:
+          type: string
+          description: Public attribution — e.g. "family member", "BBC report"
+          maxLength: 500
+        reporter_name:
+          type: string
+          maxLength: 255
+        reporter_contact:
+          type: string
+        date_start:
+          type: string
+          format: date
+          nullable: true
+        date_end:
+          type: string
+          format: date
+          nullable: true
+          description: Leave blank for single-date events
+        rough_location:
+          type: string
+          maxLength: 255
+        precise_location:
+          type: string
+          maxLength: 500
+        narrative:
+          type: string
+        suspected_reason:
+          type: string
+          description: What family/source believes is the reason
+        official_reason:
+          type: string
+          description: What the state officially charged
+        is_private:
+          type: boolean
+          description: If true, entire report hidden from public view
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        case_types:
+          description: Section C case-type checklist — list from {enforced_disappearance,
+            arbitrary_detention, detention, release_following, death_following, other}.
+        case_type_other:
+          type: string
+          maxLength: 255
+        incident_date:
+          type: string
+          format: date
+          nullable: true
+          description: Date of incident / disappearance (Section C, 4-star field).
+        incident_date_precision:
+          description: |-
+            Exact / Approximate / Unknown (Section C).
+
+            * `exact` - Exact
+            * `approximate` - Approximate
+            * `unknown` - Unknown
+          oneOf:
+          - $ref: '#/components/schemas/IncidentDatePrecisionEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        last_known_location:
+          type: string
+          description: Last known location of the person (Section C, 4-star field).
+          maxLength: 500
+        incident_district:
+          type: string
+          description: Administrative district of the incident (Section C).
+          maxLength: 255
+        incident_province:
+          type: string
+          description: Administrative province of the incident (Section C).
+          maxLength: 255
+        incident_information_source:
+          type: string
+          description: Source of this specific incident information (Section C).
+          maxLength: 500
+        incident_verification:
+          description: |-
+            Verification status of the incident (Section C).
+
+            * `level_1_reported` - Level 1 — Reported
+            * `level_2_partially_verified` - Level 2 — Partially verified
+            * `level_3_corroborated` - Level 3 — Corroborated
+            * `level_4_documented` - Level 4 — Documented
+          oneOf:
+          - $ref: '#/components/schemas/VerificationLevelEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        detention_alleged:
+          description: |-
+            Section F (4-star): Was detention alleged?
+
+            * `yes` - Yes
+            * `no` - No
+            * `unknown` - Unknown
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        alleged_detention_location:
+          type: string
+          description: Alleged detention location (Section F).
+          maxLength: 500
+        detention_acknowledged:
+          description: |-
+            Was the detention officially acknowledged? (Section F)
+
+            * `yes` - Yes
+            * `no` - No
+            * `unknown` - Unknown
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        detention_information:
+          type: string
+          description: Information / evidence about the detention (Section F).
+        detention_verification:
+          description: |-
+            Per-detention verification status (Section F).
+
+            * `reported` - Reported
+            * `partially_verified` - Partially verified
+            * `corroborated` - Corroborated
+            * `documented` - Documented
+          oneOf:
+          - $ref: '#/components/schemas/VerificationStatusEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        primary_source_type:
+          description: |-
+            Primary source type (Section G).
+
+            * `victim_survivor` - Victim/survivor
+            * `family` - Family
+            * `witness` - Witness
+            * `official_document` - Official document
+          oneOf:
+          - $ref: '#/components/schemas/PrimarySourceTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        primary_source_description:
+          type: string
+          maxLength: 500
+        additional_source_type:
+          description: |-
+            Additional source type (Section G).
+
+            * `lawyer` - Lawyer
+            * `ngo` - NGO
+            * `media` - Media
+            * `court` - Court
+            * `government` - Government
+            * `other` - Other
+          oneOf:
+          - $ref: '#/components/schemas/AdditionalSourceTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        additional_source_description:
+          type: string
+          maxLength: 500
+        source_consistency:
+          description: |-
+            Consistency between primary and additional sources (Section G).
+
+            * `consistent` - Consistent
+            * `some_differences` - Some differences
+            * `major_conflict` - Major conflict
+            * `requires_further_verification` - Requires further verification
+          oneOf:
+          - $ref: '#/components/schemas/SourceConsistencyEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        source_verification_notes:
+          type: string
+          description: Free-text verification notes (Section G).
+        legal_fir_filed:
+          description: |-
+            Was an FIR filed? (Section I, starred on the form)
+
+            * `yes` - Yes
+            * `no` - No
+            * `unknown` - Unknown
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        fir_number:
+          type: string
+          maxLength: 200
+        police_station:
+          type: string
+          maxLength: 255
+        legal_court_case:
+          description: |-
+            Was a court case / petition filed? (Section I, starred)
+
+            * `yes` - Yes
+            * `no` - No
+            * `unknown` - Unknown
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        court_name:
+          type: string
+          maxLength: 255
+        case_number:
+          type: string
+          maxLength: 200
+        legal_commission_complaint:
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        legal_lawyer_involved:
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        current_legal_status:
+          type: string
+          description: Current status of the legal process (Section I).
+        official_response:
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        responding_authority:
+          type: string
+          maxLength: 255
+        response_date:
+          type: string
+          format: date
+          nullable: true
+        response_type:
+          oneOf:
+          - $ref: '#/components/schemas/ResponseTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        response_source_document:
+          type: string
+          maxLength: 500
+        response_verification:
+          description: |-
+            Per-response verification status (Section J).
+
+            * `reported` - Reported
+            * `partially_verified` - Partially verified
+            * `corroborated` - Corroborated
+            * `documented` - Documented
+          oneOf:
+          - $ref: '#/components/schemas/VerificationStatusEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        date_of_abduction:
+          type: string
+          format: date
+          nullable: true
+          description: Date the person was abducted or taken into custody, when documented.
+        time_of_abduction:
+          type: string
+          format: time
+          nullable: true
+          description: Time of day of the abduction, when known.
+        place_of_abduction:
+          type: string
+          description: Place where the abduction or custody event occurred.
+          maxLength: 255
+        abductors:
+          type: string
+          description: Identified or alleged perpetrators or state actors, when documented.
+        verification_level:
+          description: |-
+            Case-level verification ladder (Section L).
+
+            * `level_1_reported` - Level 1 — Reported
+            * `level_2_partially_verified` - Level 2 — Partially verified
+            * `level_3_corroborated` - Level 3 — Corroborated
+            * `level_4_documented` - Level 4 — Documented
+          oneOf:
+          - $ref: '#/components/schemas/VerificationLevelEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        verification_reason:
+          type: string
+          description: Why this level was assigned (Section L).
+        unverified_information_remaining:
+          type: string
+          description: Information that remains unverified (Section L).
+        risk_level:
+          allOf:
+          - $ref: '#/components/schemas/RiskLevelEnum'
+          readOnly: true
+          description: |-
+            INTERNAL — Section M. Never exposed via public API.
+
+            * `low` - Low
+            * `moderate` - Moderate
+            * `high` - High
+            * `critical` - Critical
+            * `not_assessed` - Not assessed
+        risk_concerns:
+          readOnly: true
+          description: INTERNAL — Section M checklist.
+        risk_concerns_other:
+          type: string
+          readOnly: true
+          description: INTERNAL — free-text when "other" is selected.
+        internal_notes:
+          type: string
+          readOnly: true
+          description: INTERNAL — Section M. Stripped from public API always.
+        qc_name_checked:
+          type: boolean
+        qc_duplicate_check_completed:
+          type: boolean
+        qc_date_checked:
+          type: boolean
+        qc_location_checked:
+          type: boolean
+        qc_status_checked:
+          type: boolean
+        qc_sources_recorded:
+          type: boolean
+        qc_evidence_checked:
+          type: boolean
+        qc_legal_information_checked:
+          type: boolean
+        qc_government_response_checked:
+          type: boolean
+        qc_allegations_identified:
+          type: boolean
+        qc_consent_checked:
+          type: boolean
+        qc_sensitive_information_removed:
+          type: boolean
+        qc_verification_level_assigned:
+          type: boolean
+        qc_review_date:
+          type: string
+          format: date
+          nullable: true
+        qc_review_decision:
+          oneOf:
+          - $ref: '#/components/schemas/QcReviewDecisionEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        created_by:
+          type: integer
+          readOnly: true
+          nullable: true
+        qc_reviewed_by:
+          type: integer
+          nullable: true
+      required:
+      - created_at
+      - created_by
+      - id
+      - internal_notes
+      - media_files
+      - narrative
+      - risk_concerns
+      - risk_concerns_other
+      - risk_level
+      - updated_at
+    _FirstReportRequest:
+      type: object
+      description: A report sent together with its new case, so without `person`.
+      properties:
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/_NestedSourceRequest'
+        source_type:
+          $ref: '#/components/schemas/SourceTypeEnum'
+        source_attribution:
+          type: string
+          description: Public attribution — e.g. "family member", "BBC report"
+          maxLength: 500
+        reporter_name:
+          type: string
+          maxLength: 255
+        reporter_contact:
+          type: string
+        date_start:
+          type: string
+          format: date
+          nullable: true
+        date_end:
+          type: string
+          format: date
+          nullable: true
+          description: Leave blank for single-date events
+        rough_location:
+          type: string
+          maxLength: 255
+        precise_location:
+          type: string
+          maxLength: 500
+        narrative:
+          type: string
+          minLength: 1
+        suspected_reason:
+          type: string
+          description: What family/source believes is the reason
+        official_reason:
+          type: string
+          description: What the state officially charged
+        is_private:
+          type: boolean
+          description: If true, entire report hidden from public view
+        case_types:
+          description: Section C case-type checklist — list from {enforced_disappearance,
+            arbitrary_detention, detention, release_following, death_following, other}.
+        case_type_other:
+          type: string
+          maxLength: 255
+        incident_date:
+          type: string
+          format: date
+          nullable: true
+          description: Date of incident / disappearance (Section C, 4-star field).
+        incident_date_precision:
+          description: |-
+            Exact / Approximate / Unknown (Section C).
+
+            * `exact` - Exact
+            * `approximate` - Approximate
+            * `unknown` - Unknown
+          oneOf:
+          - $ref: '#/components/schemas/IncidentDatePrecisionEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        last_known_location:
+          type: string
+          description: Last known location of the person (Section C, 4-star field).
+          maxLength: 500
+        incident_district:
+          type: string
+          description: Administrative district of the incident (Section C).
+          maxLength: 255
+        incident_province:
+          type: string
+          description: Administrative province of the incident (Section C).
+          maxLength: 255
+        incident_information_source:
+          type: string
+          description: Source of this specific incident information (Section C).
+          maxLength: 500
+        incident_verification:
+          description: |-
+            Verification status of the incident (Section C).
+
+            * `level_1_reported` - Level 1 — Reported
+            * `level_2_partially_verified` - Level 2 — Partially verified
+            * `level_3_corroborated` - Level 3 — Corroborated
+            * `level_4_documented` - Level 4 — Documented
+          oneOf:
+          - $ref: '#/components/schemas/VerificationLevelEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        detention_alleged:
+          description: |-
+            Section F (4-star): Was detention alleged?
+
+            * `yes` - Yes
+            * `no` - No
+            * `unknown` - Unknown
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        alleged_detention_location:
+          type: string
+          description: Alleged detention location (Section F).
+          maxLength: 500
+        detention_acknowledged:
+          description: |-
+            Was the detention officially acknowledged? (Section F)
+
+            * `yes` - Yes
+            * `no` - No
+            * `unknown` - Unknown
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        detention_information:
+          type: string
+          description: Information / evidence about the detention (Section F).
+        detention_verification:
+          description: |-
+            Per-detention verification status (Section F).
+
+            * `reported` - Reported
+            * `partially_verified` - Partially verified
+            * `corroborated` - Corroborated
+            * `documented` - Documented
+          oneOf:
+          - $ref: '#/components/schemas/VerificationStatusEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        primary_source_type:
+          description: |-
+            Primary source type (Section G).
+
+            * `victim_survivor` - Victim/survivor
+            * `family` - Family
+            * `witness` - Witness
+            * `official_document` - Official document
+          oneOf:
+          - $ref: '#/components/schemas/PrimarySourceTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        primary_source_description:
+          type: string
+          maxLength: 500
+        additional_source_type:
+          description: |-
+            Additional source type (Section G).
+
+            * `lawyer` - Lawyer
+            * `ngo` - NGO
+            * `media` - Media
+            * `court` - Court
+            * `government` - Government
+            * `other` - Other
+          oneOf:
+          - $ref: '#/components/schemas/AdditionalSourceTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        additional_source_description:
+          type: string
+          maxLength: 500
+        source_consistency:
+          description: |-
+            Consistency between primary and additional sources (Section G).
+
+            * `consistent` - Consistent
+            * `some_differences` - Some differences
+            * `major_conflict` - Major conflict
+            * `requires_further_verification` - Requires further verification
+          oneOf:
+          - $ref: '#/components/schemas/SourceConsistencyEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        source_verification_notes:
+          type: string
+          description: Free-text verification notes (Section G).
+        legal_fir_filed:
+          description: |-
+            Was an FIR filed? (Section I, starred on the form)
+
+            * `yes` - Yes
+            * `no` - No
+            * `unknown` - Unknown
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        fir_number:
+          type: string
+          maxLength: 200
+        police_station:
+          type: string
+          maxLength: 255
+        legal_court_case:
+          description: |-
+            Was a court case / petition filed? (Section I, starred)
+
+            * `yes` - Yes
+            * `no` - No
+            * `unknown` - Unknown
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        court_name:
+          type: string
+          maxLength: 255
+        case_number:
+          type: string
+          maxLength: 200
+        legal_commission_complaint:
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        legal_lawyer_involved:
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        current_legal_status:
+          type: string
+          description: Current status of the legal process (Section I).
+        official_response:
+          oneOf:
+          - $ref: '#/components/schemas/YesNoUnknownEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        responding_authority:
+          type: string
+          maxLength: 255
+        response_date:
+          type: string
+          format: date
+          nullable: true
+        response_type:
+          oneOf:
+          - $ref: '#/components/schemas/ResponseTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        response_source_document:
+          type: string
+          maxLength: 500
+        response_verification:
+          description: |-
+            Per-response verification status (Section J).
+
+            * `reported` - Reported
+            * `partially_verified` - Partially verified
+            * `corroborated` - Corroborated
+            * `documented` - Documented
+          oneOf:
+          - $ref: '#/components/schemas/VerificationStatusEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        date_of_abduction:
+          type: string
+          format: date
+          nullable: true
+          description: Date the person was abducted or taken into custody, when documented.
+        time_of_abduction:
+          type: string
+          format: time
+          nullable: true
+          description: Time of day of the abduction, when known.
+        place_of_abduction:
+          type: string
+          description: Place where the abduction or custody event occurred.
+          maxLength: 255
+        abductors:
+          type: string
+          description: Identified or alleged perpetrators or state actors, when documented.
+        verification_level:
+          description: |-
+            Case-level verification ladder (Section L).
+
+            * `level_1_reported` - Level 1 — Reported
+            * `level_2_partially_verified` - Level 2 — Partially verified
+            * `level_3_corroborated` - Level 3 — Corroborated
+            * `level_4_documented` - Level 4 — Documented
+          oneOf:
+          - $ref: '#/components/schemas/VerificationLevelEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        verification_reason:
+          type: string
+          description: Why this level was assigned (Section L).
+        unverified_information_remaining:
+          type: string
+          description: Information that remains unverified (Section L).
+        qc_name_checked:
+          type: boolean
+        qc_duplicate_check_completed:
+          type: boolean
+        qc_date_checked:
+          type: boolean
+        qc_location_checked:
+          type: boolean
+        qc_status_checked:
+          type: boolean
+        qc_sources_recorded:
+          type: boolean
+        qc_evidence_checked:
+          type: boolean
+        qc_legal_information_checked:
+          type: boolean
+        qc_government_response_checked:
+          type: boolean
+        qc_allegations_identified:
+          type: boolean
+        qc_consent_checked:
+          type: boolean
+        qc_sensitive_information_removed:
+          type: boolean
+        qc_verification_level_assigned:
+          type: boolean
+        qc_review_date:
+          type: string
+          format: date
+          nullable: true
+        qc_review_decision:
+          oneOf:
+          - $ref: '#/components/schemas/QcReviewDecisionEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        qc_reviewed_by:
+          type: integer
+          nullable: true
+      required:
+      - narrative
     _NestedSource:
       type: object
       description: |-

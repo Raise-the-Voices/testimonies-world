@@ -481,6 +481,10 @@ export const ReportAdditionalSourceType = {...AdditionalSourceTypeEnum,...BlankE
 
 export const ReportRequestAdditionalSourceType = {...AdditionalSourceTypeEnum,...BlankEnum,} as const
 
+export const _FirstReportAdditionalSourceType = {...AdditionalSourceTypeEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestAdditionalSourceType = {...AdditionalSourceTypeEnum,...BlankEnum,} as const
+
 export const PatchedPersonWriteRequestConsentDocumentation = {...ConsentStatusEnum,...BlankEnum,} as const
 
 export const PatchedPersonWriteRequestConsentPublicPublication = {...ConsentStatusEnum,...BlankEnum,} as const
@@ -559,11 +563,19 @@ export const ReportIncidentDatePrecision = {...IncidentDatePrecisionEnum,...Blan
 
 export const ReportRequestIncidentDatePrecision = {...IncidentDatePrecisionEnum,...BlankEnum,} as const
 
+export const _FirstReportIncidentDatePrecision = {...IncidentDatePrecisionEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestIncidentDatePrecision = {...IncidentDatePrecisionEnum,...BlankEnum,} as const
+
 export const PatchedReportRequestPrimarySourceType = {...PrimarySourceTypeEnum,...BlankEnum,} as const
 
 export const ReportPrimarySourceType = {...PrimarySourceTypeEnum,...BlankEnum,} as const
 
 export const ReportRequestPrimarySourceType = {...PrimarySourceTypeEnum,...BlankEnum,} as const
+
+export const _FirstReportPrimarySourceType = {...PrimarySourceTypeEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestPrimarySourceType = {...PrimarySourceTypeEnum,...BlankEnum,} as const
 
 export const PatchedPersonWriteRequestPublicIdentityLevel = {...PublicIdentityLevelEnum,...BlankEnum,} as const
 
@@ -591,6 +603,10 @@ export const ReportQcReviewDecision = {...QcReviewDecisionEnum,...BlankEnum,} as
 
 export const ReportRequestQcReviewDecision = {...QcReviewDecisionEnum,...BlankEnum,} as const
 
+export const _FirstReportQcReviewDecision = {...QcReviewDecisionEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestQcReviewDecision = {...QcReviewDecisionEnum,...BlankEnum,} as const
+
 export const PatchedPersonWriteRequestQualityTier = {...QualityTierEnum,...NullEnum,} as const
 
 export const PersonDetailQualityTier = {...QualityTierEnum,...NullEnum,} as const
@@ -607,6 +623,10 @@ export const ReportResponseType = {...ResponseTypeEnum,...BlankEnum,} as const
 
 export const ReportRequestResponseType = {...ResponseTypeEnum,...BlankEnum,} as const
 
+export const _FirstReportResponseType = {...ResponseTypeEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestResponseType = {...ResponseTypeEnum,...BlankEnum,} as const
+
 export const PatchedReportInternalWriteRequestRiskLevel = {...RiskLevelEnum,...BlankEnum,} as const
 
 export const ReportInternalWriteRiskLevel = {...RiskLevelEnum,...BlankEnum,} as const
@@ -618,6 +638,10 @@ export const PatchedReportRequestSourceConsistency = {...SourceConsistencyEnum,.
 export const ReportSourceConsistency = {...SourceConsistencyEnum,...BlankEnum,} as const
 
 export const ReportRequestSourceConsistency = {...SourceConsistencyEnum,...BlankEnum,} as const
+
+export const _FirstReportSourceConsistency = {...SourceConsistencyEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestSourceConsistency = {...SourceConsistencyEnum,...BlankEnum,} as const
 
 export const PatchedPersonWriteRequestCurrentStatusVerification = {...VerificationLevelEnum,...BlankEnum,} as const
 
@@ -657,6 +681,14 @@ export const TestimonialWriteVerificationLevel = {...VerificationLevelEnum,...Bl
 
 export const TestimonialWriteRequestVerificationLevel = {...VerificationLevelEnum,...BlankEnum,} as const
 
+export const _FirstReportIncidentVerification = {...VerificationLevelEnum,...BlankEnum,} as const
+
+export const _FirstReportVerificationLevel = {...VerificationLevelEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestIncidentVerification = {...VerificationLevelEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestVerificationLevel = {...VerificationLevelEnum,...BlankEnum,} as const
+
 export const PatchedReportRequestDetentionVerification = {...VerificationStatusEnum,...BlankEnum,} as const
 
 export const PatchedReportRequestResponseVerification = {...VerificationStatusEnum,...BlankEnum,} as const
@@ -668,6 +700,14 @@ export const ReportResponseVerification = {...VerificationStatusEnum,...BlankEnu
 export const ReportRequestDetentionVerification = {...VerificationStatusEnum,...BlankEnum,} as const
 
 export const ReportRequestResponseVerification = {...VerificationStatusEnum,...BlankEnum,} as const
+
+export const _FirstReportDetentionVerification = {...VerificationStatusEnum,...BlankEnum,} as const
+
+export const _FirstReportResponseVerification = {...VerificationStatusEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestDetentionVerification = {...VerificationStatusEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestResponseVerification = {...VerificationStatusEnum,...BlankEnum,} as const
 
 export const PatchedReportRequestDetentionAlleged = {...YesNoUnknownEnum,...BlankEnum,} as const
 
@@ -710,6 +750,34 @@ export const ReportRequestLegalCommissionComplaint = {...YesNoUnknownEnum,...Bla
 export const ReportRequestLegalLawyerInvolved = {...YesNoUnknownEnum,...BlankEnum,} as const
 
 export const ReportRequestOfficialResponse = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportDetentionAlleged = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportDetentionAcknowledged = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportLegalFirFiled = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportLegalCourtCase = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportLegalCommissionComplaint = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportLegalLawyerInvolved = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportOfficialResponse = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestDetentionAlleged = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestDetentionAcknowledged = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestLegalFirFiled = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestLegalCourtCase = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestLegalCommissionComplaint = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestLegalLawyerInvolved = {...YesNoUnknownEnum,...BlankEnum,} as const
+
+export const _FirstReportRequestOfficialResponse = {...YesNoUnknownEnum,...BlankEnum,} as const
 
 /**
  * Generated by orval v7.21.0 🍺
@@ -839,25 +907,20 @@ export interface AttentionFeedResponse {
 /**
  * Read-only serializer for the AuditLog API at /api/audit-logs/.
 
-Used by staff-only via AuditLogViewSet (IsAdminUser). The `user`
-field is rendered as a primary-key integer for predictability
-across the API surface — the frontend resolves the FK to a
-username by joining against the user list it already has, rather
-than us nesting a User object on every audit row (which would
-bloat list payloads and let stale username data leak into the
-audit response after a rename).
-
-If a user was deleted (SET_NULL) the FK is null — the frontend
-renders '—' for those rows.
+Staff only. `target_label` is set by `audit.add_target_labels`.
  */
 export interface AuditLog {
   readonly id: number;
   readonly timestamp: string;
   /** @nullable */
   readonly user: number | null;
+  /** @nullable */
+  readonly user_name: string | null;
   readonly action: ActionEnum;
   readonly target_type: string;
   readonly target_id: number;
+  /** Name of the person the row is about, or empty. */
+  readonly target_label: string;
   readonly details: string;
   /** @nullable */
   readonly ip_address: string | null;
@@ -1083,6 +1146,8 @@ export interface DashboardActivityEntry {
   action: string;
   target_type: string;
   target_id: number;
+  /** Name of the person, or empty. */
+  target_label: string;
   details: string;
   /** @nullable */
   ip_address: string | null;
@@ -1135,12 +1200,12 @@ export interface DashboardResponse {
 }
 
 export interface DashboardSummary {
-  /** Published persons count. */
+  /** All cases this user may see. */
   open_cases: number;
   /** Casework records visible to this user with status in (open, in_progress). */
   my_open_casework: number;
   unread_notifications: number;
-  /** Watchdog count: persons needing attention, capped at 50 by the underlying /api/persons/watchdog/ action. */
+  /** Open public cases without a report in the last 30 days, or without any report. */
   stale_cases: number;
 }
 
@@ -1197,9 +1262,8 @@ Validation (see `validate`):
       `UniqueConstraint(fields=['person_a','person_b'])` but we drop
       DRF's auto-validator (see `get_unique_together_validators`)
       so the volunteer sees a friendlier message.
-    - For undirected types (`sibling`, `spouse`, `other`), the
-      reverse-ordered pair is also rejected. `parent` / `child`
-      allow either direction (direction carries meaning).
+    - A row in the opposite direction is rejected as well: it either
+      repeats the same fact or contradicts it.
  */
 export interface FamilyRelationship {
   readonly id: number;
@@ -1230,9 +1294,8 @@ Validation (see `validate`):
       `UniqueConstraint(fields=['person_a','person_b'])` but we drop
       DRF's auto-validator (see `get_unique_together_validators`)
       so the volunteer sees a friendlier message.
-    - For undirected types (`sibling`, `spouse`, `other`), the
-      reverse-ordered pair is also rejected. `parent` / `child`
-      allow either direction (direction carries meaning).
+    - A row in the opposite direction is rejected as well: it either
+      repeats the same fact or contradicts it.
  */
 export interface FamilyRelationshipRequest {
   person_a: number;
@@ -1282,10 +1345,17 @@ export interface MarkAllReadResponse {
 export interface Media {
   readonly id: number;
   /**
+   * The untouched upload, when `file` is a cleaned copy. Advocates and staff only.
+   * @nullable
+   */
+  readonly original_url: string | null;
+  /**
    * @nullable
    * @pattern (?:jpg|jpeg|png|gif|webp|heic|tiff|bmp|pdf|mp4|mov|webm)$
    */
   file?: string | null;
+  /** @nullable */
+  readonly original_name: string | null;
   /** @maxLength 1000 */
   url?: string;
   media_type?: MediaTypeEnum;
@@ -1604,9 +1674,8 @@ Validation (see `validate`):
       `UniqueConstraint(fields=['person_a','person_b'])` but we drop
       DRF's auto-validator (see `get_unique_together_validators`)
       so the volunteer sees a friendlier message.
-    - For undirected types (`sibling`, `spouse`, `other`), the
-      reverse-ordered pair is also rejected. `parent` / `child`
-      allow either direction (direction carries meaning).
+    - A row in the opposite direction is rejected as well: it either
+      repeats the same fact or contradicts it.
  */
 export interface PatchedFamilyRelationshipRequest {
   person_a?: number;
@@ -1705,6 +1774,8 @@ export interface PatchedPersonWriteRequest {
    * @nullable
    */
   public_reference?: string | null;
+  /** Optional first report, saved together with the case or not at all. Same fields as POST /api/reports/ without `person`. In a multipart form, send it as one JSON string. */
+  report?: _FirstReportRequest;
   /**
    * @minLength 1
    * @maxLength 255
@@ -2226,7 +2297,7 @@ export interface PatchedTestimonialTagRequest {
  * Create / update shape for any role (Volunteer can create drafts).
 
 Server-controlled fields are read-only and silently dropped on
-input (SYSTEM_RULES §5):
+input:
   - status + all `*_by` + `*_at` workflow fields: only mutated
     via the transition actions, never via direct PATCH.
   - schema_version + is_exported: server-pinned.
@@ -2327,14 +2398,22 @@ export type PersonDetailQualityTier = typeof PersonDetailQualityTier[keyof typeo
 export interface PersonDetail {
   readonly id: number;
   readonly categories: readonly CaseCategory[];
+  /** @nullable */
+  readonly days_since_last_report: number | null;
+  /** @nullable */
+  readonly profile_image_url: string | null;
+  /** What the family asked not to publish. Never the value itself. */
+  readonly withheld: readonly string[];
   readonly reports: readonly Report[];
   readonly media_files: readonly Media[];
-  readonly days_since_last_report: number;
   readonly family: readonly PersonDetailFamilyItem[];
   /** @nullable */
   readonly father_name: string | null;
-  /** @nullable */
-  readonly profile_image_url: string | null;
+  /**
+   * The untouched portrait, when the shown one is a cleaned copy. Advocates and staff only.
+   * @nullable
+   */
+  readonly profile_image_original_url: string | null;
   readonly status_history: readonly PersonDetailStatusHistoryItem[];
   /** @maxLength 255 */
   name: string;
@@ -2567,11 +2646,13 @@ export type PersonListQualityTier = typeof PersonListQualityTier[keyof typeof Pe
 export interface PersonList {
   readonly id: number;
   readonly categories: readonly CaseCategory[];
-  readonly report_count: number;
   /** @nullable */
   readonly days_since_last_report: number | null;
   /** @nullable */
   readonly profile_image_url: string | null;
+  /** What the family asked not to publish. Never the value itself. */
+  readonly withheld: readonly string[];
+  readonly report_count: number;
   /** @maxLength 255 */
   name: string;
   /** @maxLength 255 */
@@ -2803,6 +2884,11 @@ export interface PersonWrite {
    * @nullable
    */
   public_reference?: string | null;
+  /**
+   * The id of the report created by this request, or null.
+   * @nullable
+   */
+  readonly report_id: number | null;
   /** @maxLength 255 */
   name: string;
   /** @maxLength 255 */
@@ -3033,6 +3119,8 @@ export interface PersonWriteRequest {
    * @nullable
    */
   public_reference?: string | null;
+  /** Optional first report, saved together with the case or not at all. Same fields as POST /api/reports/ without `person`. In a multipart form, send it as one JSON string. */
+  report?: _FirstReportRequest;
   /**
    * @minLength 1
    * @maxLength 255
@@ -4050,7 +4138,7 @@ export type TestimonialLocationVisibilityEnum = typeof TestimonialLocationVisibi
 /**
  * Public-facing payload — masks source + location by visibility flags.
 
-Server-side masking is the security boundary (SYSTEM_RULES §10).
+Server-side masking is the security boundary.
 The frontend never sees redacted fields in the first place.
 
 The `source_visible` boolean captures whether *any* source
@@ -4082,8 +4170,10 @@ export interface TestimonialPublic {
   readonly published_at: string | null;
   readonly tags: readonly TestimonialTag[];
   readonly translation_group: string;
-  readonly linked_person_id: number;
-  readonly linked_report_id: number;
+  /** @nullable */
+  readonly linked_person_id: number | null;
+  /** @nullable */
+  readonly linked_report_id: number | null;
   readonly schema_version: number;
 }
 
@@ -4135,7 +4225,7 @@ export interface TestimonialTagRequest {
  * Create / update shape for any role (Volunteer can create drafts).
 
 Server-controlled fields are read-only and silently dropped on
-input (SYSTEM_RULES §5):
+input:
   - status + all `*_by` + `*_at` workflow fields: only mutated
     via the transition actions, never via direct PATCH.
   - schema_version + is_exported: server-pinned.
@@ -4194,7 +4284,7 @@ export interface TestimonialWrite {
  * Create / update shape for any role (Volunteer can create drafts).
 
 Server-controlled fields are read-only and silently dropped on
-input (SYSTEM_RULES §5):
+input:
   - status + all `*_by` + `*_at` workflow fields: only mutated
     via the transition actions, never via direct PATCH.
   - schema_version + is_exported: server-pinned.
@@ -4304,6 +4394,527 @@ export type VisibilityEnum = typeof VisibilityEnum[keyof typeof VisibilityEnum];
 export type YesNoUnknownEnum = typeof YesNoUnknownEnum[keyof typeof YesNoUnknownEnum];
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+/**
+ * A report sent together with its new case, so without `person`.
+ */
+export interface _FirstReport {
+  readonly id: number;
+  readonly media_files: readonly Media[];
+  sources?: _NestedSource[];
+  source_type?: SourceTypeEnum;
+  /**
+   * Public attribution — e.g. "family member", "BBC report"
+   * @maxLength 500
+   */
+  source_attribution?: string;
+  /** @maxLength 255 */
+  reporter_name?: string;
+  reporter_contact?: string;
+  /** @nullable */
+  date_start?: string | null;
+  /**
+   * Leave blank for single-date events
+   * @nullable
+   */
+  date_end?: string | null;
+  /** @maxLength 255 */
+  rough_location?: string;
+  /** @maxLength 500 */
+  precise_location?: string;
+  narrative: string;
+  /** What family/source believes is the reason */
+  suspected_reason?: string;
+  /** What the state officially charged */
+  official_reason?: string;
+  /** If true, entire report hidden from public view */
+  is_private?: boolean;
+  readonly created_at: string;
+  readonly updated_at: string;
+  /** Section C case-type checklist — list from {enforced_disappearance, arbitrary_detention, detention, release_following, death_following, other}. */
+  case_types?: unknown;
+  /** @maxLength 255 */
+  case_type_other?: string;
+  /**
+   * Date of incident / disappearance (Section C, 4-star field).
+   * @nullable
+   */
+  incident_date?: string | null;
+  /** Exact / Approximate / Unknown (Section C).
+
+* `exact` - Exact
+* `approximate` - Approximate
+* `unknown` - Unknown */
+  incident_date_precision?: typeof _FirstReportIncidentDatePrecision[keyof typeof _FirstReportIncidentDatePrecision] ;
+  /**
+   * Last known location of the person (Section C, 4-star field).
+   * @maxLength 500
+   */
+  last_known_location?: string;
+  /**
+   * Administrative district of the incident (Section C).
+   * @maxLength 255
+   */
+  incident_district?: string;
+  /**
+   * Administrative province of the incident (Section C).
+   * @maxLength 255
+   */
+  incident_province?: string;
+  /**
+   * Source of this specific incident information (Section C).
+   * @maxLength 500
+   */
+  incident_information_source?: string;
+  /** Verification status of the incident (Section C).
+
+* `level_1_reported` - Level 1 — Reported
+* `level_2_partially_verified` - Level 2 — Partially verified
+* `level_3_corroborated` - Level 3 — Corroborated
+* `level_4_documented` - Level 4 — Documented */
+  incident_verification?: typeof _FirstReportIncidentVerification[keyof typeof _FirstReportIncidentVerification] ;
+  /** Section F (4-star): Was detention alleged?
+
+* `yes` - Yes
+* `no` - No
+* `unknown` - Unknown */
+  detention_alleged?: typeof _FirstReportDetentionAlleged[keyof typeof _FirstReportDetentionAlleged] ;
+  /**
+   * Alleged detention location (Section F).
+   * @maxLength 500
+   */
+  alleged_detention_location?: string;
+  /** Was the detention officially acknowledged? (Section F)
+
+* `yes` - Yes
+* `no` - No
+* `unknown` - Unknown */
+  detention_acknowledged?: typeof _FirstReportDetentionAcknowledged[keyof typeof _FirstReportDetentionAcknowledged] ;
+  /** Information / evidence about the detention (Section F). */
+  detention_information?: string;
+  /** Per-detention verification status (Section F).
+
+* `reported` - Reported
+* `partially_verified` - Partially verified
+* `corroborated` - Corroborated
+* `documented` - Documented */
+  detention_verification?: typeof _FirstReportDetentionVerification[keyof typeof _FirstReportDetentionVerification] ;
+  /** Primary source type (Section G).
+
+* `victim_survivor` - Victim/survivor
+* `family` - Family
+* `witness` - Witness
+* `official_document` - Official document */
+  primary_source_type?: typeof _FirstReportPrimarySourceType[keyof typeof _FirstReportPrimarySourceType] ;
+  /** @maxLength 500 */
+  primary_source_description?: string;
+  /** Additional source type (Section G).
+
+* `lawyer` - Lawyer
+* `ngo` - NGO
+* `media` - Media
+* `court` - Court
+* `government` - Government
+* `other` - Other */
+  additional_source_type?: typeof _FirstReportAdditionalSourceType[keyof typeof _FirstReportAdditionalSourceType] ;
+  /** @maxLength 500 */
+  additional_source_description?: string;
+  /** Consistency between primary and additional sources (Section G).
+
+* `consistent` - Consistent
+* `some_differences` - Some differences
+* `major_conflict` - Major conflict
+* `requires_further_verification` - Requires further verification */
+  source_consistency?: typeof _FirstReportSourceConsistency[keyof typeof _FirstReportSourceConsistency] ;
+  /** Free-text verification notes (Section G). */
+  source_verification_notes?: string;
+  /** Was an FIR filed? (Section I, starred on the form)
+
+* `yes` - Yes
+* `no` - No
+* `unknown` - Unknown */
+  legal_fir_filed?: typeof _FirstReportLegalFirFiled[keyof typeof _FirstReportLegalFirFiled] ;
+  /** @maxLength 200 */
+  fir_number?: string;
+  /** @maxLength 255 */
+  police_station?: string;
+  /** Was a court case / petition filed? (Section I, starred)
+
+* `yes` - Yes
+* `no` - No
+* `unknown` - Unknown */
+  legal_court_case?: typeof _FirstReportLegalCourtCase[keyof typeof _FirstReportLegalCourtCase] ;
+  /** @maxLength 255 */
+  court_name?: string;
+  /** @maxLength 200 */
+  case_number?: string;
+  legal_commission_complaint?: typeof _FirstReportLegalCommissionComplaint[keyof typeof _FirstReportLegalCommissionComplaint] ;
+  legal_lawyer_involved?: typeof _FirstReportLegalLawyerInvolved[keyof typeof _FirstReportLegalLawyerInvolved] ;
+  /** Current status of the legal process (Section I). */
+  current_legal_status?: string;
+  official_response?: typeof _FirstReportOfficialResponse[keyof typeof _FirstReportOfficialResponse] ;
+  /** @maxLength 255 */
+  responding_authority?: string;
+  /** @nullable */
+  response_date?: string | null;
+  response_type?: typeof _FirstReportResponseType[keyof typeof _FirstReportResponseType] ;
+  /** @maxLength 500 */
+  response_source_document?: string;
+  /** Per-response verification status (Section J).
+
+* `reported` - Reported
+* `partially_verified` - Partially verified
+* `corroborated` - Corroborated
+* `documented` - Documented */
+  response_verification?: typeof _FirstReportResponseVerification[keyof typeof _FirstReportResponseVerification] ;
+  /**
+   * Date the person was abducted or taken into custody, when documented.
+   * @nullable
+   */
+  date_of_abduction?: string | null;
+  /**
+   * Time of day of the abduction, when known.
+   * @nullable
+   */
+  time_of_abduction?: string | null;
+  /**
+   * Place where the abduction or custody event occurred.
+   * @maxLength 255
+   */
+  place_of_abduction?: string;
+  /** Identified or alleged perpetrators or state actors, when documented. */
+  abductors?: string;
+  /** Case-level verification ladder (Section L).
+
+* `level_1_reported` - Level 1 — Reported
+* `level_2_partially_verified` - Level 2 — Partially verified
+* `level_3_corroborated` - Level 3 — Corroborated
+* `level_4_documented` - Level 4 — Documented */
+  verification_level?: typeof _FirstReportVerificationLevel[keyof typeof _FirstReportVerificationLevel] ;
+  /** Why this level was assigned (Section L). */
+  verification_reason?: string;
+  /** Information that remains unverified (Section L). */
+  unverified_information_remaining?: string;
+  /** INTERNAL — Section M. Never exposed via public API.
+
+* `low` - Low
+* `moderate` - Moderate
+* `high` - High
+* `critical` - Critical
+* `not_assessed` - Not assessed */
+  readonly risk_level: RiskLevelEnum;
+  /** INTERNAL — Section M checklist. */
+  readonly risk_concerns: unknown;
+  /** INTERNAL — free-text when "other" is selected. */
+  readonly risk_concerns_other: string;
+  /** INTERNAL — Section M. Stripped from public API always. */
+  readonly internal_notes: string;
+  qc_name_checked?: boolean;
+  qc_duplicate_check_completed?: boolean;
+  qc_date_checked?: boolean;
+  qc_location_checked?: boolean;
+  qc_status_checked?: boolean;
+  qc_sources_recorded?: boolean;
+  qc_evidence_checked?: boolean;
+  qc_legal_information_checked?: boolean;
+  qc_government_response_checked?: boolean;
+  qc_allegations_identified?: boolean;
+  qc_consent_checked?: boolean;
+  qc_sensitive_information_removed?: boolean;
+  qc_verification_level_assigned?: boolean;
+  /** @nullable */
+  qc_review_date?: string | null;
+  qc_review_decision?: typeof _FirstReportQcReviewDecision[keyof typeof _FirstReportQcReviewDecision] ;
+  /** @nullable */
+  readonly created_by: number | null;
+  /** @nullable */
+  qc_reviewed_by?: number | null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+
+/**
+ * A report sent together with its new case, so without `person`.
+ */
+export interface _FirstReportRequest {
+  sources?: _NestedSourceRequest[];
+  source_type?: SourceTypeEnum;
+  /**
+   * Public attribution — e.g. "family member", "BBC report"
+   * @maxLength 500
+   */
+  source_attribution?: string;
+  /** @maxLength 255 */
+  reporter_name?: string;
+  reporter_contact?: string;
+  /** @nullable */
+  date_start?: string | null;
+  /**
+   * Leave blank for single-date events
+   * @nullable
+   */
+  date_end?: string | null;
+  /** @maxLength 255 */
+  rough_location?: string;
+  /** @maxLength 500 */
+  precise_location?: string;
+  /** @minLength 1 */
+  narrative: string;
+  /** What family/source believes is the reason */
+  suspected_reason?: string;
+  /** What the state officially charged */
+  official_reason?: string;
+  /** If true, entire report hidden from public view */
+  is_private?: boolean;
+  /** Section C case-type checklist — list from {enforced_disappearance, arbitrary_detention, detention, release_following, death_following, other}. */
+  case_types?: unknown;
+  /** @maxLength 255 */
+  case_type_other?: string;
+  /**
+   * Date of incident / disappearance (Section C, 4-star field).
+   * @nullable
+   */
+  incident_date?: string | null;
+  /** Exact / Approximate / Unknown (Section C).
+
+* `exact` - Exact
+* `approximate` - Approximate
+* `unknown` - Unknown */
+  incident_date_precision?: typeof _FirstReportRequestIncidentDatePrecision[keyof typeof _FirstReportRequestIncidentDatePrecision] ;
+  /**
+   * Last known location of the person (Section C, 4-star field).
+   * @maxLength 500
+   */
+  last_known_location?: string;
+  /**
+   * Administrative district of the incident (Section C).
+   * @maxLength 255
+   */
+  incident_district?: string;
+  /**
+   * Administrative province of the incident (Section C).
+   * @maxLength 255
+   */
+  incident_province?: string;
+  /**
+   * Source of this specific incident information (Section C).
+   * @maxLength 500
+   */
+  incident_information_source?: string;
+  /** Verification status of the incident (Section C).
+
+* `level_1_reported` - Level 1 — Reported
+* `level_2_partially_verified` - Level 2 — Partially verified
+* `level_3_corroborated` - Level 3 — Corroborated
+* `level_4_documented` - Level 4 — Documented */
+  incident_verification?: typeof _FirstReportRequestIncidentVerification[keyof typeof _FirstReportRequestIncidentVerification] ;
+  /** Section F (4-star): Was detention alleged?
+
+* `yes` - Yes
+* `no` - No
+* `unknown` - Unknown */
+  detention_alleged?: typeof _FirstReportRequestDetentionAlleged[keyof typeof _FirstReportRequestDetentionAlleged] ;
+  /**
+   * Alleged detention location (Section F).
+   * @maxLength 500
+   */
+  alleged_detention_location?: string;
+  /** Was the detention officially acknowledged? (Section F)
+
+* `yes` - Yes
+* `no` - No
+* `unknown` - Unknown */
+  detention_acknowledged?: typeof _FirstReportRequestDetentionAcknowledged[keyof typeof _FirstReportRequestDetentionAcknowledged] ;
+  /** Information / evidence about the detention (Section F). */
+  detention_information?: string;
+  /** Per-detention verification status (Section F).
+
+* `reported` - Reported
+* `partially_verified` - Partially verified
+* `corroborated` - Corroborated
+* `documented` - Documented */
+  detention_verification?: typeof _FirstReportRequestDetentionVerification[keyof typeof _FirstReportRequestDetentionVerification] ;
+  /** Primary source type (Section G).
+
+* `victim_survivor` - Victim/survivor
+* `family` - Family
+* `witness` - Witness
+* `official_document` - Official document */
+  primary_source_type?: typeof _FirstReportRequestPrimarySourceType[keyof typeof _FirstReportRequestPrimarySourceType] ;
+  /** @maxLength 500 */
+  primary_source_description?: string;
+  /** Additional source type (Section G).
+
+* `lawyer` - Lawyer
+* `ngo` - NGO
+* `media` - Media
+* `court` - Court
+* `government` - Government
+* `other` - Other */
+  additional_source_type?: typeof _FirstReportRequestAdditionalSourceType[keyof typeof _FirstReportRequestAdditionalSourceType] ;
+  /** @maxLength 500 */
+  additional_source_description?: string;
+  /** Consistency between primary and additional sources (Section G).
+
+* `consistent` - Consistent
+* `some_differences` - Some differences
+* `major_conflict` - Major conflict
+* `requires_further_verification` - Requires further verification */
+  source_consistency?: typeof _FirstReportRequestSourceConsistency[keyof typeof _FirstReportRequestSourceConsistency] ;
+  /** Free-text verification notes (Section G). */
+  source_verification_notes?: string;
+  /** Was an FIR filed? (Section I, starred on the form)
+
+* `yes` - Yes
+* `no` - No
+* `unknown` - Unknown */
+  legal_fir_filed?: typeof _FirstReportRequestLegalFirFiled[keyof typeof _FirstReportRequestLegalFirFiled] ;
+  /** @maxLength 200 */
+  fir_number?: string;
+  /** @maxLength 255 */
+  police_station?: string;
+  /** Was a court case / petition filed? (Section I, starred)
+
+* `yes` - Yes
+* `no` - No
+* `unknown` - Unknown */
+  legal_court_case?: typeof _FirstReportRequestLegalCourtCase[keyof typeof _FirstReportRequestLegalCourtCase] ;
+  /** @maxLength 255 */
+  court_name?: string;
+  /** @maxLength 200 */
+  case_number?: string;
+  legal_commission_complaint?: typeof _FirstReportRequestLegalCommissionComplaint[keyof typeof _FirstReportRequestLegalCommissionComplaint] ;
+  legal_lawyer_involved?: typeof _FirstReportRequestLegalLawyerInvolved[keyof typeof _FirstReportRequestLegalLawyerInvolved] ;
+  /** Current status of the legal process (Section I). */
+  current_legal_status?: string;
+  official_response?: typeof _FirstReportRequestOfficialResponse[keyof typeof _FirstReportRequestOfficialResponse] ;
+  /** @maxLength 255 */
+  responding_authority?: string;
+  /** @nullable */
+  response_date?: string | null;
+  response_type?: typeof _FirstReportRequestResponseType[keyof typeof _FirstReportRequestResponseType] ;
+  /** @maxLength 500 */
+  response_source_document?: string;
+  /** Per-response verification status (Section J).
+
+* `reported` - Reported
+* `partially_verified` - Partially verified
+* `corroborated` - Corroborated
+* `documented` - Documented */
+  response_verification?: typeof _FirstReportRequestResponseVerification[keyof typeof _FirstReportRequestResponseVerification] ;
+  /**
+   * Date the person was abducted or taken into custody, when documented.
+   * @nullable
+   */
+  date_of_abduction?: string | null;
+  /**
+   * Time of day of the abduction, when known.
+   * @nullable
+   */
+  time_of_abduction?: string | null;
+  /**
+   * Place where the abduction or custody event occurred.
+   * @maxLength 255
+   */
+  place_of_abduction?: string;
+  /** Identified or alleged perpetrators or state actors, when documented. */
+  abductors?: string;
+  /** Case-level verification ladder (Section L).
+
+* `level_1_reported` - Level 1 — Reported
+* `level_2_partially_verified` - Level 2 — Partially verified
+* `level_3_corroborated` - Level 3 — Corroborated
+* `level_4_documented` - Level 4 — Documented */
+  verification_level?: typeof _FirstReportRequestVerificationLevel[keyof typeof _FirstReportRequestVerificationLevel] ;
+  /** Why this level was assigned (Section L). */
+  verification_reason?: string;
+  /** Information that remains unverified (Section L). */
+  unverified_information_remaining?: string;
+  qc_name_checked?: boolean;
+  qc_duplicate_check_completed?: boolean;
+  qc_date_checked?: boolean;
+  qc_location_checked?: boolean;
+  qc_status_checked?: boolean;
+  qc_sources_recorded?: boolean;
+  qc_evidence_checked?: boolean;
+  qc_legal_information_checked?: boolean;
+  qc_government_response_checked?: boolean;
+  qc_allegations_identified?: boolean;
+  qc_consent_checked?: boolean;
+  qc_sensitive_information_removed?: boolean;
+  qc_verification_level_assigned?: boolean;
+  /** @nullable */
+  qc_review_date?: string | null;
+  qc_review_decision?: typeof _FirstReportRequestQcReviewDecision[keyof typeof _FirstReportRequestQcReviewDecision] ;
+  /** @nullable */
+  qc_reviewed_by?: number | null;
+}
 
 /**
  * SourceSerializer variant used only inside ReportSerializer.sources.
@@ -4516,17 +5127,6 @@ page?: number;
 search?: string;
 };
 
-export type DebugRecentPersonsListParams = {
-/**
- * Which field to use when ordering the results.
- */
-ordering?: string;
-/**
- * A search term.
- */
-search?: string;
-};
-
 export type MediaListParams = {
 /**
  * * `photo` - Photo
@@ -4675,7 +5275,7 @@ export type PersonsListQualityTier = typeof PersonsListQualityTier[keyof typeof 
 
 export type PersonsAttentionRetrieveParams = {
 /**
- * At most this many entries. Omitted, or less than 1, or not a number: every qualifying case is returned.
+ * At most this many entries. Omitted, less than 1, more than 500, or not a number: at most 500.
  */
 limit?: number;
 };
@@ -4964,9 +5564,8 @@ search?: string;
 /**
  * Filter by workflow status. Role-scoped:
  - `?status=draft` narrows to the requester's OWN drafts for any authenticated user ("My drafts" semantic).
- - `?status=under_review`, `?status=rejected`, and `?status=published` widen for Advocate+ so the Review queue / Rejected tab / Published list surface actually shows the whole org.
- - Volunteers on any non-DRAFT status get a defensive narrow to their own rows.
- - Anonymous callers get PUBLISHED-only regardless of the value.
+ - `?status=published` lists every published row for everybody.
+ - Any other status lists all rows for Advocate+ and only the requester's own rows for others.
 Unknown values fall through to the role-based default (no narrowing).
  */
 status?: TestimonialsListStatus;

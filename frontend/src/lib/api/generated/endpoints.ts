@@ -22,7 +22,6 @@ import type {
   ContactRequest,
   ContactsListParams,
   DashboardListParams,
-  DebugRecentPersonsListParams,
   FamilyRelationship,
   FamilyRelationshipRequest,
   MarkAllReadResponse,
@@ -58,7 +57,6 @@ import type {
   PatchedTestimonialWriteRequest,
   PatchedUserPreferenceRequest,
   PersonDetail,
-  PersonList,
   PersonWrite,
   PersonWriteRequest,
   PersonsAttentionRetrieveParams,
@@ -231,6 +229,9 @@ export const auditLogsRetrieve = async (id: number, options?: RequestInit): Prom
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type caseworkListResponse200 = {
   data: PaginatedCaseworkRecordList
   status: 200
@@ -271,6 +272,9 @@ export const caseworkList = async (params?: CaseworkListParams, options?: Reques
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type caseworkCreateResponse201 = {
   data: CaseworkRecord
   status: 201
@@ -345,6 +349,9 @@ export const caseworkRetrieve = async (id: number, options?: RequestInit): Promi
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type caseworkUpdateResponse200 = {
   data: CaseworkRecord
   status: 200
@@ -380,6 +387,9 @@ export const caseworkUpdate = async (id: number,
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type caseworkPartialUpdateResponse200 = {
   data: CaseworkRecord
   status: 200
@@ -415,6 +425,9 @@ export const caseworkPartialUpdate = async (id: number,
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type caseworkDestroyResponse204 = {
   data: void
   status: 204
@@ -521,6 +534,9 @@ export const categoriesRetrieve = async (id: number, options?: RequestInit): Pro
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type contactsListResponse200 = {
   data: PaginatedContactList
   status: 200
@@ -561,6 +577,9 @@ export const contactsList = async (params?: ContactsListParams, options?: Reques
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type contactsCreateResponse201 = {
   data: Contact
   status: 201
@@ -595,6 +614,9 @@ export const contactsCreate = async (contactRequest: ContactRequest, options?: R
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type contactsRetrieveResponse200 = {
   data: Contact
   status: 200
@@ -628,6 +650,9 @@ export const contactsRetrieve = async (id: number, options?: RequestInit): Promi
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type contactsUpdateResponse200 = {
   data: Contact
   status: 200
@@ -663,6 +688,9 @@ export const contactsUpdate = async (id: number,
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type contactsPartialUpdateResponse200 = {
   data: Contact
   status: 200
@@ -698,6 +726,9 @@ export const contactsPartialUpdate = async (id: number,
 
 
 
+/**
+ * CRUD with an audit trail, limits per action and safe simultaneous edits.
+ */
 export type contactsDestroyResponse204 = {
   data: void
   status: 204
@@ -765,63 +796,6 @@ export const getDashboardListUrl = (params?: DashboardListParams,) => {
 export const dashboardList = async (params?: DashboardListParams, options?: RequestInit): Promise<dashboardListResponse> => {
   
   return fetcher<dashboardListResponse>(getDashboardListUrl(params),
-  {      
-    ...options,
-    method: 'GET'
-    
-    
-  }
-);}
-
-
-
-/**
- * GET /api/debug/recent-persons/ — last 5 created persons, staff-only.
-
-Self-audit endpoint for smoke-testing the create → DB → retrieve
-lifecycle: after a POST /api/persons/ with a unique name, hit this
-endpoint to confirm the row landed in PostgreSQL without scanning
-the full /api/persons/ list. Returns the 5 most recent persons
-(newest first) using PersonListSerializer so the response shape
-matches the public list endpoint.
-
-Permission: IsAdminUser (staff). Non-staff get 403. The path lives
-under /api/debug/ to make the operator-facing intent obvious and
-to keep it visually separate from production routes.
-
-Not paginated — the slice is hard-capped at 5 so the response
-payload is bounded regardless of caller intent.
- */
-export type debugRecentPersonsListResponse200 = {
-  data: PersonList[]
-  status: 200
-}
-    
-export type debugRecentPersonsListResponseSuccess = (debugRecentPersonsListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type debugRecentPersonsListResponse = (debugRecentPersonsListResponseSuccess)
-
-export const getDebugRecentPersonsListUrl = (params?: DebugRecentPersonsListParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-    
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : value.toString())
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/debug/recent-persons/?${stringifiedParams}` : `/api/debug/recent-persons/`
-}
-
-export const debugRecentPersonsList = async (params?: DebugRecentPersonsListParams, options?: RequestInit): Promise<debugRecentPersonsListResponse> => {
-  
-  return fetcher<debugRecentPersonsListResponse>(getDebugRecentPersonsListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -1326,21 +1300,20 @@ export const notificationsUnreadCountRetrieve = async ( options?: RequestInit): 
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone (anonymous included) can read
-published persons. `get_queryset` filters out unpublished rows for
-anonymous viewers.
+Read access (list / retrieve): anyone can read public cases, masked as
+the family asked (see publication.py). The team reads everything.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. The underlying files
-(profile image, uploaded media) are removed automatically by
-Django 3.1+'s FileField behaviour.
+FamilyRelationship rows on either end. Its files go to quarantine
+(cases/files.py).
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1352,7 +1325,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 3 characters. `country`
+                      -created_at`. Minimum 2 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1384,12 +1357,8 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      NOTE: this ordering decides the final order
-                      even when ?search= is present — an explicit
-                      ?ordering= wins, and without one the default
-                      applies. The relevance score ?search= computes
-                      (see PersonSearchFilter) narrows the result
-                      set but does not order it.
+                      With ?search= and no explicit ?ordering=, the
+                      best match comes first.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsListResponse200 = {
@@ -1443,21 +1412,20 @@ export const personsList = async (params?: PersonsListParams, options?: RequestI
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone (anonymous included) can read
-published persons. `get_queryset` filters out unpublished rows for
-anonymous viewers.
+Read access (list / retrieve): anyone can read public cases, masked as
+the family asked (see publication.py). The team reads everything.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. The underlying files
-(profile image, uploaded media) are removed automatically by
-Django 3.1+'s FileField behaviour.
+FamilyRelationship rows on either end. Its files go to quarantine
+(cases/files.py).
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1469,7 +1437,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 3 characters. `country`
+                      -created_at`. Minimum 2 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1501,12 +1469,8 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      NOTE: this ordering decides the final order
-                      even when ?search= is present — an explicit
-                      ?ordering= wins, and without one the default
-                      applies. The relevance score ?search= computes
-                      (see PersonSearchFilter) narrows the result
-                      set but does not order it.
+                      With ?search= and no explicit ?ordering=, the
+                      best match comes first.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsCreateResponse201 = {
@@ -1546,21 +1510,20 @@ export const personsCreate = async (personWriteRequest: PersonWriteRequest, opti
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone (anonymous included) can read
-published persons. `get_queryset` filters out unpublished rows for
-anonymous viewers.
+Read access (list / retrieve): anyone can read public cases, masked as
+the family asked (see publication.py). The team reads everything.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. The underlying files
-(profile image, uploaded media) are removed automatically by
-Django 3.1+'s FileField behaviour.
+FamilyRelationship rows on either end. Its files go to quarantine
+(cases/files.py).
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1572,7 +1535,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 3 characters. `country`
+                      -created_at`. Minimum 2 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1604,12 +1567,8 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      NOTE: this ordering decides the final order
-                      even when ?search= is present — an explicit
-                      ?ordering= wins, and without one the default
-                      applies. The relevance score ?search= computes
-                      (see PersonSearchFilter) narrows the result
-                      set but does not order it.
+                      With ?search= and no explicit ?ordering=, the
+                      best match comes first.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsRetrieveResponse200 = {
@@ -1648,21 +1607,20 @@ export const personsRetrieve = async (id: number, options?: RequestInit): Promis
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone (anonymous included) can read
-published persons. `get_queryset` filters out unpublished rows for
-anonymous viewers.
+Read access (list / retrieve): anyone can read public cases, masked as
+the family asked (see publication.py). The team reads everything.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. The underlying files
-(profile image, uploaded media) are removed automatically by
-Django 3.1+'s FileField behaviour.
+FamilyRelationship rows on either end. Its files go to quarantine
+(cases/files.py).
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1674,7 +1632,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 3 characters. `country`
+                      -created_at`. Minimum 2 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1706,12 +1664,8 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      NOTE: this ordering decides the final order
-                      even when ?search= is present — an explicit
-                      ?ordering= wins, and without one the default
-                      applies. The relevance score ?search= computes
-                      (see PersonSearchFilter) narrows the result
-                      set but does not order it.
+                      With ?search= and no explicit ?ordering=, the
+                      best match comes first.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsUpdateResponse200 = {
@@ -1752,21 +1706,20 @@ export const personsUpdate = async (id: number,
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone (anonymous included) can read
-published persons. `get_queryset` filters out unpublished rows for
-anonymous viewers.
+Read access (list / retrieve): anyone can read public cases, masked as
+the family asked (see publication.py). The team reads everything.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. The underlying files
-(profile image, uploaded media) are removed automatically by
-Django 3.1+'s FileField behaviour.
+FamilyRelationship rows on either end. Its files go to quarantine
+(cases/files.py).
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1778,7 +1731,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 3 characters. `country`
+                      -created_at`. Minimum 2 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1810,12 +1763,8 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      NOTE: this ordering decides the final order
-                      even when ?search= is present — an explicit
-                      ?ordering= wins, and without one the default
-                      applies. The relevance score ?search= computes
-                      (see PersonSearchFilter) narrows the result
-                      set but does not order it.
+                      With ?search= and no explicit ?ordering=, the
+                      best match comes first.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsPartialUpdateResponse200 = {
@@ -1856,21 +1805,20 @@ export const personsPartialUpdate = async (id: number,
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone (anonymous included) can read
-published persons. `get_queryset` filters out unpublished rows for
-anonymous viewers.
+Read access (list / retrieve): anyone can read public cases, masked as
+the family asked (see publication.py). The team reads everything.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
+    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. The underlying files
-(profile image, uploaded media) are removed automatically by
-Django 3.1+'s FileField behaviour.
+FamilyRelationship rows on either end. Its files go to quarantine
+(cases/files.py).
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1882,7 +1830,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 3 characters. `country`
+                      -created_at`. Minimum 2 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1914,12 +1862,8 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      NOTE: this ordering decides the final order
-                      even when ?search= is present — an explicit
-                      ?ordering= wins, and without one the default
-                      applies. The relevance score ?search= computes
-                      (see PersonSearchFilter) narrows the result
-                      set but does not order it.
+                      With ?search= and no explicit ?ordering=, the
+                      best match comes first.
   ?page=N            paginated, PAGE_SIZE=10
  */
 export type personsDestroyResponse204 = {
@@ -2317,7 +2261,7 @@ export const personsStatisticsRetrieve = async ( options?: RequestInit): Promise
 
 
 /**
- * Persons ordered by urgency — most stale first. Excludes `released` and `deceased` status. Limited to 50 rows.
+ * Persons ordered by urgency: never reported on first, then the longest without a report. Closed cases are left out. At most 50.
  */
 export type personsWatchdogListResponse200 = {
   data: PaginatedPersonListList
@@ -2604,38 +2548,11 @@ export const preferencesDestroy = async (id: number, options?: RequestInit): Pro
 /**
  * Family-relationship CRUD.
 
-Read access: anonymous visitors can read relationships whose
-BOTH persons are published — the public case-detail page renders
-the family section for these rows. Anon reads are also gated
-server-side in `get_queryset`, so unpublished persons' family
-links never leak via this endpoint.
+Reading: the public sees links between two public cases that show their
+full names. The team sees everything.
 
-Authenticated volunteers / advocates / staff read everything.
-
-Write access (create / update / destroy):
-    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-Audit log: every successful create/update/delete writes an `AuditLog`
-row with `target_type='relationship'`, mirroring the Report / Person
-/ Contact viewsets. Provenance is captured *before* delete so the
-audit row survives the cascade.
-
-Validation: the serializer enforces no-self-link and no-duplicate-
-pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-validation only — no business logic in the viewset beyond the
-gate + audit trail.
-
-History note (C6 + M1, reverted 2026-09-22): the previous tighten
-to `IsAuthenticated` blocked the public case-detail page from
-rendering the family sidebar. UX was chosen over the original
-C6+M1 anon-tightening; defense-in-depth is preserved by the
-`is_published=True` filter on both sides in `get_queryset`, so
-relationships involving unpublished persons remain invisible to
-anon. Operators reviewing this tradeoff: if anon should not see
-family links at all, revert permission_classes back to
-`[permissions.IsAuthenticated, IsVolunteer]` and keep the
-queryset filter (a no-op for authed viewers).
+Writing: Volunteer or higher. Deleting: Advocate or staff.
+Every change writes an `AuditLog` row.
  */
 export type relationshipsListResponse200 = {
   data: PaginatedFamilyRelationshipList
@@ -2680,38 +2597,11 @@ export const relationshipsList = async (params?: RelationshipsListParams, option
 /**
  * Family-relationship CRUD.
 
-Read access: anonymous visitors can read relationships whose
-BOTH persons are published — the public case-detail page renders
-the family section for these rows. Anon reads are also gated
-server-side in `get_queryset`, so unpublished persons' family
-links never leak via this endpoint.
+Reading: the public sees links between two public cases that show their
+full names. The team sees everything.
 
-Authenticated volunteers / advocates / staff read everything.
-
-Write access (create / update / destroy):
-    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-Audit log: every successful create/update/delete writes an `AuditLog`
-row with `target_type='relationship'`, mirroring the Report / Person
-/ Contact viewsets. Provenance is captured *before* delete so the
-audit row survives the cascade.
-
-Validation: the serializer enforces no-self-link and no-duplicate-
-pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-validation only — no business logic in the viewset beyond the
-gate + audit trail.
-
-History note (C6 + M1, reverted 2026-09-22): the previous tighten
-to `IsAuthenticated` blocked the public case-detail page from
-rendering the family sidebar. UX was chosen over the original
-C6+M1 anon-tightening; defense-in-depth is preserved by the
-`is_published=True` filter on both sides in `get_queryset`, so
-relationships involving unpublished persons remain invisible to
-anon. Operators reviewing this tradeoff: if anon should not see
-family links at all, revert permission_classes back to
-`[permissions.IsAuthenticated, IsVolunteer]` and keep the
-queryset filter (a no-op for authed viewers).
+Writing: Volunteer or higher. Deleting: Advocate or staff.
+Every change writes an `AuditLog` row.
  */
 export type relationshipsCreateResponse201 = {
   data: FamilyRelationship
@@ -2750,38 +2640,11 @@ export const relationshipsCreate = async (familyRelationshipRequest: FamilyRelat
 /**
  * Family-relationship CRUD.
 
-Read access: anonymous visitors can read relationships whose
-BOTH persons are published — the public case-detail page renders
-the family section for these rows. Anon reads are also gated
-server-side in `get_queryset`, so unpublished persons' family
-links never leak via this endpoint.
+Reading: the public sees links between two public cases that show their
+full names. The team sees everything.
 
-Authenticated volunteers / advocates / staff read everything.
-
-Write access (create / update / destroy):
-    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-Audit log: every successful create/update/delete writes an `AuditLog`
-row with `target_type='relationship'`, mirroring the Report / Person
-/ Contact viewsets. Provenance is captured *before* delete so the
-audit row survives the cascade.
-
-Validation: the serializer enforces no-self-link and no-duplicate-
-pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-validation only — no business logic in the viewset beyond the
-gate + audit trail.
-
-History note (C6 + M1, reverted 2026-09-22): the previous tighten
-to `IsAuthenticated` blocked the public case-detail page from
-rendering the family sidebar. UX was chosen over the original
-C6+M1 anon-tightening; defense-in-depth is preserved by the
-`is_published=True` filter on both sides in `get_queryset`, so
-relationships involving unpublished persons remain invisible to
-anon. Operators reviewing this tradeoff: if anon should not see
-family links at all, revert permission_classes back to
-`[permissions.IsAuthenticated, IsVolunteer]` and keep the
-queryset filter (a no-op for authed viewers).
+Writing: Volunteer or higher. Deleting: Advocate or staff.
+Every change writes an `AuditLog` row.
  */
 export type relationshipsRetrieveResponse200 = {
   data: FamilyRelationship
@@ -2819,38 +2682,11 @@ export const relationshipsRetrieve = async (id: number, options?: RequestInit): 
 /**
  * Family-relationship CRUD.
 
-Read access: anonymous visitors can read relationships whose
-BOTH persons are published — the public case-detail page renders
-the family section for these rows. Anon reads are also gated
-server-side in `get_queryset`, so unpublished persons' family
-links never leak via this endpoint.
+Reading: the public sees links between two public cases that show their
+full names. The team sees everything.
 
-Authenticated volunteers / advocates / staff read everything.
-
-Write access (create / update / destroy):
-    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-Audit log: every successful create/update/delete writes an `AuditLog`
-row with `target_type='relationship'`, mirroring the Report / Person
-/ Contact viewsets. Provenance is captured *before* delete so the
-audit row survives the cascade.
-
-Validation: the serializer enforces no-self-link and no-duplicate-
-pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-validation only — no business logic in the viewset beyond the
-gate + audit trail.
-
-History note (C6 + M1, reverted 2026-09-22): the previous tighten
-to `IsAuthenticated` blocked the public case-detail page from
-rendering the family sidebar. UX was chosen over the original
-C6+M1 anon-tightening; defense-in-depth is preserved by the
-`is_published=True` filter on both sides in `get_queryset`, so
-relationships involving unpublished persons remain invisible to
-anon. Operators reviewing this tradeoff: if anon should not see
-family links at all, revert permission_classes back to
-`[permissions.IsAuthenticated, IsVolunteer]` and keep the
-queryset filter (a no-op for authed viewers).
+Writing: Volunteer or higher. Deleting: Advocate or staff.
+Every change writes an `AuditLog` row.
  */
 export type relationshipsUpdateResponse200 = {
   data: FamilyRelationship
@@ -2890,38 +2726,11 @@ export const relationshipsUpdate = async (id: number,
 /**
  * Family-relationship CRUD.
 
-Read access: anonymous visitors can read relationships whose
-BOTH persons are published — the public case-detail page renders
-the family section for these rows. Anon reads are also gated
-server-side in `get_queryset`, so unpublished persons' family
-links never leak via this endpoint.
+Reading: the public sees links between two public cases that show their
+full names. The team sees everything.
 
-Authenticated volunteers / advocates / staff read everything.
-
-Write access (create / update / destroy):
-    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-Audit log: every successful create/update/delete writes an `AuditLog`
-row with `target_type='relationship'`, mirroring the Report / Person
-/ Contact viewsets. Provenance is captured *before* delete so the
-audit row survives the cascade.
-
-Validation: the serializer enforces no-self-link and no-duplicate-
-pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-validation only — no business logic in the viewset beyond the
-gate + audit trail.
-
-History note (C6 + M1, reverted 2026-09-22): the previous tighten
-to `IsAuthenticated` blocked the public case-detail page from
-rendering the family sidebar. UX was chosen over the original
-C6+M1 anon-tightening; defense-in-depth is preserved by the
-`is_published=True` filter on both sides in `get_queryset`, so
-relationships involving unpublished persons remain invisible to
-anon. Operators reviewing this tradeoff: if anon should not see
-family links at all, revert permission_classes back to
-`[permissions.IsAuthenticated, IsVolunteer]` and keep the
-queryset filter (a no-op for authed viewers).
+Writing: Volunteer or higher. Deleting: Advocate or staff.
+Every change writes an `AuditLog` row.
  */
 export type relationshipsPartialUpdateResponse200 = {
   data: FamilyRelationship
@@ -2961,38 +2770,11 @@ export const relationshipsPartialUpdate = async (id: number,
 /**
  * Family-relationship CRUD.
 
-Read access: anonymous visitors can read relationships whose
-BOTH persons are published — the public case-detail page renders
-the family section for these rows. Anon reads are also gated
-server-side in `get_queryset`, so unpublished persons' family
-links never leak via this endpoint.
+Reading: the public sees links between two public cases that show their
+full names. The team sees everything.
 
-Authenticated volunteers / advocates / staff read everything.
-
-Write access (create / update / destroy):
-    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
-    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
-
-Audit log: every successful create/update/delete writes an `AuditLog`
-row with `target_type='relationship'`, mirroring the Report / Person
-/ Contact viewsets. Provenance is captured *before* delete so the
-audit row survives the cascade.
-
-Validation: the serializer enforces no-self-link and no-duplicate-
-pair (see `FamilyRelationshipSerializer.validate`). Schema-level
-validation only — no business logic in the viewset beyond the
-gate + audit trail.
-
-History note (C6 + M1, reverted 2026-09-22): the previous tighten
-to `IsAuthenticated` blocked the public case-detail page from
-rendering the family sidebar. UX was chosen over the original
-C6+M1 anon-tightening; defense-in-depth is preserved by the
-`is_published=True` filter on both sides in `get_queryset`, so
-relationships involving unpublished persons remain invisible to
-anon. Operators reviewing this tradeoff: if anon should not see
-family links at all, revert permission_classes back to
-`[permissions.IsAuthenticated, IsVolunteer]` and keep the
-queryset filter (a no-op for authed viewers).
+Writing: Volunteer or higher. Deleting: Advocate or staff.
+Every change writes an `AuditLog` row.
  */
 export type relationshipsDestroyResponse204 = {
   data: void
@@ -3046,10 +2828,7 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Audit log: every update and destroy writes an `AuditLog` row with the
-actor, the changed field list, and the request IP. Matches the
-privacy model in CLAUDE.md (reports are the canonical narrative and
-we want a paper trail of every correction).
+Every change writes an `AuditLog` row with the actor and the changed fields.
  */
 export type reportsListResponse200 = {
   data: PaginatedReportList
@@ -3110,10 +2889,7 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Audit log: every update and destroy writes an `AuditLog` row with the
-actor, the changed field list, and the request IP. Matches the
-privacy model in CLAUDE.md (reports are the canonical narrative and
-we want a paper trail of every correction).
+Every change writes an `AuditLog` row with the actor and the changed fields.
  */
 export type reportsCreateResponse201 = {
   data: Report
@@ -3168,10 +2944,7 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Audit log: every update and destroy writes an `AuditLog` row with the
-actor, the changed field list, and the request IP. Matches the
-privacy model in CLAUDE.md (reports are the canonical narrative and
-we want a paper trail of every correction).
+Every change writes an `AuditLog` row with the actor and the changed fields.
  */
 export type reportsRetrieveResponse200 = {
   data: Report
@@ -3225,10 +2998,7 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Audit log: every update and destroy writes an `AuditLog` row with the
-actor, the changed field list, and the request IP. Matches the
-privacy model in CLAUDE.md (reports are the canonical narrative and
-we want a paper trail of every correction).
+Every change writes an `AuditLog` row with the actor and the changed fields.
  */
 export type reportsUpdateResponse200 = {
   data: Report
@@ -3284,10 +3054,7 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Audit log: every update and destroy writes an `AuditLog` row with the
-actor, the changed field list, and the request IP. Matches the
-privacy model in CLAUDE.md (reports are the canonical narrative and
-we want a paper trail of every correction).
+Every change writes an `AuditLog` row with the actor and the changed fields.
  */
 export type reportsPartialUpdateResponse200 = {
   data: Report
@@ -3343,10 +3110,7 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Audit log: every update and destroy writes an `AuditLog` row with the
-actor, the changed field list, and the request IP. Matches the
-privacy model in CLAUDE.md (reports are the canonical narrative and
-we want a paper trail of every correction).
+Every change writes an `AuditLog` row with the actor and the changed fields.
  */
 export type reportsDestroyResponse204 = {
   data: void
@@ -3759,7 +3523,7 @@ export const sourcesDestroy = async (id: number, options?: RequestInit): Promise
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+Advocate or staff (mass-assignment guard —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
@@ -3808,7 +3572,7 @@ export const testimonialTagsList = async (params?: TestimonialTagsListParams, op
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+Advocate or staff (mass-assignment guard —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
@@ -3851,7 +3615,7 @@ export const testimonialTagsCreate = async (testimonialTagRequest: TestimonialTa
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+Advocate or staff (mass-assignment guard —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
@@ -3893,7 +3657,7 @@ export const testimonialTagsRetrieve = async (id: number, options?: RequestInit)
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+Advocate or staff (mass-assignment guard —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
@@ -3937,7 +3701,7 @@ export const testimonialTagsUpdate = async (id: number,
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+Advocate or staff (mass-assignment guard —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
@@ -3981,7 +3745,7 @@ export const testimonialTagsPartialUpdate = async (id: number,
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+Advocate or staff (mass-assignment guard —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
