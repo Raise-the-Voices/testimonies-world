@@ -66,12 +66,50 @@ DONE=0
 
 step() { STEP="$1"; echo "== $1"; }
 stop_deploy() {
-    echo "DEPLOY STOPPED, nothing was changed: $1" >&2
+    echo "DEPLOY STOPPED before this script changed anything: $1" >&2
     shift
     for line in "$@"; do echo "  $line" >&2; done
     exit 1
 }
 git() { command git -c core.fileMode=false "$@"; }
+
+# ---- Code that was replaced without a deploy ----------------------------------
+# The Deploy workflow used before this script checked out main over the code and
+# only then called deploy.sh, without DEPLOY_SHA. Its runs can be started again
+# in GitHub. The services keep running the version before it.
+
+code_was_replaced() {
+    if [[ -n "$live" ]]; then
+        if git diff --cached --quiet "$live" -- "${PATHS[@]}"; then return 1; fi
+    else
+        # No deploy by this script is recorded, but the code already contains it.
+        [[ -f frontend/build/index.js ]] && git show :scripts/deploy.sh 2>/dev/null | grep DEPLOY_SHA >/dev/null
+    fi
+}
+
+# Puts the code of the live commit back. What was there stays in refs/deploy/replaced.
+restore_live_code() {
+    local path paths=()
+    git update-ref refs/deploy/replaced "$(git write-tree)"
+    for path in "${PATHS[@]}"; do
+        if git cat-file -e "$live:$path" 2>/dev/null; then paths+=("$path"); fi
+    done
+    git checkout --quiet --no-overlay "$live" -- "${paths[@]}"
+}
+
+# Without a recorded commit: how a person puts the old code back.
+how_to_restore() {
+    local commit old=""
+    while read -r commit; do
+        if ! git show "$commit:scripts/deploy.sh" 2>/dev/null | grep DEPLOY_SHA >/dev/null; then old=$commit; break; fi
+    done < <(tac .git/logs/refs/remotes/origin/main 2>/dev/null | while read -r before after _; do echo "$after"; echo "$before"; done)
+    echo "The running version is the commit of the last green Deploy run before the merge."
+    [[ -z "$old" ]] || echo "It is probably $old, compare it with GitHub."
+    echo "Put its code back, then start Deploy to production by hand in GitHub:"
+    echo "  cd $ROOT && git checkout --no-overlay ${old:-<commit>} -- \\"
+    echo "    backend/{requirements.txt,manage.py,cases,casework,contacts,testimonies} \\"
+    echo "    frontend/.env.production scripts/{backup_db.sh,deploy.sh,nginx,systemd}"
+}
 
 # ---- Checks of the running site ---------------------------------------------
 
@@ -140,6 +178,8 @@ stop_services() {
 }
 start_services() {
     sudo systemctl reset-failed "${SERVICES[@]}" 2>/dev/null || true
+    # Also after a reboot of the server.
+    sudo systemctl enable "${SERVICES[@]}" >/dev/null 2>&1 || echo "  WARNING: the services do not start by themselves after a reboot"
     sudo systemctl start "${SERVICES[@]}"
 }
 start_timers() {
@@ -217,7 +257,7 @@ on_exit() {
     trap '' HUP INT TERM PIPE
     [[ "$DONE" == 1 ]] && exit 0
     if [[ "$CHANGED" == 0 ]]; then
-        [[ "$code" == 0 ]] || echo "Stopped while $STEP. The site was not touched." >&2
+        [[ "$code" == 0 ]] || echo "Stopped while $STEP. The running site was not touched." >&2
         exit "$code"
     fi
     echo "DEPLOY FAILED while: $STEP" >&2
@@ -260,12 +300,28 @@ if [[ -e "$STATE/in-progress" ]]; then
         "  bash $STATE/deploy.sh --rollback"
 fi
 
+live=""
+if [[ -s "$STATE/commit" ]]; then live=$(cat "$STATE/commit"); fi
+if [[ -z "${DEPLOY_SHA:-}" ]] && code_was_replaced; then
+    echo "DEPLOY STOPPED: DEPLOY_SHA is not set." >&2
+    echo "A run of the old Deploy workflow has already replaced the code in $ROOT." >&2
+    echo "The site still runs the version before it, but a restart would mix the two." >&2
+    if [[ -n "$live" ]] && git diff --quiet -- "${PATHS[@]}"; then
+        restore_live_code
+        echo "The code of the live commit $live has been put back. Nothing else is needed." >&2
+    elif [[ -n "$live" ]]; then
+        echo "There are hand edits too: cd $ROOT && git diff" >&2
+        echo "Undo them, then start Deploy to production by hand in GitHub." >&2
+    else
+        how_to_restore >&2
+    fi
+    echo "Never start a Deploy run from before the merge again." >&2
+    exit 1
+fi
 [[ "${DEPLOY_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || stop_deploy "DEPLOY_SHA must be a full commit id."
 git fetch --quiet origin '+main:refs/remotes/origin/main'
 git merge-base --is-ancestor "$DEPLOY_SHA" refs/remotes/origin/main 2>/dev/null \
     || stop_deploy "$DEPLOY_SHA is not part of main."
-live=""
-if [[ -s "$STATE/commit" ]]; then live=$(cat "$STATE/commit"); fi
 if [[ "$FORCE" != 1 && -n "$live" && "$live" != "$DEPLOY_SHA" ]] \
     && git merge-base --is-ancestor "$DEPLOY_SHA" "$live" 2>/dev/null; then
     echo "A newer commit ($live) is already live, nothing to do."
@@ -281,9 +337,20 @@ if sudo grep -qE "^[[:space:]]*SCRIPT_NAME[[:space:]]*=[[:space:]]*[\"']?[^\"'[:
     stop_deploy "backend/.env sets SCRIPT_NAME. gunicorn reads it too and would answer 500 to every request." \
         "Remove the line."
 fi
+REPLACED=0
+if code_was_replaced; then
+    REPLACED=1
+    if [[ -z "$live" && "$FORCE" != 1 ]]; then
+        mapfile -t advice < <(how_to_restore)
+        stop_deploy "the code in $ROOT was replaced without a deploy, so it is not the version that is running." \
+            "Saved like this, it would not be a version to return to." "${advice[@]}" \
+            "To deploy without a way back, enter the commit when you start the workflow."
+    fi
+fi
 if ! sudo grep -qE "^[[:space:]]*PG_HOST[[:space:]]*=[[:space:]]*[\"']?[^\"'[:space:]]" backend/.env; then
     stop_deploy "backend/.env does not set PG_HOST, the address of the database server. Django has no default for it any more." \
-        "The address the running site uses is shown by:  sudo ss -tnp | grep ':5432'" \
+        "This shows the address the running site uses:" \
+        "  cd $ROOT/backend && sudo -u $SERVICE_USER .venv/bin/python manage.py shell -v 0 -c \"from django.conf import settings; print(settings.DATABASES['default']['HOST'])\"" \
         "Add it as a line:  PG_HOST=<address>"
 fi
 sudo nginx -t >/dev/null 2>&1 || stop_deploy "the nginx configuration on this server is already invalid: sudo nginx -t"
@@ -344,6 +411,13 @@ fi
 
 step "saving the current version"
 NEW="$STATE/previous.new"
+if [[ "$REPLACED" == 1 && -n "$live" ]]; then
+    echo "  NOTE: the code was replaced without a deploy. Putting back the live commit $live first."
+    restore_live_code
+elif [[ "$REPLACED" == 1 ]]; then
+    echo "  WARNING: the code was replaced without a deploy. The saved version is not the one that was running:"
+    echo "  if this deploy fails, going back to it may not work."
+fi
 sudo rm -rf "${NEW:?}"
 mkdir -p "$NEW/units" "$NEW/nginx"
 sudo cp -a backend/.venv "$NEW/venv"
