@@ -18,39 +18,46 @@ _FIELDS = {
 
 @receiver(pre_save, sender=Media)
 @receiver(pre_save, sender=Person)
+@receiver(pre_save, sender=Report)
 def notice_new_file(sender, instance, raw=False, update_fields=None, **kwargs):
-    field, original_field, _ = _FIELDS[sender]
     instance._replaced_files = ()
-    if raw or (update_fields is not None and field not in update_fields):
+    instance._before = None
+    if raw:
+        return
+    if instance.pk:
+        instance._before = sender.objects.filter(pk=instance.pk).first()
+    if sender is Report:
+        return
+    field, original_field, _ = _FIELDS[sender]
+    if update_fields is not None and field not in update_fields:
         return
     file = getattr(instance, field)
     if sender is Media and file and not file._committed:
         # Stored names are random; keep the real one for the download.
         instance.original_name = Path(file.name).name[:255]
-    if not instance.pk:
+    old = instance._before and getattr(instance._before, field)
+    if not old:
         return
-    old = sender.objects.filter(pk=instance.pk).values_list(field, original_field).first()
-    if old and old[0] and (not file or not file._committed or file.name != old[0]):
-        instance._replaced_files = old
-        setattr(instance, original_field, None)
+    if (not file or file._committed) and (file.name or '') in (old.name, instance.loaded_file):
+        # Nobody chose another file. The stored one may have moved since this
+        # instance was read, for example by the save of its case.
+        setattr(instance, field, old.name)
+        setattr(instance, original_field, getattr(instance._before, original_field))
+        return
+    instance._replaced_files = (old.name, getattr(instance._before, original_field))
+    setattr(instance, original_field, None)
 
 
 @receiver(post_save, sender=Media)
 @receiver(post_save, sender=Person)
+@receiver(post_save, sender=Report)
 def settle_files(sender, instance, raw=False, **kwargs):
     if raw:
         return
-    if sender is Media:
-        files.settle_media(instance)
-    else:
-        files.settle_case(instance)
-    files.retire_after_commit(_FIELDS[sender][2](), instance._replaced_files)
-
-
-@receiver(post_save, sender=Report)
-def settle_report_files(sender, instance, raw=False, **kwargs):
-    if not raw:
-        files.settle_all(files.with_file(report=instance))
+    files.settle_after_save(instance, instance._before)
+    if sender is not Report:
+        instance.remember_file()
+        files.retire_after_commit(_FIELDS[sender][2](), instance._replaced_files)
 
 
 @receiver(post_delete, sender=Media)

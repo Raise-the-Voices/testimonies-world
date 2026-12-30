@@ -2,6 +2,7 @@
 
 import io
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -14,11 +15,13 @@ from django.contrib.auth.models import Group, Permission, User
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.db import transaction
 from django.test import SimpleTestCase, override_settings
 from PIL import Image
 from rest_framework.test import APIClient
 
 from cases import files, images
+from cases.management.commands.repair_data import Command
 from cases.models import AuditLog, FamilyRelationship, Media, Person, Report
 from testimonies.test_base import BaseTestCase
 
@@ -184,6 +187,12 @@ class FileTestCase(BaseTestCase):
         base = self.root / tree
         return sorted(p.relative_to(base).as_posix() for p in base.rglob('*') if p.is_file())
 
+    def run_command(self, name, *args):
+        out = StringIO()
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command(name, *args, stdout=out, stderr=out)
+        return out.getvalue()
+
     def public_bytes(self):
         return b''.join(
             (self.root / 'public_media' / name).read_bytes() for name in self.on_disk('public_media'))
@@ -215,7 +224,7 @@ class PublicFolderTests(FileTestCase):
         media = self.upload()
         self.assertEqual(len(self.on_disk('public_media')), 1)
         self.assertNotIn(DEVICE, self.public_bytes())
-        self.assertRegex(media.file.name, r'^public/[0-9a-f]{32}\.jpg$')
+        self.assertRegex(media.file.name, r'^public/clean-[0-9a-f]{32}\.jpg$')
         self.assertEqual(media.original_name, 'IMG_Ali_Hassan.jpg')
         with media.file.storage.open(media.original_file) as original:
             self.assertEqual(original.read(), picture())
@@ -302,14 +311,17 @@ class PublicFolderTests(FileTestCase):
             'person': self.person.pk, 'file': SimpleUploadedFile('a.pdf', picture())})
         self.assertEqual(response.status_code, 400)
 
-    def test_an_interrupted_move_loses_nothing(self):
-        media = self.upload()
-        before = (media.file.name, media.original_file)
-        with mock.patch('cases.files._store', side_effect=OSError('disk full')):
-            with self.assertRaises(OSError):
-                self.change(media, visibility='sensitive')
-        with media.file.storage.open(before[1]) as original:
-            self.assertEqual(original.read(), picture())
+    def test_publishing_fails_loudly_and_loses_nothing(self):
+        media = self.upload(visibility='restricted')
+        for broken in ('cases.files._store', 'cases.files._copy'):
+            with mock.patch(broken, side_effect=OSError('disk full')):
+                with self.assertRaises(OSError), transaction.atomic():
+                    self.change(media, visibility='public')
+            row = Media.objects.get(pk=media.pk)
+            self.assertEqual(row.visibility, 'restricted')
+            self.assertEqual(Path(row.file.path).read_bytes(), picture())
+            self.assertEqual(self.on_disk('public_media'), [])
+            media = row
 
     def test_two_rows_with_one_file(self):
         first = self.upload()
@@ -443,7 +455,9 @@ class EvidenceTests(FileTestCase):
         self.assertEqual(response.status_code, 204)
         self.assertEqual(self.on_disk('public_media'), [])
         kept = self.on_disk('sensitive_media')
-        self.assertEqual(len(kept), 3)
+        self.assertEqual(len(kept), 2)  # both uploads, not the public copy
+        self.assertEqual({(self.root / 'sensitive_media' / n).read_bytes() for n in kept},
+                         {picture()})
         self.assertTrue(all(name.startswith('quarantine/') for name in kept))
         details = AuditLog.objects.get(action='deleted', target_type='person').details
         self.assertIn(f'reports=1 [{report.pk}]', details)
@@ -471,6 +485,206 @@ class EvidenceTests(FileTestCase):
         self.assertEqual(self.client.delete(f'/api/media/{media.pk}/').status_code, 204)
         self.client.force_login(self.advocate)
         self.assertEqual(self.client.delete(f'/api/media/{other.pk}/').status_code, 204)
+
+
+def broken_disk(*args, **kwargs):
+    """No links between folders (EXDEV) and no room for a copy."""
+    return mock.patch.multiple(
+        'cases.files', os=mock.Mock(wraps=os, link=mock.Mock(side_effect=OSError(18, 'EXDEV'))),
+        shutil=mock.Mock(copyfile=mock.Mock(side_effect=OSError(28, 'No space left'))))
+
+
+class FullDiskTests(FileTestCase):
+    """The answer of a family is saved whatever happens to the files."""
+
+    def setUp(self):
+        super().setUp()
+        self.document = self.upload('a.pdf', b'%PDF-1.4 x', media_type='document')
+        self.photo = self.upload()
+        self.client.patch(f'/api/persons/{self.person.pk}/',
+                          {'profile_image': SimpleUploadedFile('me.jpg', picture())})
+        self.names = self.on_disk('public_media')
+
+    def refuse(self, **values):
+        self.client.force_login(self.advocate)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.patch(f'/api/persons/{self.person.pk}/', values)
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def assert_nothing_is_served(self):
+        left = self.on_disk('public_media')
+        self.assertFalse(set(left) & set(self.names))
+        for name in left:
+            self.assertIn('hidden-', name)
+            mode = (self.root / 'public_media' / name).stat().st_mode
+            self.assertEqual(stat.S_IMODE(mode), 0)
+
+    def test_a_refusal_with_a_full_disk(self):
+        with broken_disk(), self.assertLogs('cases.files', 'ERROR'):
+            self.refuse(consent_public_publication='no')
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.consent_public_publication, 'no')
+        self.assert_nothing_is_served()
+        self.document.refresh_from_db()
+        self.assertTrue(self.document.file.storage.exists(self.document.file.name))
+
+        out = self.run_command('repair_data', '--apply')
+        self.assertIn('Failed: 0', out)
+        self.assertEqual(self.on_disk('public_media'), [])
+        self.document.refresh_from_db()
+        self.assertEqual(Path(self.document.file.path).read_bytes(), b'%PDF-1.4 x')
+        self.photo.refresh_from_db()
+        self.assertEqual(Path(self.photo.file.path).read_bytes(), picture())
+        self.assertIn('Changed: 0. Failed: 0', self.run_command('repair_data', '--apply'))
+
+    def test_every_way_to_close_an_item(self):
+        with broken_disk():
+            self.refuse(is_published='false')
+        self.assert_nothing_is_served()
+        self.refuse(is_published='true')  # and back, with a working disk
+        self.assertEqual(len(self.on_disk('public_media')), 3)
+        self.assertNotIn('hidden-', ''.join(self.on_disk('public_media')))
+        self.names = self.on_disk('public_media')
+        self.document.refresh_from_db()
+        with broken_disk():
+            self.change(self.document, visibility='sensitive')
+        self.assertEqual(Media.objects.get(pk=self.document.pk).visibility, 'sensitive')
+        self.assertEqual(len(self.on_disk('public_media')), 3)
+        hidden = [n for n in self.on_disk('public_media') if 'hidden-' in n]
+        self.assertEqual(len(hidden), 1)
+
+    def test_a_file_that_cannot_even_be_hidden(self):
+        with mock.patch('cases.files._shut', side_effect=OSError('read only')), \
+                broken_disk():
+            self.refuse(consent_public_publication='no')
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.consent_public_publication, 'no')
+
+    def test_separate_mounts_with_room(self):
+        with mock.patch('cases.files.os.link', side_effect=OSError(18, 'EXDEV')):
+            self.refuse(consent_public_publication='no')
+        self.assertEqual(self.on_disk('public_media'), [])
+        self.document.refresh_from_db()
+        self.assertEqual(Path(self.document.file.path).read_bytes(), b'%PDF-1.4 x')
+
+    def test_an_old_photo_that_is_not_clean_does_not_stop_a_refusal(self):
+        """The refusal of the photo of one item, while another still waits for
+        its clean copy."""
+        (self.root / 'public_media' / 'old.jpg').write_bytes(picture())
+        Media.objects.bulk_create([Media(person=self.person, media_type='document',
+                                         visibility='public', file='public/old.jpg')])
+        with mock.patch('cases.images.clean_copy', side_effect=images.Busy('busy')):
+            self.refuse(photograph_public='no')
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.photograph_public, 'no')
+
+    def test_a_locked_file_is_not_an_error_page(self):
+        media = self.upload(visibility='restricted')
+        with mock.patch('django.core.files.storage.FileSystemStorage.open',
+                        side_effect=PermissionError('locked')):
+            self.assertEqual(self.client.get(media.file.url).status_code, 404)
+
+    def test_one_failing_clean_up_does_not_stop_the_next(self):
+        ran = []
+        with mock.patch('cases.files._retire', side_effect=[OSError('x'), None]) as retire, \
+                self.captureOnCommitCallbacks(execute=True):
+            files.retire_after_commit(None, ['a'])
+            files.retire_after_commit(None, ['b'])
+            transaction.on_commit(lambda: ran.append(1))
+        self.assertEqual((retire.call_count, ran), (2, [1]))
+
+
+class StaleRowTests(FileTestCase):
+    """Code that saves a row it read before the file moved."""
+
+    def test_a_case_and_its_items_in_one_admin_form(self):
+        media = self.upload()
+        self.client.force_login(self.staff)
+        url = f'/admin/cases/person/{self.person.pk}/change/'
+        page = self.client.get(url)
+        form = {}
+        for part in [page.context['adminform'].form] + [
+                f for s in page.context['inline_admin_formsets']
+                for f in [s.formset.management_form, *s.formset.initial_forms]]:
+            for field in part:
+                value = field.value()
+                if value is not None and value is not False and field.name not in (
+                        'file', 'profile_image'):
+                    form[field.html_name] = value
+        form['consent_public_publication'] = 'no'
+        items = next(s.formset for s in page.context['inline_admin_formsets']
+                     if s.formset.model is Media)
+        form[f'{items.prefix}-0-description'] = 'changed too'
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, form)
+        self.assertEqual(response.status_code, 302)
+        row = Media.objects.get(pk=media.pk)
+        self.assertEqual(row.description, 'changed too')
+        self.assertTrue(row.file.name.startswith('uploads/'))
+        self.assertEqual(Path(row.file.path).read_bytes(), picture())
+        self.assertEqual(self.on_disk('public_media'), [])
+        self.assertEqual(self.on_disk('sensitive_media'), [])
+
+    def test_any_stale_instance(self):
+        media = self.upload()
+        self.change(self.person, profile_image=SimpleUploadedFile('me.jpg', picture()))
+        stale, person = Media.objects.get(pk=media.pk), Person.objects.get(pk=self.person.pk)
+        self.change(Person.objects.get(pk=self.person.pk), photograph_public='no')
+        self.change(stale, description='x')
+        self.change(person, occupation='y', photograph_public='no')
+        for row in (Media.objects.get(pk=media.pk).file,
+                    Person.objects.get(pk=self.person.pk).profile_image):
+            self.assertTrue(row.name.startswith('uploads/'), row.name)
+            self.assertEqual(Path(row.path).read_bytes(), picture())
+        self.assertFalse(any('quarantine' in n for n in self.on_disk('sensitive_media')))
+        self.change(person, photograph_public='')
+        self.change(person, occupation='z')  # the same instance again
+        fresh = Person.objects.get(pk=self.person.pk)
+        self.assertTrue(fresh.profile_image.name.startswith('profiles/clean-'))
+        self.assertTrue(fresh.profile_image_original)
+
+    def test_removing_a_portrait_still_works(self):
+        self.change(self.person, profile_image=SimpleUploadedFile('me.jpg', picture()))
+        self.change(self.person, profile_image='')
+        self.assertFalse(Person.objects.get(pk=self.person.pk).profile_image)
+        self.assertEqual(self.on_disk('public_media'), [])
+        self.assertEqual(len(self.on_disk('sensitive_media')), 1)
+
+
+class ReturnToAnOlderVersionTests(FileTestCase):
+    """The older version changes the file and leaves the original of before."""
+
+    def test_the_new_photo_is_cleaned_and_the_old_original_is_kept(self):
+        new = picture(size=(30, 30))
+        media = self.upload()
+        self.change(self.person, profile_image=SimpleUploadedFile('me.jpg', picture()))
+        for name in ('public/IMG_1.jpg', 'profiles/IMG_2.jpg'):
+            path = self.root / 'public_media' / name.removeprefix('public/')
+            path.write_bytes(new)
+        Media.objects.filter(pk=media.pk).update(file='public/IMG_1.jpg')
+        Person.objects.filter(pk=self.person.pk).update(profile_image='profiles/IMG_2.jpg')
+        out = self.run_command('repair_data', '--apply')
+        self.assertIn('Failed: 0', out)
+        self.assertNotIn(DEVICE, b''.join(
+            (self.root / 'public_media' / row).read_bytes() for row in (
+                Media.objects.get(pk=media.pk).file.name.removeprefix('public/'),
+                Person.objects.get(pk=self.person.pk).profile_image.name)))
+        storage = media.file.storage
+        for original in (Media.objects.get(pk=media.pk).original_file,
+                         Person.objects.get(pk=self.person.pk).profile_image_original):
+            with storage.open(original) as file:
+                self.assertEqual(file.read(), new)
+        kept = [(self.root / 'sensitive_media' / n).read_bytes()
+                for n in self.on_disk('sensitive_media') if n.startswith('quarantine/')]
+        self.assertEqual(kept.count(picture()), 2)
+
+    def test_going_private_uses_the_new_photo(self):
+        new = picture(size=(30, 30))
+        media = self.upload()
+        (self.root / 'public_media' / 'IMG_1.jpg').write_bytes(new)
+        Media.objects.filter(pk=media.pk).update(file='public/IMG_1.jpg')
+        self.change(Media.objects.get(pk=media.pk), visibility='restricted')
+        self.assertEqual(Path(Media.objects.get(pk=media.pk).file.path).read_bytes(), new)
 
 
 class DownloadTests(FileTestCase):
@@ -563,12 +777,6 @@ class CommandTests(FileTestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         return path
-
-    def run_command(self, name, *args):
-        out = StringIO()
-        with self.captureOnCommitCallbacks(execute=True):
-            call_command(name, *args, stdout=out, stderr=out)
-        return out.getvalue()
 
     def state(self):
         rows = [list(model.objects.order_by('pk').values()) for model in (Person, Media, Report)]
@@ -673,6 +881,30 @@ class CommandTests(FileTestCase):
         self.assertEqual(media.visibility, 'restricted')
         self.assertEqual(self.on_disk('public_media'), [])
         self.assertEqual(Path(media.file.path).read_bytes(), b'bad')
+
+    def test_repair_accepts_files_that_disappear(self):
+        path = self.old_file('public_media', 'gone.jpg', b'x')
+        real = os.path.getmtime
+
+        def getmtime(name):
+            if str(name) == str(path):
+                path.unlink(missing_ok=True)
+            return real(name)
+
+        with mock.patch('cases.management.commands.repair_data.os.path.getmtime', getmtime):
+            self.assertIn('Failed: 0', self.run_command('repair_data', '--apply'))
+        self.old_media('public/a.jpg', visibility='public')
+        with mock.patch('cases.files.master_of', return_value=None):
+            self.assertIn('MISSING', self.run_command('repair_data'))
+
+    def test_a_row_edited_in_the_meantime_is_left_alone(self):
+        Person.objects.filter(pk=self.person.pk).update(country='edited')
+        Command().set_column(Person, self.person.pk, 'country', 'pakistan', 'Pakistan')
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.country, 'edited')
+        Command().set_column(Person, self.person.pk, 'country', 'edited', 'Pakistan')
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.country, 'Pakistan')
 
     def test_repair_goes_on_after_a_failure(self):
         for name in ('a', 'b'):

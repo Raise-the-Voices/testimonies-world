@@ -135,9 +135,15 @@ class Command(BaseCommand):
         what = f'to {folder}'
         if folder in (PUBLIC_PREFIX, PROFILE_PREFIX) and images.is_image(name):
             what += ' as a cleaned copy'
+            master = files.master_of(storage, name, original)
+            if master is None:
+                self.say(f'{label}: MISSING on disk: {name}')
+                return
             try:
-                with storage.open(original or name) as source:
+                with storage.open(master) as source:
                     images.clean_copy(source)
+            except PermissionError:
+                what += ' (not checked, the file is locked)'
             except images.Busy:
                 what += ' (not checked, the server is preparing other photos)'
             except (images.CannotClean, OSError):
@@ -155,7 +161,11 @@ class Command(BaseCommand):
                 name = inside if inside.startswith(PROFILE_PREFIX) else PUBLIC_PREFIX + inside
                 if filename.startswith('.') or files.in_use(name):
                     continue
-                if time.time() - os.path.getmtime(path) < SETTLING_SECONDS:
+                try:
+                    age = time.time() - os.path.getmtime(path)
+                except FileNotFoundError:
+                    continue  # moved while this was running
+                if age < SETTLING_SECONDS:
                     self.say(f'{name}: too new to judge, run this again later')
                     continue
                 self.change(f'{name}: to quarantine', lambda: files.quarantine(storage, name))

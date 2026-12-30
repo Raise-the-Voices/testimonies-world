@@ -247,6 +247,11 @@ them through the site, and nothing deletes them automatically. When a family ask
 for a photo to be removed, look there too, in
 `backend/sensitive_media/originals/`, and in the [backup](#backups).
 
+**Files named `hidden-...` in `backend/public_media/`** belong to cases that were
+taken off the site while the disk was full. Nobody can open them. The log has an
+error for each. Free some space and run the command with `--apply`; it moves them
+to the private folder.
+
 **After `--rollback` to the version before**, the repaired files keep working. Only
 portraits that are not public show as a broken picture to the team until the new
 version is back; nothing becomes public again. Do not undo the repair for that.

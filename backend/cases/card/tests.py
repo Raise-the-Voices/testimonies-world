@@ -206,7 +206,7 @@ class CardMaskingTests(CardTestCase):
         payload = self.get_card(person)
         self.assertIn('photo', payload)
         self.assertRegex(
-            payload['photo']['url'], r'/public-media/profiles/[0-9a-f]{32}\.png$')
+            payload['photo']['url'], r'/public-media/profiles/clean-[0-9a-f]{32}\.png$')
         self.assertEqual(payload['photo']['alt'], '')
 
     def test_blank_location_level_shows_the_public_case_page_location(self):

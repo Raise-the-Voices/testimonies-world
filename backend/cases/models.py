@@ -61,6 +61,32 @@ def _random_path(folder, filename):
     return f'{folder}{uuid.uuid4().hex}{Path(filename).suffix.lower()}'
 
 
+class StoredFileModel(models.Model):
+    """Remembers which file name was read, so that saving can tell a new file
+    from a name that is out of date. See `cases.signals`."""
+
+    stored_file_field = ''
+    loaded_file = None
+
+    class Meta:
+        abstract = True
+
+    @classmethod
+    def from_db(cls, *args, **kwargs):
+        instance = super().from_db(*args, **kwargs)
+        instance.remember_file()
+        return instance
+
+    def refresh_from_db(self, *args, **kwargs):
+        super().refresh_from_db(*args, **kwargs)
+        self.remember_file()
+
+    def remember_file(self):
+        # Not through the attribute: a column left out of the query stays out.
+        value = self.__dict__.get(self.stored_file_field, self)
+        self.loaded_file = None if value is self else getattr(value, 'name', value) or ''
+
+
 def _media_upload_path(instance, filename):
     """New uploads go to a private folder first. `cases.files` moves them on
     once the row says who may see them."""
@@ -242,7 +268,9 @@ class CaseCategory(models.Model):
         return self.name
 
 
-class Person(models.Model):
+class Person(StoredFileModel):
+    stored_file_field = 'profile_image'
+
     class Status(models.TextChoices):
         DETAINED = 'detained', 'Detained'
         DISAPPEARED = 'disappeared', 'Disappeared'
@@ -899,7 +927,9 @@ class Source(models.Model):
         return f'Source for report {self.report_id} ({self.get_source_type_display()})'
 
 
-class Media(models.Model):
+class Media(StoredFileModel):
+    stored_file_field = 'file'
+
     class MediaType(models.TextChoices):
         PHOTO = 'photo', 'Photo'
         DOCUMENT = 'document', 'Document'
