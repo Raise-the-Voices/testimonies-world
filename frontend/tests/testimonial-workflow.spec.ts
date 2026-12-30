@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test';
  * visible and the Reject button is rendered on the detail page.
  *
  * The auth storageState (playwright/.auth/advocate.json) must be
- * produced by the auth bootstrap (see TESTIMONIAL_E2E_AUTH.md).
+ * produced by the auth bootstrap (see tests/auth.setup.ts).
  * If the file is missing, Playwright will start the project with
  * an empty cookie jar — the Review queue tab won't render, and the
  * first `.click()` on it will fail with a clear selector error

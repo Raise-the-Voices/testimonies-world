@@ -335,7 +335,7 @@ regenerated into a typed client with `npm run gen:api`.
 | Testimonial tags | `GET/POST /api/testimonial-tags/`, `/{id}/` |
 | Session | `GET /api/session/` returns groups, `is_staff`, email |
 | Schema | `GET /api/schema/`, `/schema/swagger-ui/`, `/schema/redoc/` |
-| Other | `GET /api/healthz/`, `/accounts/` (allauth), `/admin/` |
+| Other | `GET /healthz` (gunicorn only, not public), `/accounts/` (allauth), `/admin/` |
 
 Auth is Django session cookie (`sessionid`). Pagination is
 `PageNumberPagination` with `PAGE_SIZE = 10`; list endpoints accept
