@@ -217,11 +217,33 @@ class MediaSerializer(HttpUrlFieldsMixin, serializers.ModelSerializer):
             })
         visibility = attrs.get(
             'visibility', self.instance.visibility if self.instance else Media.Visibility.RESTRICTED)
+        self._refuse_wider_audience(visibility)
         try:
             check_item(self.instance, visibility, attrs.get('file'))
         except DjangoValidationError as error:
             raise serializers.ValidationError(error.message_dict) from error
         return attrs
+
+    # From the widest audience to the narrowest.
+    _AUDIENCE = {
+        Media.Visibility.PUBLIC: 0,
+        Media.Visibility.RESTRICTED: 1,
+        Media.Visibility.SENSITIVE: 2,
+    }
+
+    def _refuse_wider_audience(self, visibility):
+        """Anyone who may edit a file may show it to fewer people. Showing it
+        to more is for whoever uploaded it, Advocates and staff."""
+        request = self.context.get('request')
+        row = self.instance
+        if row is None or request is None or request_is_advocate(request):
+            return
+        if row.uploaded_by_id is not None and row.uploaded_by_id == request.user.id:
+            return
+        if self._AUDIENCE.get(visibility, 1) < self._AUDIENCE.get(row.visibility, 1):
+            raise serializers.ValidationError({
+                'visibility': 'Only the person who uploaded this, an advocate or '
+                              'an administrator can show it to more people.'})
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

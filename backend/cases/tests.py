@@ -109,6 +109,52 @@ class MediaPermissionTests(BaseTestCase):
         visibilities = sorted({m['visibility'] for m in res.json()['results']})
         self.assertEqual(visibilities, ['public', 'restricted', 'sensitive'])
 
+    # --- Who may show a file to more people ------------------------------
+
+    def _media_of(self, uploader, visibility):
+        return Media.objects.create(
+            url='https://example.org/x.jpg', media_type=Media.MediaType.PHOTO,
+            visibility=visibility, uploaded_by=uploader,
+        )
+
+    def _set_visibility(self, user, media, visibility):
+        self.client.force_login(user)
+        return self.client.patch(
+            f'/api/media/{media.pk}/', {'visibility': visibility}, format='json')
+
+    def test_another_volunteer_cannot_make_a_file_more_visible(self):
+        other = make_user('other', in_group='Volunteer')
+        media = self._media_of(self.volunteer, Media.Visibility.RESTRICTED)
+        res = self._set_visibility(other, media, 'public')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('visibility', res.json())
+        media.refresh_from_db()
+        self.assertEqual(media.visibility, 'restricted')
+
+    def test_the_uploader_can_make_a_file_more_visible(self):
+        media = self._media_of(self.volunteer, Media.Visibility.RESTRICTED)
+        res = self._set_visibility(self.volunteer, media, 'public')
+        self.assertEqual(res.status_code, 200)
+
+    def test_an_advocate_and_staff_can_make_any_file_more_visible(self):
+        for user in (self.advocate, self.staff):
+            media = self._media_of(self.volunteer, Media.Visibility.RESTRICTED)
+            self.assertEqual(self._set_visibility(user, media, 'public').status_code, 200)
+
+    def test_another_volunteer_can_make_a_file_less_visible(self):
+        other = make_user('other', in_group='Volunteer')
+        media = self._media_of(self.volunteer, Media.Visibility.PUBLIC)
+        res = self._set_visibility(other, media, 'restricted')
+        self.assertEqual(res.status_code, 200)
+
+    def test_another_volunteer_can_still_edit_the_description(self):
+        other = make_user('other', in_group='Volunteer')
+        media = self._media_of(self.volunteer, Media.Visibility.PUBLIC)
+        self.client.force_login(other)
+        res = self.client.patch(
+            f'/api/media/{media.pk}/', {'description': 'Taken in 2019'}, format='json')
+        self.assertEqual(res.status_code, 200)
+
     # --- Sensitive-upload gate --------------------------------------------
 
     def test_volunteer_cannot_upload_sensitive(self):
