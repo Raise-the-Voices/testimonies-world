@@ -192,6 +192,25 @@ describe('family links', () => {
 	});
 });
 
+describe('facts and sources', () => {
+	const source = { id: 5, source_type: 'news' as const, source_attribution: 'Daily', narrative: 'Saw the arrest.', is_private: true, created_at: '' };
+
+	it('shows age and occupation when the API sends them, an age of 0 included', () => {
+		const { container } = show(visitor, { age_at_incident: 0, occupation: 'Teacher' });
+		expect(container.textContent).toMatch(/Age at the time\s*0\s*Occupation\s*Teacher/);
+		cleanup();
+		const masked = show(visitor, { age_at_incident: null, occupation: '' }).container;
+		expect(masked.textContent).not.toMatch(/Age at the time|Occupation/);
+	});
+
+	it('lists the sources of an opened report, and marks private ones for the team', async () => {
+		show(volunteer, { reports: [{ ...report, sources: [source] }] });
+		await fireEvent.click(screen.getByRole('button', { name: /Family/ }));
+		const item = screen.getByText('Daily').closest('li')!;
+		expect(item.textContent).toMatch(/News.*Daily.*Private.*Saw the arrest\./s);
+	});
+});
+
 describe('controls follow what the role may do', () => {
 	beforeEach(() => {
 		media = { '1': [upload] };

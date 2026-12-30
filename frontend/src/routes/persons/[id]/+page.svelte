@@ -33,6 +33,7 @@
 	import DateText from '$lib/DateText.svelte';
 	import { expand, reveal } from '$lib/motion';
 	import type { FamilyRelationshipRow, Media, Report } from '$lib/types';
+	import { trackUnsaved } from '$lib/unsavedChanges';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -419,6 +420,8 @@
 		other: 'Other relative',
 	};
 
+	trackUnsaved(() => relationshipFormOpen);
+
 	const otherPerson = (rel: FamilyRelationshipRow) => relativeOf(rel, person.id);
 
 	function resetRelForm() {
@@ -619,6 +622,10 @@
 							<dd><DateText value={person.date_of_birth} /></dd>
 						</div>
 					{/if}
+					{#if person.age_at_incident != null}
+						{@render fact('Age at the time', String(person.age_at_incident))}
+					{/if}
+					{@render fact('Occupation', person.occupation)}
 					{#if person.medical_status !== 'deceased'}
 						{@render fact('Medical', medicalLabels[person.medical_status] ?? person.medical_status)}
 					{/if}
@@ -847,6 +854,22 @@
 							{#if report.official_reason}
 								<p class="mt-1" dir="auto"><strong>Official reason:</strong> <bdi>{report.official_reason}</bdi></p>
 							{/if}
+							{#if report.sources?.length}
+								<h4 class="report-sources-title">Sources</h4>
+								<ul class="report-sources">
+									{#each report.sources as source (source.id)}
+										<li>
+											<strong>{sourceTypeLabels[source.source_type] ?? source.source_type}</strong>
+											{#if source.source_attribution}<bdi>{source.source_attribution}</bdi>{/if}
+											{#if source.date_start}<span class="small muted"><DateText value={source.date_start} /></span>{/if}
+											{#if isTeam && source.is_private}
+												<span class="private-mark"><Icon name="lock" size={15} /> Private: only the team can see this</span>
+											{/if}
+											{#if source.narrative}<p class="report-card-narrative" dir="auto">{source.narrative}</p>{/if}
+										</li>
+									{/each}
+								</ul>
+							{/if}
 							{#each report.media_files ?? [] as media (media.id)}
 								<MediaItem {media} showVisibility={isTeam} />
 							{/each}
@@ -943,7 +966,6 @@
 	open={uploadOpen}
 	media={editTarget}
 	personId={person.id}
-	hidePerson={true}
 	canMarkSensitive={canMarkSensitive}
 	onSaved={onMediaSaved}
 	onClose={() => (uploadOpen = false)}
@@ -1316,6 +1338,23 @@
 		font-size: 1.125rem;
 		white-space: pre-line;
 	}
+
+	.report-sources-title {
+		margin: 1.25rem 0 0.5rem;
+		font-size: 1.05rem;
+	}
+	.report-sources {
+		display: grid;
+		gap: 0.75rem;
+		margin: 0 0 1rem;
+		padding: 0;
+		list-style: none;
+	}
+	.report-sources li {
+		padding-inline-start: 0.9rem;
+		border-inline-start: 3px solid var(--color-border-light);
+	}
+	.report-sources p { margin: 0.25rem 0 0; }
 
 	.media-item-actions,
 	.meta-family-actions {
