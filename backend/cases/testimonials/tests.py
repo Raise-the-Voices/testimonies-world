@@ -203,6 +203,34 @@ class EncryptionRotationAndGateTests(BaseTestCase):
                 ):
                     encryption.get_fernet()
 
+    def test_key_is_read_from_the_environment(self):
+        """The variable the operator sets must reach the settings. The other
+        tests override the setting, so they pass even if it is never read."""
+        import os
+        import subprocess
+        import sys
+        from cryptography.fernet import Fernet
+        from django.conf import settings
+        key = Fernet.generate_key().decode()
+        code = (
+            'import django; django.setup()\n'
+            'from cases.testimonials.encryption import decrypt_str, encrypt_str\n'
+            'print(decrypt_str(encrypt_str("round trip")))'
+        )
+        result = subprocess.run(
+            [sys.executable, '-c', code],
+            cwd=settings.BASE_DIR,
+            env={
+                **os.environ,
+                'DJANGO_SETTINGS_MODULE': 'testimonies.settings',
+                'DJANGO_SECRET_KEY': 'test-not-secret',
+                'TESTIMONIALS_FERNET_KEY': key,
+            },
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.stdout.strip(), 'round trip', result.stderr)
+
     def test_dev_key_module_no_longer_exists(self):
         """Audit H-6: `cases.testimonials.dev_key` is deleted. The
         import path raises ModuleNotFoundError so any future

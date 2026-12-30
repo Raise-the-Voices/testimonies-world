@@ -376,6 +376,10 @@ DEFAULT_FROM_EMAIL = config(
 # (VM 511, cases.raisethevoices.org, app under the /testimonies base path).
 SITE_URL = config('SITE_URL', default='https://cases.raisethevoices.org/testimonies')
 
+# Encrypts the testimonial source and precise location. Text encrypted with
+# this key cannot be read again without it, so keep a copy off the server.
+TESTIMONIALS_FERNET_KEY = config('TESTIMONIALS_FERNET_KEY', default='')
+
 # DRF
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
