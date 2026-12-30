@@ -407,7 +407,7 @@
 		   hold: at the poster's scale the longest word runs past the
 		   edge and breaks in the wrong place. */
 		.case-card-title {
-			font-size: 2.1em;
+			font-size: min(2.1em, 8.5cqw);
 		}
 		/* The reference keeps its own line, the date takes the right
 		   of the one below it. */

@@ -1319,6 +1319,10 @@
 		display: flex;
 		gap: 1.25rem;
 	}
+	/* The first icon lines up with the text above it. */
+	.media-item-actions {
+		margin-inline-start: -13px;
+	}
 
 	.aside-title,
 	.case-aside :global(.status-history-heading),
