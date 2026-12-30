@@ -1,262 +1,123 @@
 <!--
-  MediaUploadModal — link-only media entry form.
-
-  Per the 2026-10-02 product decision, the volunteer-facing surface
-  accepts external URLs only. No file/binary uploads, no storage,
-  no nginx serving — the media row stores `url` and the browser
-  fetches the destination directly. This sidesteps the upload-
-  pipeline complexity that was making fills flicker behind a 403/404
-  nginx path on the dev VM.
-
-  Backend still accepts the `file` column for any future admin /
-  import path, but the volunteer form never sets it.
+	Add a link to a case, or change the description and visibility of one of its
+	media items. The address of an uploaded file cannot be changed.
 -->
 <script lang="ts">
-	import { drop, fade } from '$lib/motion';
-	import { uploadMediaJson, updateMediaJson, ApiError } from '$lib/api';
+	import { untrack } from 'svelte';
+	import { updateMediaJson, uploadMediaJson, type MediaPayloadJson } from '$lib/api';
+	import { describeFailure, invalidForm, type FormFailure } from '$lib/formError';
+	import FormErrorBanner from '$lib/FormErrorBanner.svelte';
+	import FormField from '$lib/FormField.svelte';
+	import { focusFirstInvalid } from '$lib/formFocus';
+	import { visibilitiesFor, visibilityLabels } from '$lib/labels';
+	import Modal from '$lib/Modal.svelte';
 	import type { Media, Visibility } from '$lib/types';
 
 	interface Props {
 		open: boolean;
-		/** Optional existing media to edit; omit for create. */
+		/** The item to edit; without it a link is added. */
 		media?: Media | null;
-		/** Required for create; ignored on edit (the row already has a person). */
+		/** The case a new link belongs to. */
 		personId?: number;
-		/** Hide the person field entirely (e.g. when uploading from a person page). */
+		/** The case is known wherever this opens; accepted for older callers. */
 		hidePerson?: boolean;
-		/** Disable the 'sensitive' visibility option for non-advocate users. */
 		canMarkSensitive: boolean;
 		onSaved: (m: Media) => void;
 		onClose: () => void;
 	}
+	let { open, media = null, personId, canMarkSensitive, onSaved, onClose }: Props = $props();
 
-	let {
-		open,
-		media = null,
-		personId,
-		hidePerson = false,
-		canMarkSensitive,
-		onSaved,
-		onClose,
-	}: Props = $props();
+	const MAX = 500;
+	const start = () => ({
+		url: media?.url ?? '',
+		description: media?.description ?? '',
+		visibility: (media?.visibility ?? 'restricted') as Visibility,
+	});
+	let form = $state(untrack(start));
+	let initial = $state(untrack(() => JSON.stringify(start())));
+	let isLink = $derived(!media || media.media_type === 'link' || !media.file);
 
-	const isEdit = $derived(!!media);
-
-	const visibilityLabels: Record<Visibility, string> = {
-		public: 'Public — anyone can see',
-		restricted: 'Restricted — volunteers and above',
-		sensitive: 'Sensitive — advocates and admins only',
-	};
-	const visibilities = $derived<Visibility[]>(
-		canMarkSensitive
-			? ['public', 'restricted', 'sensitive']
-			: ['public', 'restricted'],
-	);
-
-	// Link-only — the modal never lets the volunteer pick a type.
-	const mediaType = 'link';
-	let visibility = $state<Visibility>('public');
-	let urlValue = $state('');
-	let description = $state('');
 	let saving = $state(false);
-	let formError = $state('');
-	let errors = $state<Record<string, string>>({});
-
-	const MAX_DESC = 500;
-
-	$effect(() => {
-		if (!open) return;
-		if (media) {
-			visibility = media.visibility ?? 'public';
-			description = media.description ?? '';
-			urlValue = media.url ?? '';
-		} else {
-			visibility = 'public';
-			description = '';
-			urlValue = '';
-		}
-		formError = '';
-		errors = {};
-	});
+	let failure = $state<FormFailure | null>(null);
+	let errors = $derived(failure?.fieldErrors ?? {});
+	let formEl: HTMLFormElement | null = $state(null);
 
 	$effect(() => {
 		if (!open) return;
-		const handler = (e: KeyboardEvent) => {
-			if (e.key === 'Escape' && open) {
-				e.preventDefault();
-				close();
-			}
-		};
-		document.addEventListener('keydown', handler);
-		return () => document.removeEventListener('keydown', handler);
+		void media;
+		untrack(() => {
+			form = start();
+			initial = JSON.stringify(start());
+			failure = null;
+		});
 	});
-
-	function close() {
-		if (saving) return;
-		onClose();
-	}
-
-	function validate(): boolean {
-		const e: Record<string, string> = {};
-		const trimmed = urlValue.trim();
-		if (!trimmed) {
-			e.url = 'A URL is required.';
-		} else if (!/^https?:\/\//i.test(trimmed)) {
-			e.url = 'URL must start with http:// or https://';
-		}
-		if (description.length > MAX_DESC) {
-			e.description = `Description too long (max ${MAX_DESC} characters).`;
-		}
-		errors = e;
-		return Object.keys(e).length === 0;
-	}
 
 	async function save() {
-		if (!validate()) return;
-		formError = '';
+		if (saving) return;
+		const problems: Record<string, string> = {};
+		const url = form.url.trim();
+		if (isLink && !/^https?:\/\/\S+$/i.test(url)) problems.url = 'Enter an address that starts with http:// or https://';
+		if (form.description.length > MAX) problems.description = `Shorten this to ${MAX} characters.`;
+		if (Object.keys(problems).length > 0) {
+			failure = invalidForm(problems);
+			await focusFirstInvalid(formEl ?? undefined);
+			return;
+		}
 		saving = true;
-
+		failure = null;
 		try {
-			const payload: Parameters<typeof uploadMediaJson>[0] = {
-				media_type: mediaType,
-				visibility,
-				description: description.trim(),
-				url: urlValue.trim(),
-			};
-			// Attach person when personId is set on a non-edit. `hidePerson`
-			// only controls whether the picker UI is rendered — it must
-			// not skip the binding, otherwise /persons/[id]/ would create
-			// orphan rows with person_id=NULL.
-			if (!isEdit && personId !== undefined) {
-				payload.person = personId;
-			}
-
-			const result = isEdit && media
-				? await updateMediaJson(media.id, payload)
-				: await uploadMediaJson(payload);
-			onSaved(result);
+			const body: Partial<MediaPayloadJson> & Pick<MediaPayloadJson, 'visibility'> = { visibility: form.visibility, description: form.description.trim() };
+			if (isLink) body.url = url;
+			const saved = media
+				? await updateMediaJson(media.id, body)
+				: await uploadMediaJson({ ...body, media_type: 'link', person: personId });
+			onSaved(saved);
 			onClose();
-		} catch (e: unknown) {
-			if (e instanceof ApiError) {
-				if (e.fieldErrors && Object.keys(e.fieldErrors).length) {
-					const flat: Record<string, string> = {};
-					for (const [k, v] of Object.entries(e.fieldErrors)) {
-						flat[k] = Array.isArray(v) ? v[0] ?? '' : String(v);
-					}
-					errors = { ...flat, ...errors };
-					formError = 'Please correct the highlighted fields.';
-				} else {
-					formError = e.message;
-				}
-			} else {
-				formError = e instanceof Error ? e.message : 'Something went wrong.';
-			}
+		} catch (e) {
+			failure = await describeFailure(e);
+			await focusFirstInvalid(formEl ?? undefined);
 		} finally {
 			saving = false;
 		}
 	}
 </script>
 
-{#if open}
-	<div class="modal-overlay" onclick={close} role="presentation" transition:fade></div>
-
-	<div
-		class="modal"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="media-modal-title"
-		transition:drop
+<Modal
+	{open}
+	title={media ? 'Edit media' : 'Add a link'}
+	dismissable={!saving}
+	canClose={() => JSON.stringify(form) === initial || confirm('Close and lose your changes?')}
+	{onClose}
+>
+	<form
+		class="modal-body"
+		bind:this={formEl}
+		onsubmit={(e) => {
+			e.preventDefault();
+			save();
+		}}
+		novalidate
 	>
-		<header class="modal-header">
-			<h2 id="media-modal-title">{isEdit ? 'Edit media link' : 'Add a media link'}</h2>
-			<button
-				type="button"
-				class="modal-close"
-				aria-label="Close"
-				onclick={close}
-				disabled={saving}
-			>×</button>
-		</header>
-
-		<form class="modal-body" onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
-			{#if formError}
-				<div class="form-error" role="alert">
-					<span>{formError}</span>
-				</div>
-			{/if}
-
-			<p class="field-hint">
-				Paste a URL to an external article, document, video, or image. The link is stored
-				on the case; no file is uploaded.
-			</p>
-
-			<div class="field">
-				<label for="media-url">URL</label>
-				<input
-					id="media-url"
-					type="url"
-					class="input--search"
-					class:has-error={!!errors.url}
-					bind:value={urlValue}
-					placeholder="https://example.org/document.pdf"
-					autocomplete="off"
-					required
-				/>
-				{#if errors.url}
-					<p class="field-error">{errors.url}</p>
-				{/if}
-			</div>
-
-			<div class="field">
-				<label for="media-description">Description</label>
-				<input
-					id="media-description"
-					type="text"
-					class="input--search"
-					class:has-error={!!errors.description}
-					bind:value={description}
-					autocomplete="off"
-					maxlength={MAX_DESC}
-					placeholder="What is this link? Any context that matters."
-				/>
-				<div class="field-counter" aria-live="polite">
-					{description.length} / {MAX_DESC}
-				</div>
-				{#if errors.description}
-					<p class="field-error">{errors.description}</p>
-				{/if}
-			</div>
-
-			<div class="field">
-				<label for="media-visibility">Visibility</label>
-				<select
-					id="media-visibility"
-					class="select--filter"
-					class:has-error={!!errors.visibility}
-					bind:value={visibility}
-				>
-					{#each visibilities as v (v)}
-						<option value={v}>{visibilityLabels[v]}</option>
-					{/each}
+		{#if isLink}
+			<FormField id="media-url" label="Address" required error={errors.url} help="An article, document, video or picture on another site.">
+				{#snippet children(a)}<input {...a} type="url" bind:value={form.url} autocomplete="off" placeholder="https://" />{/snippet}
+			</FormField>
+		{/if}
+		<FormField id="media-description" label="Description" error={errors.description} count={{ used: form.description.length, max: MAX }}>
+			{#snippet children(a)}<input {...a} bind:value={form.description} autocomplete="off" dir="auto" />{/snippet}
+		</FormField>
+		<FormField id="media-visibility" label="Who can see it" error={errors.visibility}>
+			{#snippet children(a)}
+				<select {...a} bind:value={form.visibility}>
+					{#each visibilitiesFor(canMarkSensitive) as value (value)}<option {value}>{visibilityLabels[value]}</option>{/each}
 				</select>
-				{#if errors.visibility}
-					<p class="field-error">{errors.visibility}</p>
-				{/if}
-			</div>
+			{/snippet}
+		</FormField>
 
-			<div class="modal-actions">
-				<button
-					type="button"
-					class="btn btn-secondary"
-					onclick={close}
-					disabled={saving}
-				>Cancel</button>
-				<button
-					type="submit"
-					class="btn btn-primary"
-					disabled={saving}
-				>{saving ? 'Saving…' : isEdit ? 'Save changes' : 'Add'}</button>
-			</div>
-		</form>
-	</div>
-{/if}
+		<FormErrorBanner {failure} shownFields={['url', 'description', 'visibility']} />
+		<div class="modal-actions">
+			<button type="button" class="btn btn-secondary" onclick={onClose} disabled={saving}>Cancel</button>
+			<button type="submit" class="btn" disabled={saving}>{saving ? 'Saving…' : media ? 'Save changes' : 'Add link'}</button>
+		</div>
+	</form>
+</Modal>
