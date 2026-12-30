@@ -27,7 +27,12 @@ Restart=always
 RestartSec=5
 StandardOutput=journal
 StandardError=journal
-MemoryMax=512M
+# Cleaning one large photo can take several hundred MB. Above MemoryHigh the
+# service is slowed down, above MemoryMax one worker is killed. OOMPolicy keeps
+# the other one answering while gunicorn replaces it.
+MemoryHigh=896M
+MemoryMax=1G
+OOMPolicy=continue
 CPUQuota=100%
 
 # Limits what the process can reach if it is taken over.
