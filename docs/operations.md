@@ -6,6 +6,8 @@ How the live site is deployed, backed up and restored.
 - [Deploy](#deploy)
 - [Go back to an earlier version](#go-back-to-an-earlier-version)
 - [Before and after the first deploy with this script](#before-and-after-the-first-deploy-with-this-script)
+- [After the first deploy: repair_data](#after-the-first-deploy-repair_data)
+- [Proxies in front of the site](#proxies-in-front-of-the-site)
 - [Backups](#backups)
 - [Restore](#restore)
 - [Secrets](#secrets)
@@ -33,6 +35,13 @@ How the live site is deployed, backed up and restored.
 `SCRIPT_NAME` in `backend/.env` must stay empty. nginx removes `/testimonies`
 before it passes a request on, and gunicorn reads the variable too: with a
 value it answers 500 to every request.
+
+`PG_HOST` must be set. Without it Django, the backup and a deploy stop, instead
+of reaching a database nobody meant.
+
+Pages rendered on the server get their data straight from gunicorn, at
+`INTERNAL_API_URL` in the frontend unit. They pass the visitor's address on, so
+that each visitor has their own rate limit.
 
 ## Deploy
 
@@ -111,14 +120,21 @@ sudo grep -nE '^ *SCRIPT_NAME *= *[^ ]' backend/.env
 # 3. Must print 1. If it prints 0, see "Secrets" below.
 sudo grep -c '^TESTIMONIALS_FERNET_KEY=.' backend/.env
 
-# 4. Settings that exist only in these files on the server are lost: compare.
+# 4. Must print 1. If it prints 0, add the line. The second command shows the
+#    address the running site uses.
+sudo grep -cE '^ *PG_HOST *= *[^ ]' backend/.env
+sudo ss -tnp | grep ':5432'
+
+# 5. The number of proxies: see "Proxies in front of the site". Do this now.
+
+# 6. Settings that exist only in these files on the server are lost: compare.
 sudo diff /etc/nginx/sites-available/rtv-cases scripts/nginx/rtv-cases
 systemctl cat rtv-cases-backend rtv-cases-frontend
 
-# 5. Must all exist. rsync and gpg are also used by the backup.
+# 7. Must all exist. rsync and gpg are also used by the backup.
 command -v git curl rsync flock ss nginx node pg_dump gpg
 
-# 6. The site and its previous frontend build.
+# 8. The site and its previous frontend build.
 sudo nginx -t; ls frontend/build/index.js; df -h /opt /var
 ```
 
@@ -138,6 +154,135 @@ sudo journalctl -u rtv-cases-db-backup -n 20 --no-pager
 ```
 
 In a browser: sign in, open a case with a photo, open the admin site, sign out.
+Then continue with the next section on the same day.
+
+## After the first deploy: repair_data
+
+Older versions left files where they do not belong. Until this command has run,
+**these stay open to anyone who has or guesses their address**, as they were
+before the deploy:
+
+- photos of unpublished cases, and of families who said no to a photo
+- public photos with the hidden data of the camera or phone, which can include
+  the place where they were taken
+
+The command moves each file to the folder its case, report and visibility allow,
+replaces public photos with cleaned copies, writes each country in one way, and
+corrects `&amp;` in texts. It also lists things only a person can decide: family links that
+contradict each other, and cases an old import may have merged or published by
+mistake.
+
+Run it only while the new version is live. The old code does not know it.
+
+1. Back up the database **and** the uploads. This one command does both. Check
+   that the journal says `database saved` and `uploads copied`:
+
+   ```bash
+   sudo systemctl start rtv-cases-db-backup.service
+   sudo journalctl -u rtv-cases-db-backup -n 10 --no-pager
+   ```
+
+2. See what it would do. This changes nothing. Always run it as `deploy`, the user of
+   the site: files written by another user could not be changed by the site
+   later.
+
+   ```bash
+   cd /opt/rtv-cases/backend
+   sudo -u deploy .venv/bin/python manage.py repair_data | tee /tmp/repair.txt
+   ```
+
+   Read the list. `MISSING on disk` means that the file was already lost. `too new to
+   judge` means a file from the last hour: it is looked at the next time.
+
+3. Make the changes, then look again. The second command should end with
+   `Would change: 0`:
+
+   ```bash
+   sudo -u deploy .venv/bin/python manage.py repair_data --apply
+   sudo -u deploy .venv/bin/python manage.py repair_data
+   ```
+
+4. Check the owner. Both commands must print nothing:
+
+   ```bash
+   sudo find media public_media sensitive_media ! -user deploy
+   sudo find public_media ! -perm -o=r
+   ```
+
+   If they print something: `sudo chown -R deploy: media public_media sensitive_media`
+   and `sudo chmod -R o+rX public_media`.
+
+5. Go through the *To review* parts with someone who knows the cases, then
+   delete `/tmp/repair.txt`.
+
+It can be stopped and run again at any time: what is right is left alone, and one
+bad file does not stop the others. Run it again when it reported a failure, the
+day after if files were too new, and after the site ran on an older version for a
+while.
+
+Browsers and proxies that already have an old photo may show it for up to seven
+days, the time the previous version allowed. From now on it is one hour.
+
+**Files that nothing uses** are not deleted. They are moved to
+`backend/sensitive_media/quarantine/`, with the date in the name. Nobody can open
+them through the site, and nothing deletes them automatically. When a family asks
+for a photo to be removed, look there too, in
+`backend/sensitive_media/originals/`, and in the [backup](#backups).
+
+**After `--rollback` to the version before**, the repaired files keep working. Only
+portraits that are not public show as a broken picture to the team until the new
+version is back; nothing becomes public again. Do not undo the repair for that.
+
+## Proxies in front of the site
+
+Each proxy adds the address it was called from to the header `X-Forwarded-For`.
+`TRUSTED_PROXY_COUNT` in `backend/.env` says how many of those are ours, so the site
+knows which entry is the visitor. Rate limits and the audit log use it.
+
+| In front of the site | `TRUSTED_PROXY_COUNT` |
+|---|---|
+| Caddy, then nginx | 2, the default |
+| Cloudflare, Caddy, then nginx | 3, see below |
+
+| Number | What happens |
+|---|---|
+| Too low | Everybody counts as one of our proxies. All visitors share one limit of 120 requests a minute, and the site refuses them when it is busy |
+| Too high | The same. In addition, a visitor who sends a forged header can choose the address that is written down, and avoid the limit |
+
+A forged header does not help when the number is right.
+
+To find it, look at the real header. This works with the old version too, so do
+it before the merge.
+
+1. Take a phone, switch Wi-Fi off, and find its address with a search for *what
+   is my IP*.
+2. On the server (`sudo apt-get install tcpdump` if it is missing). It prints this header only,
+   for one minute:
+
+   ```bash
+   sudo timeout 60 tcpdump -i lo -l -A 'tcp dst port 8040' 2>/dev/null \
+       | grep -i --line-buffered -o 'x-forwarded-for: .*'
+   ```
+
+3. Meanwhile open <https://cases.raisethevoices.org/testimonies/api/categories/> on
+   the phone. For example:
+
+   ```
+   X-Forwarded-For: 203.0.113.7, 10.1.1.5                  the phone is 2nd from the right: 2
+   X-Forwarded-For: 203.0.113.7, 198.51.100.9, 10.1.1.5    the phone is 3rd from the right: 3
+   ```
+
+   The number is the place of the phone's address, counted from the right.
+
+4. If it is not 2, write it in `backend/.env` before the merge:
+   `TRUSTED_PROXY_COUNT=3`. After the deploy, restart with
+   `sudo systemctl restart rtv-cases-backend` whenever you change it.
+
+**If the phone's address is not in the line at all**, a proxy threw it away, and no
+number is right. Caddy does this behind Cloudflare until its option
+`trusted_proxies` lists the addresses of Cloudflare. Fix that first.
+
+If someone adds or removes a proxy later, repeat this.
 
 ## Backups
 
