@@ -1,410 +1,428 @@
 """
-Import legacy data from the old Raise the Voices 'testimony' database
-into the new testimonies_world schema.
+Import legacy data from the old Raise the Voices 'testimony' database.
 
 Usage:
-    python manage.py import_legacy [--dry-run]
+    python manage.py import_legacy --legacy-dbname testimony --dry-run
 
-Connects read-only to the 'testimony' database on VM 100 and imports:
-- victims → Person
-- victim_translations (English) → Person fields (summary, medical, etc.)
-- incidents + incident_translations → Report
-- reports (old 1:1 reporter metadata) → merged into Report
-- victim_media + incident_media → Media
+What becomes what:
+- victims + English victim_translations → Person
+- incidents + English incident_translations → Report
+- victim_media, incident_media, victims.profile_image_url → Media
+- reports (reporter details, one per victim) → fields of that victim's Reports
+
+Rules:
+- Every victim, incident and media row becomes its own record. Nobody is
+  merged; people sharing a name and country are listed for a person to review.
+- Everything happens in one transaction: it all succeeds or nothing is kept.
+- Only what the legacy site had published becomes public.
+- Legacy values are never interpreted. Whatever has no exact equivalent, or
+  does not fit its column, is kept word for word in the private medical_notes.
 
 Does NOT import: old users, soft-deleted records, non-English translations.
 """
 
-import psycopg2
-from django.conf import settings
-from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+import os
+from collections import defaultdict
+from datetime import datetime
 
+import psycopg2
+from django.contrib.auth import get_user_model
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+from psycopg2.extras import RealDictCursor
+
+from cases.countries import normalize_country
 from cases.models import CaseCategory, Media, Person, Report
 
-User = get_user_model()
+NAME_MISSING = 'Name not recorded'
+NARRATIVE_MISSING = '(No narrative provided in legacy data)'
 
-# Old status values → new status choices
-STATUS_MAP = {
-    'All': 'unknown',
-    'abused': 'rights_restricted',
-    'injured': 'detained',
-}
-
-# Old health_status → new medical_status
-MEDICAL_MAP = {
-    'All': 'unknown',
-    'current': 'healthy',
-    'health': 'health_concerns',
-}
-
-# Media tag → (media_type, visibility)
+# Media tag → (media_type, visibility when the case itself is public)
 MEDIA_TAG_MAP = {
     'documents': ('document', 'restricted'),
     'victim_external': ('link', 'public'),
     'incidents': ('photo', 'public'),
     'incidents_external': ('link', 'public'),
 }
+UNKNOWN_MEDIA_TAG = ('link', 'restricted')
+
+QUERIES = {
+    'victims': """
+        SELECT id, name, legal_name, aliases, country, current_status, gender,
+               place_of_birth, date_of_birth, last_seen_date, last_seen_place,
+               profile_image_url
+        FROM victims WHERE deleted_at IS NULL ORDER BY id
+    """,
+    'victim_translations': """
+        SELECT victim_id, about_the_victim, health_status, health_issues,
+               nationality, profession, additional_information, languages_spoken
+        FROM victim_translations
+        WHERE language = 'en' AND deleted_at IS NULL ORDER BY victim_id
+    """,
+    'incidents': """
+        SELECT id, victim_id, date_of_incident, location, is_disappearance
+        FROM incidents WHERE deleted_at IS NULL ORDER BY victim_id, id
+    """,
+    'incident_translations': """
+        SELECT incident_id, narrative_of_incident, current_status_summary
+        FROM incident_translations
+        WHERE language = 'en' AND deleted_at IS NULL ORDER BY incident_id
+    """,
+    'reports': """
+        SELECT victim_id, name_of_reporter, email_of_reporter, discovery,
+               is_direct_testimony, state
+        FROM reports WHERE deleted_at IS NULL ORDER BY victim_id
+    """,
+    'incident_media': """
+        SELECT incident_id, media_url, tag, date_of_media
+        FROM incident_media WHERE deleted_at IS NULL
+        ORDER BY incident_id, date_of_media, media_url
+    """,
+    'victim_media': """
+        SELECT victim_id, media_url, tag, date_of_media
+        FROM victim_media WHERE deleted_at IS NULL
+        ORDER BY victim_id, date_of_media, media_url
+    """,
+}
+
+
+def text(value):
+    return '' if value is None else str(value).strip()
+
+
+def as_date(value):
+    return value.date() if isinstance(value, datetime) else value
+
+
+def joined(rows, column, separator='\n\n'):
+    """The distinct non-empty values of one column, normally just one."""
+    return separator.join(dict.fromkeys(filter(None, (text(row[column]) for row in rows))))
+
+
+def exact_choice(choices, raw):
+    """The choice with exactly this value, else None. No guessing."""
+    return raw.lower() if raw.lower() in choices.values else None
+
+
+class Notes:
+    """Private, labelled lines for whatever has no safe public place."""
+
+    def __init__(self, first=''):
+        self.lines = [first] if first else []
+
+    def add(self, label, value):
+        if value:
+            self.lines.append(f'[Legacy] {label}: {value}')
+
+    def fit(self, model, field, value, label):
+        """Shorten a value to its column; the full text goes to the notes."""
+        limit = model._meta.get_field(field).max_length
+        if len(value) <= limit:
+            return value
+        self.add(f'{label} (full text)', value)
+        return value[:limit - 3] + '...'
+
+    def __str__(self):
+        return '\n\n'.join(self.lines)
 
 
 class Command(BaseCommand):
-    help = 'Import legacy data from the old testimony database'
+    help = (
+        'Import legacy data from the old testimony database, which is only read. '
+        'Connection settings that are not given follow the PostgreSQL client '
+        'defaults (PGHOST, PGPORT, PGDATABASE, PGUSER, ~/.pgpass). There is no '
+        'password option, because command lines are visible to other users of the '
+        'server: put the password in PGPASSWORD or in a pgpass file.'
+    )
 
     def add_arguments(self, parser):
         parser.add_argument(
-            '--dry-run',
-            action='store_true',
-            help='Show what would be imported without writing to the database',
+            '--dry-run', action='store_true',
+            help='Do the whole import, report the result, then undo it',
         )
         parser.add_argument(
-            '--legacy-user', default='cobox',
-            help='Legacy database user (default: cobox)',
+            '--allow-existing', action='store_true',
+            help='Import even though the database already has persons. Nothing is '
+                 'matched against them, so this may create duplicates; importing '
+                 'the same legacy data twice duplicates all of it.',
         )
-        parser.add_argument(
-            '--legacy-password', default='',
-            help='Legacy database password (reads from pgpass if empty)',
-        )
+        parser.add_argument('--legacy-host', help='Legacy database host')
+        parser.add_argument('--legacy-port', help='Legacy database port')
+        parser.add_argument('--legacy-dbname', help='Legacy database name')
+        parser.add_argument('--legacy-user', help='Legacy database user')
+        parser.add_argument('--passfile', help='pgpass file to use instead of ~/.pgpass')
 
     def handle(self, *args, **options):
-        dry_run = options['dry_run']
+        self.user = get_user_model().objects.filter(is_superuser=True).order_by('pk').first()
+        if not self.user:
+            raise CommandError('No superuser found. Create one first.')
+        self.check_empty(options)
 
-        # Get or create admin user for created_by
-        admin_user = User.objects.filter(is_superuser=True).first()
-        if not admin_user:
-            self.stderr.write('No superuser found. Create one first.')
-            return
+        self.stats = {'persons': 0, 'published': 0, 'reports': 0, 'media': 0}
+        self.skipped = []
+        self.namesakes = defaultdict(list)
 
-        # Ensure categories exist
-        disappearance_cat, _ = CaseCategory.objects.get_or_create(
+        rows = self.read_legacy(options)
+        with transaction.atomic():
+            self.check_empty(options)
+            self.import_all(rows)
+            if options['dry_run']:
+                transaction.set_rollback(True)
+        self.print_summary(options['dry_run'])
+
+    def check_empty(self, options):
+        if not options['allow_existing'] and Person.objects.exists():
+            raise CommandError(
+                'The database already has persons, so this import may have been run '
+                'before. Nothing was imported. Use --allow-existing to import anyway; '
+                'that may create duplicates.')
+
+    def read_legacy(self, options):
+        settings = {
+            'host': options['legacy_host'],
+            'port': options['legacy_port'],
+            'dbname': options['legacy_dbname'],
+            'user': options['legacy_user'],
+            'passfile': options['passfile'],
+        }
+        # PostgreSQL silently ignores a missing file; a typo should be visible.
+        if options['passfile'] and not os.path.isfile(options['passfile']):
+            raise CommandError(f'Password file not found: {options["passfile"]}')
+        try:
+            conn = psycopg2.connect(**{k: v for k, v in settings.items() if v} or {'dsn': ''})
+            try:
+                # Read only, and all tables as they were at one moment
+                conn.set_session(isolation_level='REPEATABLE READ', readonly=True)
+                with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                    rows = {}
+                    for table, sql in QUERIES.items():
+                        cursor.execute(sql)
+                        rows[table] = cursor.fetchall()
+                    return rows
+            finally:
+                conn.close()
+        except psycopg2.Error as error:
+            raise CommandError(f'Could not read the legacy database: {error}') from error
+
+    def import_all(self, rows):
+        self.disappearance, _ = CaseCategory.objects.get_or_create(
             name='Enforced disappearance',
             defaults={'description': 'Enforced disappearance by state or non-state actors'},
         )
-        detention_cat, _ = CaseCategory.objects.get_or_create(
-            name='Arbitrary detention',
-            defaults={'description': 'Detention without due process'},
-        )
-        rights_cat, _ = CaseCategory.objects.get_or_create(
-            name='Rights restricted',
-            defaults={'description': 'Fundamental rights restricted by state action'},
-        )
+        for person in Person.objects.only('name', 'country'):
+            self.remember_name(person, 'already in the database')
 
-        # Connect to legacy database (read-only) using cobox admin credentials
-        connect_kwargs = {
-            'host': settings.DATABASES['default']['HOST'],
-            'port': settings.DATABASES['default']['PORT'],
-            'dbname': 'testimony',
-            'user': options['legacy_user'],
+        victims, incidents = rows['victims'], rows['incidents']
+        victim_ids = {row['id'] for row in victims}
+        incident_ids = {row['id'] for row in incidents if row['victim_id'] in victim_ids}
+        by_victim = {
+            table: self.group(table, rows[table], 'victim_id', victim_ids)
+            for table in ('victim_translations', 'reports', 'incidents', 'victim_media')
         }
-        if options['legacy_password']:
-            connect_kwargs['password'] = options['legacy_password']
-        else:
-            # Use pgpass
-            connect_kwargs['passfile'] = '/home/golda/.pgpass'
-
-        legacy_conn = psycopg2.connect(**connect_kwargs)
-        legacy_conn.set_session(readonly=True)
-        cur = legacy_conn.cursor()
-
-        # Track old_id → new Person for linking
-        id_map = {}
-        stats = {
-            'persons': 0,
-            'reports': 0,
-            'media': 0,
-            'skipped': 0,
+        by_incident = {
+            table: self.group(table, rows[table], 'incident_id', incident_ids)
+            for table in ('incident_translations', 'incident_media')
         }
 
-        # --- VICTIMS → PERSON ---
-        cur.execute("""
-            SELECT v.id, v.name, v.legal_name, v.aliases, v.country,
-                   v.current_status, v.gender, v.place_of_birth,
-                   v.date_of_birth, v.last_seen_date, v.last_seen_place,
-                   v.profile_image_url, v.created_at,
-                   vt.about_the_victim, vt.health_status, vt.health_issues,
-                   vt.nationality, vt.profession, vt.additional_information,
-                   vt.languages_spoken
-            FROM victims v
-            LEFT JOIN victim_translations vt
-                ON vt.victim_id = v.id AND vt.language = 'en' AND vt.deleted_at IS NULL
-            WHERE v.deleted_at IS NULL
-            ORDER BY v.id
-        """)
-        victims = cur.fetchall()
+        for victim in victims:
+            old_id = victim['id']
+            reporter = by_victim['reports'][old_id]
+            # Without a legacy report, or with contradicting ones, stay private.
+            is_public = bool(reporter) and all(r['state'] == 'published' for r in reporter)
 
-        self.stdout.write(f'Found {len(victims)} active victims to import')
+            person, notes = self.create_person(
+                victim, by_victim['victim_translations'][old_id], is_public)
+            for incident in by_victim['incidents'][old_id]:
+                self.create_report(
+                    person, notes, incident, reporter,
+                    by_incident['incident_translations'][incident['id']],
+                    by_incident['incident_media'][incident['id']], is_public)
+            if not by_victim['incidents'][old_id]:
+                # No report to put these on
+                notes.add('reporter name', joined(reporter, 'name_of_reporter'))
+                notes.add('reporter contact', joined(reporter, 'email_of_reporter'))
+                notes.add('source discovery', joined(reporter, 'discovery'))
 
-        for row in victims:
-            (old_id, name, legal_name, aliases, country,
-             current_status, gender, place_of_birth,
-             date_of_birth, last_seen_date, last_seen_place,
-             profile_image_url, created_at,
-             about_the_victim, health_status, health_issues,
-             nationality, profession, additional_info,
-             languages_spoken) = row
+            if text(victim['profile_image_url']):
+                self.create_media(
+                    person, None, notes, f'profile image of victim {old_id}',
+                    victim['profile_image_url'], 'photo', 'public' if is_public else 'restricted',
+                    'Profile image (imported)')
+            for row in by_victim['victim_media'][old_id]:
+                self.create_tagged_media(
+                    person, None, notes, row, f'victim_media row of victim {old_id}',
+                    'Imported from legacy victim media', is_public)
 
-            # Check if already imported (by name + country)
-            if Person.objects.filter(name__iexact=name.strip(), country=country).exists():
-                self.stdout.write(f'  SKIP (exists): {name} ({country})')
-                stats['skipped'] += 1
-                existing = Person.objects.filter(
-                    name__iexact=name.strip(), country=country
-                ).first()
-                id_map[old_id] = existing
-                continue
+            person.medical_notes = str(notes)
+            person.save(update_fields=['medical_notes'])
+            self.stdout.write(f'  Legacy victim {old_id}: imported as Person #{person.pk}')
 
-            # Build summary narrative from translations
-            parts = []
-            if about_the_victim:
-                parts.append(about_the_victim.strip())
-            if profession:
-                parts.append(f'Profession: {profession.strip()}')
-            if languages_spoken:
-                parts.append(f'Languages spoken: {languages_spoken.strip()}')
-            if additional_info:
-                parts.append(additional_info.strip())
-            if place_of_birth:
-                parts.append(f'Place of birth: {place_of_birth.strip()}')
+    def group(self, table, rows, key, imported_ids):
+        """Rows by the record they belong to; rows without one are reported."""
+        grouped = defaultdict(list)
+        for row in rows:
+            if row[key] in imported_ids:
+                grouped[row[key]].append(row)
+            else:
+                own_id = f' {row["id"]}' if 'id' in row else ''
+                self.skipped.append(
+                    f'{table} row{own_id}: its {key} {row[key]} was not imported')
+        return grouped
 
-            mapped_status = STATUS_MAP.get(current_status, 'unknown')
-            mapped_medical = MEDICAL_MAP.get(health_status, 'unknown') if health_status else 'unknown'
-            mapped_gender = gender if gender in ('M', 'F') else None
+    def remember_name(self, person, origin):
+        name = ' '.join(person.name.split()).casefold()
+        if name and person.name != NAME_MISSING:
+            self.namesakes[name, normalize_country(person.country)].append((person, origin))
 
-            dob = date_of_birth.date() if date_of_birth else None
-            last_known = last_seen_date.date() if last_seen_date else None
+    def create_person(self, victim, translations, is_public):
+        notes = Notes(joined(translations, 'health_issues'))
 
-            # Truncate long CharFields, move overflow to summary
-            rough_loc = (last_seen_place or '').strip()
-            if len(rough_loc) > 255:
-                parts.append(f'Last seen location detail: {rough_loc}')
-                rough_loc = rough_loc[:252] + '...'
-            legal = (legal_name or '')[:255]
-            alias = (aliases or '')[:255]
+        raw_health = joined(translations, 'health_status', ', ')
+        medical_status = exact_choice(Person.MedicalStatus, raw_health)
+        if not medical_status:
+            notes.add('health status', raw_health)
+        raw_status = text(victim['current_status'])
+        current_status = exact_choice(Person.Status, raw_status)
+        if not current_status:
+            notes.add('current status', raw_status)
+        gender = text(victim['gender'])
+        if gender not in Person.Gender.values:
+            notes.add('gender', gender)
+            gender = ''
+        notes.add('nationality', joined(translations, 'nationality', ', '))
+        # Free text that can hold an address, and Person has no field for it
+        notes.add('place of birth', text(victim['place_of_birth']))
 
-            summary = '\n\n'.join(parts)
+        name = text(victim['name'])
+        if name.islower() or name.isupper():
+            name = name.title()
+        if not name:
+            notes.add('name', 'missing')
+        country = text(victim['country'])
+        if not country:
+            notes.add('country', 'missing')
 
-            if dry_run:
-                self.stdout.write(
-                    f'  [DRY RUN] Would create Person: {name} ({country}) '
-                    f'status={mapped_status} medical={mapped_medical}'
-                )
-                stats['persons'] += 1
-                continue
+        profession = joined(translations, 'profession', ', ')
+        languages = joined(translations, 'languages_spoken', ', ')
+        summary = [
+            joined(translations, 'about_the_victim'),
+            f'Profession: {profession}' if profession else '',
+            f'Languages spoken: {languages}' if languages else '',
+            joined(translations, 'additional_information'),
+        ]
 
-            person = Person.objects.create(
-                name=name.strip().title(),
-                legal_name=legal,
-                aliases=alias,
-                country=country,
-                current_status=mapped_status,
-                medical_status=mapped_medical,
-                medical_notes=health_issues or '',
-                gender=mapped_gender or '',
-                date_of_birth=dob,
-                last_known_date=last_known,
-                rough_location=rough_loc,
-                summary_narrative=summary,
-                ethnicity=nationality or '',
-                is_published=True,
-                created_by=admin_user,
-            )
+        person = Person.objects.create(
+            name=notes.fit(Person, 'name', name, 'name') or NAME_MISSING,
+            legal_name=notes.fit(
+                Person, 'legal_name', text(victim['legal_name']), 'legal name'),
+            aliases=notes.fit(Person, 'aliases', text(victim['aliases']), 'aliases'),
+            country=notes.fit(Person, 'country', country, 'country'),
+            current_status=current_status or Person.Status.UNKNOWN,
+            medical_status=medical_status or Person.MedicalStatus.UNKNOWN,
+            gender=gender,
+            date_of_birth=as_date(victim['date_of_birth']),
+            last_known_date=as_date(victim['last_seen_date']),
+            precise_location=notes.fit(
+                Person, 'precise_location', text(victim['last_seen_place']), 'last seen place'),
+            summary_narrative='\n\n'.join(filter(None, summary)),
+            is_published=is_public,
+            created_by=self.user,
+        )
+        self.stats['persons'] += 1
+        self.stats['published'] += is_public
+        self.remember_name(person, f'legacy victim {victim["id"]}')
+        return person, notes
 
-            if mapped_status == 'detained':
-                person.categories.add(detention_cat)
-            if mapped_status == 'rights_restricted':
-                person.categories.add(rights_cat)
+    def create_report(self, person, notes, incident, reporter, translations, media, is_public):
+        where = f'incident {incident["id"]}'
+        narrative = joined(translations, 'narrative_of_incident')
+        status_summary = joined(translations, 'current_status_summary')
+        if status_summary:
+            narrative = f'{narrative}\n\nCurrent status summary: {status_summary}'.strip()
 
-            if profile_image_url:
-                Media.objects.create(
-                    person=person,
-                    url=profile_image_url,
-                    media_type='photo',
-                    visibility='public',
-                    description='Profile image (imported)',
-                    uploaded_by=admin_user,
-                )
-                stats['media'] += 1
+        direct = [row['is_direct_testimony'] for row in reporter]
+        if not direct or None in direct:
+            notes.add(f'{where}, direct testimony', 'not recorded')
 
-            id_map[old_id] = person
-            stats['persons'] += 1
-            self.stdout.write(f'  Created Person #{person.id}: {person.name} ({country})')
+        report = Report.objects.create(
+            person=person,
+            source_type='firsthand' if direct and all(direct) else 'secondhand',
+            source_attribution=notes.fit(
+                Report, 'source_attribution', joined(reporter, 'discovery'),
+                f'{where}, source discovery'),
+            reporter_name=notes.fit(
+                Report, 'reporter_name', joined(reporter, 'name_of_reporter', ', '),
+                f'{where}, reporter name'),
+            reporter_contact=joined(reporter, 'email_of_reporter', ', '),
+            date_start=as_date(incident['date_of_incident']),
+            precise_location=notes.fit(
+                Report, 'precise_location', text(incident['location']), f'{where}, location'),
+            narrative=narrative or NARRATIVE_MISSING,
+            is_private=not is_public,
+            created_by=self.user,
+        )
+        self.stats['reports'] += 1
+        if incident['is_disappearance']:
+            person.categories.add(self.disappearance)
+        for row in media:
+            self.create_tagged_media(
+                person, report, notes, row, f'incident_media row of {where}',
+                'Imported from legacy incident media', is_public)
 
-        # --- INCIDENTS + INCIDENT_TRANSLATIONS → REPORT ---
-        cur.execute("""
-            SELECT i.id, i.victim_id, i.date_of_incident, i.location,
-                   i.is_disappearance, i.created_at,
-                   it.narrative_of_incident, it.current_status_summary
-            FROM incidents i
-            LEFT JOIN incident_translations it
-                ON it.incident_id = i.id AND it.language = 'en' AND it.deleted_at IS NULL
-            WHERE i.deleted_at IS NULL
-            ORDER BY i.victim_id, i.id
-        """)
-        incidents = cur.fetchall()
+    def create_tagged_media(self, person, report, notes, row, where, description, is_public):
+        tag = text(row['tag'])
+        media_type, visibility = MEDIA_TAG_MAP.get(tag, UNKNOWN_MEDIA_TAG)
+        if tag not in MEDIA_TAG_MAP:
+            notes.add(f'{where}, unknown tag', tag)
+        if not is_public:
+            visibility = 'restricted'
+        if row['date_of_media']:
+            description += f' ({as_date(row["date_of_media"])})'
+        self.create_media(
+            person, report, notes, where, row['media_url'], media_type, visibility, description)
 
-        # Get old reports table for reporter metadata (1:1 with victim)
-        cur.execute("""
-            SELECT victim_id, name_of_reporter, email_of_reporter,
-                   discovery, is_direct_testimony, state
-            FROM reports
-            WHERE deleted_at IS NULL
-        """)
-        reporter_meta = {}
-        for rrow in cur.fetchall():
-            reporter_meta[rrow[0]] = {
-                'reporter_name': rrow[1] or '',
-                'reporter_contact': rrow[2] or '',
-                'source_attribution': rrow[3] or '',
-                'is_direct': rrow[4],
-                'state': rrow[5],
-            }
+    def create_media(
+            self, person, report, notes, where, url, media_type, visibility, description):
+        url = text(url)
+        problem = None
+        if not url:
+            problem = 'no URL'
+        elif len(url) > Media._meta.get_field('url').max_length:
+            problem = 'the URL is too long; kept in the medical notes'
+        elif not url.lower().startswith(('http://', 'https://')):
+            problem = 'not a web address; kept in the medical notes'
+        if problem:
+            # A shortened or broken link is useless, so there is no record for it.
+            notes.add(f'{where}, address', url)
+            self.skipped.append(f'{where}: {problem}')
+            return
+        Media.objects.create(
+            person=person, report=report, url=url, media_type=media_type,
+            visibility=visibility, description=description, uploaded_by=self.user)
+        self.stats['media'] += 1
 
-        self.stdout.write(f'\nFound {len(incidents)} incidents to import as reports')
+    def print_summary(self, dry_run):
+        duplicates = [group for group in self.namesakes.values()
+                      if len(group) > 1 and any(o.startswith('legacy') for _, o in group)]
+        if duplicates:
+            self.stdout.write(
+                '\nPossible duplicates (same name and country). Nothing was merged; '
+                'please review:')
+            for group in duplicates:
+                people = '; '.join(f'Person #{person.pk}, {origin}' for person, origin in group)
+                self.stdout.write(f'  {group[0][0]}: {people}')
+        if self.skipped:
+            self.stdout.write('\nSkipped rows:')
+            for line in self.skipped:
+                self.stdout.write(f'  {line}')
 
-        for row in incidents:
-            (inc_id, victim_id, date_of_incident, location,
-             is_disappearance, inc_created_at,
-             narrative, status_summary) = row
-
-            person = id_map.get(victim_id)
-            if not person:
-                self.stdout.write(f'  SKIP incident {inc_id}: no person for victim_id={victim_id}')
-                continue
-
-            # Skip if report already exists for this person with same date
-            if date_of_incident and Report.objects.filter(
-                person=person, date_start=date_of_incident.date()
-            ).exists():
-                self.stdout.write(f'  SKIP report (exists): {person.name} {date_of_incident.date()}')
-                continue
-
-            narrative_text = narrative or ''
-            if status_summary:
-                narrative_text += f'\n\nCurrent status summary: {status_summary}'
-            narrative_text = narrative_text.strip()
-
-            if not narrative_text:
-                narrative_text = '(No narrative provided in legacy data)'
-
-            meta = reporter_meta.get(victim_id, {})
-            source_type = 'firsthand' if meta.get('is_direct') else 'secondhand'
-            is_private = meta.get('state') != 'published'
-
-            # Truncate source_attribution (discovery), move overflow to narrative
-            source_attr = (meta.get('source_attribution', '') or '').strip()
-            if len(source_attr) > 500:
-                narrative_text += f'\n\nSource discovery: {source_attr}'
-                source_attr = source_attr[:497] + '...'
-
-            # Truncate report location if needed
-            report_loc = (location or '').strip()
-            if len(report_loc) > 255:
-                narrative_text += f'\n\nDetailed location: {report_loc}'
-                report_loc = report_loc[:252] + '...'
-
-            report_date = date_of_incident.date() if date_of_incident else None
-
-            if dry_run:
-                self.stdout.write(
-                    f'  [DRY RUN] Would create Report for {person.name}: '
-                    f'{narrative_text[:60]}...'
-                )
-                stats['reports'] += 1
-                continue
-
-            report = Report.objects.create(
-                person=person,
-                source_type=source_type,
-                source_attribution=source_attr,
-                reporter_name=(meta.get('reporter_name', '') or '')[:255],
-                reporter_contact=(meta.get('reporter_contact', '') or '')[:500],
-                date_start=report_date,
-                rough_location=report_loc,
-                narrative=narrative_text,
-                is_private=is_private,
-                created_by=admin_user,
-            )
-
-            if is_disappearance and not person.categories.filter(
-                id=disappearance_cat.id
-            ).exists():
-                person.categories.add(disappearance_cat)
-
-            stats['reports'] += 1
-            self.stdout.write(f'  Created Report #{report.id} for {person.name}')
-
-            # --- INCIDENT_MEDIA → MEDIA (linked to report) ---
-            cur2 = legacy_conn.cursor()
-            cur2.execute("""
-                SELECT media_url, tag, date_of_media
-                FROM incident_media
-                WHERE incident_id = %s AND deleted_at IS NULL
-            """, (inc_id,))
-            for mrow in cur2.fetchall():
-                media_url, tag, date_of_media = mrow
-                mtype, vis = MEDIA_TAG_MAP.get(tag, ('link', 'public'))
-                desc = 'Imported from legacy incident media'
-                if date_of_media:
-                    desc += f' ({date_of_media.date()})'
-
-                Media.objects.create(
-                    person=person,
-                    report=report,
-                    url=media_url,
-                    media_type=mtype,
-                    visibility=vis,
-                    description=desc,
-                    uploaded_by=admin_user,
-                )
-                stats['media'] += 1
-            cur2.close()
-
-        # --- VICTIM_MEDIA → MEDIA (linked to person only) ---
-        cur.execute("""
-            SELECT victim_id, media_url, tag, date_of_media
-            FROM victim_media
-            WHERE deleted_at IS NULL
-            ORDER BY victim_id
-        """)
-        victim_media_rows = cur.fetchall()
-        self.stdout.write(f'\nFound {len(victim_media_rows)} victim media to import')
-
-        for mrow in victim_media_rows:
-            victim_id, media_url, tag, date_of_media = mrow
-            person = id_map.get(victim_id)
-            if not person:
-                continue
-
-            if Media.objects.filter(person=person, url=media_url).exists():
-                continue
-
-            mtype, vis = MEDIA_TAG_MAP.get(tag, ('link', 'public'))
-            desc = 'Imported from legacy victim media'
-            if date_of_media:
-                desc += f' ({date_of_media.date()})'
-
-            if dry_run:
-                self.stdout.write(f'  [DRY RUN] Would create Media: {media_url[:60]}')
-                stats['media'] += 1
-                continue
-
-            Media.objects.create(
-                person=person,
-                url=media_url,
-                media_type=mtype,
-                visibility=vis,
-                description=desc,
-                uploaded_by=admin_user,
-            )
-            stats['media'] += 1
-
-        cur.close()
-        legacy_conn.close()
-
-        # Summary
-        self.stdout.write('\n' + '=' * 50)
-        prefix = '[DRY RUN] ' if dry_run else ''
-        self.stdout.write(f'{prefix}Import complete:')
-        self.stdout.write(f'  Persons created: {stats["persons"]}')
-        self.stdout.write(f'  Persons skipped (already exist): {stats["skipped"]}')
-        self.stdout.write(f'  Reports created: {stats["reports"]}')
-        self.stdout.write(f'  Media created: {stats["media"]}')
+        self.stdout.write('')
+        self.stdout.write(
+            'Dry run complete, nothing was saved (Person numbers above are not real). '
+            'The import would create:' if dry_run else 'Import complete:')
+        self.stdout.write(f'  Persons: {self.stats["persons"]} '
+                          f'({self.stats["published"]} published)')
+        self.stdout.write(f'  Reports: {self.stats["reports"]}')
+        self.stdout.write(f'  Media: {self.stats["media"]}')
+        self.stdout.write(f'  Skipped rows: {len(self.skipped)}')
+        self.stdout.write(f'  Possible duplicate groups: {len(duplicates)}')
