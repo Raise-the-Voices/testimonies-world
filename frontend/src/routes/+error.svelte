@@ -1,28 +1,12 @@
 <!--
-  Top-level SvelteKit error boundary. Catches anything a child
-  load() / +layout.ts / server route throws and renders an
-  ErrorCard with retry + back actions instead of SvelteKit's
-  bare default page.
-
-  Why this exists:
-    - SSR failures (e.g. backend 502 / 5xx cascading into the
-      layout session load) previously surfaced as a plain
-      "500 Internal Error" page with no recovery path.
-    - On the demo VM we saw the SvelteKit Node upstream
-      intermittently 502; nginx shows a hard error and the
-      user's only recourse was a hard refresh.
-    - With this page, SSR failures render a styled card with
-      "Try again" (re-runs the load chain) and "Back to home"
-      (escape hatch). Even when the server is down the page
-      never presents an unwinnable error state.
+  Shown for every page that fails to load: a 404 says so, a server failure can
+  be tried again, and both offer a way out.
 -->
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { base } from '$app/paths';
 	import { invalidateAll } from '$app/navigation';
 	import ErrorCard from '$lib/ErrorCard.svelte';
-
-	let { error }: { error: { message?: string } } = $props();
 
 	// SvelteKit attaches a `status` to the page store on error.
 	// 5xx → likely transient (retry makes sense). 4xx → unlikely to
@@ -49,11 +33,16 @@
 				: 'generic'
 	);
 
-	const message = $derived(
-		error?.message
-			? `The page hit an unexpected error: ${error.message}.`
-			: 'The page hit an unexpected error.'
-	);
+	// Our own load functions explain themselves; "Not Found" is SvelteKit's.
+	const message = $derived.by(() => {
+		const given = $page.error?.message;
+		if (status === 404) {
+			return given && !given.startsWith('Not')
+				? given
+				: 'The address may be wrong, or the page may have moved.';
+		}
+		return given ?? 'The page hit an unexpected error.';
+	});
 
 	function retry() {
 		// Re-run the chain. invalidateAll re-runs every load function

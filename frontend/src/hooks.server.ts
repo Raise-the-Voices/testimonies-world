@@ -33,7 +33,10 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
-	const response = await resolve(event);
+	const response = await resolve(event, {
+		// The API client reads this header of an error answer.
+		filterSerializedResponseHeaders: (name) => name === 'content-type',
+	});
 	for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
 	if (response.headers.get('content-type')?.startsWith('text/html')) {
 		// A page made for someone signed in is kept nowhere, so Back after
