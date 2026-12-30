@@ -1,458 +1,255 @@
-<!--
-	TestimonialForm — shared form body for create + edit flows.
-
-	Extracted from /testimonials/new/+page.svelte so the edit route
-	(/testimonials/[id]/edit) can reuse the exact same validation,
-	sanitization, and submit lifecycle. Two modes:
-
-	  - `mode="create"` — POSTs testimonialsCreate(), optionally
-	    transitions draft → under_review via testimonialsSubmitCreate.
-	    After a successful create the form resets to a fresh blank
-	    entry (the create flow's "save another" affordance).
-	  - `mode="edit"`   — PATCHes testimonialsUpdate(id, body). Only
-	    callable on rows where the current viewer can edit (the
-	    backend's CanEditOwnOrReview gate). Published/archived rows
-	    are immutable from the volunteer side — the edit page should
-	    never reach this component for them; if it does, the server
-	    will 403.
-
-	The component is the single source of truth for the testimonial
-	field set — adding / renaming a field happens here, not in two
-	places.
--->
+<!-- Write a new testimonial, or change one (`testimonial` given). -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
-	import Icon from '$lib/Icon.svelte';
-	import { extractCreatedId } from '$lib/api/drfCompat';
+	import { goto } from '$app/navigation';
+	import { allPages } from '$lib/allPages';
 	import {
 		testimonialsCreate,
+		testimonialsList,
+		testimonialsPartialUpdate,
 		testimonialsSubmitCreate,
-		testimonialsUpdate,
 	} from '$lib/api/generated/endpoints';
-	import { user } from '$lib/session';
-	import { focusFirstFormError } from '$lib/formFocus';
-	import type { User } from '$lib/types';
 	import type { TestimonialWriteRequest } from '$lib/api/generated/endpoints.schemas';
+	import { createOnce } from '$lib/createOnce';
+	import { describeFailure, invalidForm, type FormFailure } from '$lib/formError';
+	import FormErrorBanner from '$lib/FormErrorBanner.svelte';
+	import FormField from '$lib/FormField.svelte';
+	import { focusFirstInvalid } from '$lib/formFocus';
+	import Icon from '$lib/Icon.svelte';
 	import PersonPicker from '$lib/PersonPicker.svelte';
-	import {
-		newTestimonialSchema,
-		zodToFieldErrors,
-		type NewTestimonialInput,
-	} from '$lib/schemas/testimonialForm';
-	import type { TestimonialPublic } from '$lib/api/generated/endpoints.schemas';
-
-	type Mode = 'create' | 'edit';
-	type TestimonialWriteRequestWithExtras = TestimonialWriteRequest & {
-		incident_date_precision?: 'exact' | 'approximate' | 'unknown';
-		incident_types?: string[];
-	};
-
-	// Widen TestimonialPublic with the Internal-only fields the edit
-	// form needs (source_visibility / location_visibility / status).
-	// Anonymous GETs won't reach the edit page (it requires owning
-	// the row, which is auth-gated), but the widen is safe either way.
-	type EditableTestimonial = TestimonialPublic & {
-		readonly status?: string;
-		readonly source_visibility?: string;
-		readonly location_visibility?: string;
-	};
+	import { testimonialProblems } from '$lib/schemas/testimonialForm';
+	import type { Testimonial } from '$lib/testimonials';
+	import { showToast } from '$lib/toast';
+	import { warnBeforeLeaving } from '$lib/unsavedChanges';
 
 	interface Props {
-		mode: Mode;
-		/** Required when mode='edit' — the row to PATCH. */
-		testimonial?: EditableTestimonial | null;
-		/** SSR-hydrated current user (from +layout.svelte). */
-		pageUser?: User | null;
-		/** anonHref for the sign-in CTA when not authenticated. */
-		anonHref?: string | null;
+		testimonial?: Testimonial;
+		/** Only advocates and admins may name a source publicly. */
+		canNameSource: boolean;
 	}
+	let { testimonial, canNameSource }: Props = $props();
 
-	let { mode, testimonial = null, pageUser = null, anonHref }: Props = $props();
+	const initial = untrack(() => ({
+		title: testimonial?.title ?? '',
+		country: testimonial?.country ?? '',
+		region: testimonial?.region ?? '',
+		incident_date: testimonial?.incident_date ?? '',
+		language: testimonial?.language ?? 'en',
+		summary: testimonial?.summary ?? '',
+		narrative: testimonial?.narrative ?? '',
+		outcome: testimonial?.outcome ?? '',
+		verification_level: testimonial?.verification_level ?? '',
+		source_visibility: testimonial?.source_visibility ?? ('hidden' as const),
+		public_source_label: testimonial?.public_source_label ?? '',
+		location_visibility: testimonial?.location_visibility ?? ('public_region' as const),
+		family_protected: testimonial?.family_protected ?? true,
+		contact_protected: testimonial?.contact_protected ?? true,
+		person: testimonial?.linked_person_id ?? null,
+	}));
+	let form = $state({ ...initial, person: initial.person as number | null });
 
-	let currentUser = $derived(pageUser ?? $user);
-	let canPublish = $derived(
-		currentUser?.authenticated
-			? currentUser.is_staff === true
-				|| (currentUser.groups ?? []).includes('Advocate')
-			: false,
-	);
-
-	// Form state — pre-populated from `testimonial` in edit mode.
-	let title = $state(untrack(() => testimonial?.title ?? ''));
-	let country = $state(untrack(() => testimonial?.country ?? ''));
-	let region = $state(untrack(() => testimonial?.region ?? ''));
-	let incidentDate = $state(untrack(() => testimonial?.incident_date ?? ''));
-	let incidentDatePrecision = $state<'exact' | 'approximate' | 'unknown'>(
-		'unknown',
-	);
-	let summary = $state(untrack(() => testimonial?.summary ?? ''));
-	let narrative = $state(untrack(() => testimonial?.narrative ?? ''));
-	let outcome = $state(untrack(() => testimonial?.outcome ?? ''));
-	let language = $state(untrack(() => testimonial?.language ?? 'en'));
-	let verificationLevel = $state(untrack(() => testimonial?.verification_level ?? ''));
-	let sourceVisibility = $state<
-		'hidden' | 'public_anonymous' | 'public_named'
-	>(
-		untrack(() => (testimonial?.source_visibility as
-			| 'hidden' | 'public_anonymous' | 'public_named' | undefined) ?? 'hidden'),
-	);
-	let publicSourceLabel = $state(untrack(() => testimonial?.public_source_label ?? ''));
-	let locationVisibility = $state<
-		'public_precise' | 'public_region' | 'public_country' | 'hidden'
-	>(
-		untrack(() => (testimonial?.location_visibility as
-			| 'public_precise' | 'public_region' | 'public_country' | 'hidden'
-			| undefined) ?? 'public_region'),
-	);
-	let familyProtected = $state(untrack(() => testimonial?.family_protected ?? true));
-	let contactProtected = $state(untrack(() => testimonial?.contact_protected ?? true));
-
-	// Linked person (FK on Testimonial.person). The picker component
-	// is self-contained — it fetches the display info on its own when
-	// this value is non-null, so the form just needs to round-trip the id.
-	let personId = $state<number | null>(
-		untrack(() => (testimonial?.linked_person_id as number | null | undefined) ?? null),
-	);
-
-	let saving = $state(false);
-	let errors = $state<Record<string, string>>({});
-	let formError = $state('');
-	let formSuccess = $state('');
-
-	function buildInput(): NewTestimonialInput {
-		return {
-			title,
-			country,
-			region,
-			incidentDate,
-			incidentDatePrecision,
-			language,
-			summary,
-			narrative,
-			outcome,
-			verificationLevel,
-			sourceVisibility,
-			publicSourceLabel,
-			locationVisibility,
-			familyProtected,
-			contactProtected,
-			person: personId,
-		};
-	}
-
-	function buildBody(): TestimonialWriteRequestWithExtras {
-		return {
-			title,
-			country,
-			region,
-			incident_date: incidentDate || null,
-			incident_date_precision: incidentDatePrecision,
-			summary,
-			narrative,
-			outcome,
-			language,
-			verification_level: (verificationLevel || undefined) as
-				| TestimonialWriteRequest['verification_level']
-				| undefined,
-			source_visibility: sourceVisibility,
-			public_source_label: publicSourceLabel,
-			location_visibility: locationVisibility,
-			family_protected: familyProtected,
-			contact_protected: contactProtected,
-			person: personId,
-		};
-	}
-
-	// Visual order on the page — top-to-bottom. Zod field names use
-	// camelCase but the form's input ids are kebab-case for the renamed
-	// fields; see TESTIMONIAL_FIELD_ID_MAP.
-	const TESTIMONIAL_FIELD_ORDER = [
-		'title', 'country', 'region', 'incidentDate', 'incidentDatePrecision',
-		'language', 'summary', 'narrative', 'outcome', 'verificationLevel',
-		'sourceVisibility', 'publicSourceLabel', 'locationVisibility',
-		'familyProtected', 'contactProtected', 'person',
+	const FIELDS = [
+		'title', 'country', 'region', 'incident_date', 'language', 'summary', 'narrative', 'outcome',
+		'verification_level', 'source_visibility', 'public_source_label', 'location_visibility', 'person',
 	];
-	const TESTIMONIAL_FIELD_ID_MAP: Record<string, string[]> = {
-		incidentDate: ['incident-date'],
-		incidentDatePrecision: ['incident-precision'],
-		sourceVisibility: ['source-visibility'],
-		publicSourceLabel: ['public-source-label'],
-		locationVisibility: ['location-visibility'],
-		verificationLevel: ['verification'],
-	};
 
-	async function save(submitAfter: boolean) {
+	let saving = $state<'' | 'draft' | 'review'>('');
+	let failure = $state<FormFailure | null>(null);
+	let errors = $derived(failure?.fieldErrors ?? {});
+	let formEl: HTMLFormElement | null = $state(null);
+
+	/** Set once the row exists, so pressing a button again never adds another. */
+	let savedId = $state(untrack(() => testimonial?.id ?? null));
+	let lastSaved = JSON.stringify(initial);
+	warnBeforeLeaving(() => JSON.stringify(form) !== lastSaved);
+
+	const body = (): TestimonialWriteRequest => ({
+		...form,
+		incident_date: form.incident_date || null,
+		verification_level: (form.verification_level || undefined) as TestimonialWriteRequest['verification_level'],
+	});
+
+	const once = createOnce<TestimonialWriteRequest, { readonly id: number }>(
+		(values: TestimonialWriteRequest) => testimonialsCreate(values),
+		async (values) =>
+			(await allPages((page) => testimonialsList({ status: 'draft', page }))).find(
+				(row) => row.title === values.title?.trim() && row.narrative === values.narrative?.trim(),
+			),
+		(row, values) => testimonialsPartialUpdate(row.id, values),
+	);
+
+	async function save(then: 'draft' | 'review') {
 		if (saving) return;
-		const result = newTestimonialSchema.safeParse(buildInput());
-		if (!result.success) {
-			const v = zodToFieldErrors(result.error);
-			errors = v;
-			formError = 'Some fields need attention — see below.';
-			focusFirstFormError(v, {
-				order: TESTIMONIAL_FIELD_ORDER,
-				idMap: TESTIMONIAL_FIELD_ID_MAP,
-			});
+		const problems = testimonialProblems({
+			...form,
+			verification_level: form.verification_level || undefined,
+		});
+		if (Object.keys(problems).length > 0) {
+			failure = invalidForm(problems);
+			await focusFirstInvalid(formEl ?? undefined);
 			return;
 		}
-
-		saving = true;
-		formError = '';
-		formSuccess = '';
-		errors = {};
-
+		saving = then;
+		failure = null;
+		let draftSaved = false;
 		try {
-			if (mode === 'edit' && testimonial) {
-				await testimonialsUpdate(
-					testimonial.id,
-					buildBody() as TestimonialWriteRequest,
-					{ method: 'PATCH' },
-				);
-				formSuccess = 'Changes saved.';
-				await goto(`${base}/testimonials/${testimonial.id}`);
-				return;
-			}
-
-			// Create mode.
-			let id: number;
-			try {
-				id = extractCreatedId(await testimonialsCreate(buildBody()));
-			} catch (e: unknown) {
-				formError =
-					e instanceof Error ? e.message : 'Could not create the testimonial.';
-				return;
-			}
-			if (!submitAfter) {
-				formSuccess = 'Draft saved.';
-				title = '';
-				country = '';
-				region = '';
-				incidentDate = '';
-				incidentDatePrecision = 'unknown';
-				summary = '';
-				narrative = '';
-				outcome = '';
-				verificationLevel = '';
-				publicSourceLabel = '';
-				sourceVisibility = 'hidden';
-				locationVisibility = 'public_region';
-				familyProtected = true;
-				contactProtected = true;
-				return;
-			}
-			try {
-				await testimonialsSubmitCreate(id, {});
-			} catch (e: unknown) {
-				formError =
-					e instanceof Error
-						? `Saved as draft, but submission failed: ${e.message}. You can retry the submit from the testimonial page.`
-						: 'Saved as draft, but submission failed. You can retry from the testimonial page.';
-				return;
-			}
-			await goto(`${base}/testimonials/${id}`);
+			const sent = JSON.stringify(form);
+			if (savedId === null) savedId = (await once.create(body())).id;
+			else await testimonialsPartialUpdate(savedId, body());
+			lastSaved = sent;
+			draftSaved = true;
+			if (then === 'review') await testimonialsSubmitCreate(savedId);
+			showToast(
+				then === 'review' ? 'Sent for review.' : testimonial ? 'Your changes are saved.' : 'Draft saved.',
+				{ variant: 'success' },
+			);
+			await goto(`${base}/testimonials/${savedId}`, { replaceState: !!testimonial });
+		} catch (e) {
+			failure = await describeFailure(e);
+			if (draftSaved)
+				failure.message = `It is saved as a draft, but it was not sent for review. ${failure.message}`;
+			await focusFirstInvalid(formEl ?? undefined);
 		} finally {
-			saving = false;
+			saving = '';
 		}
 	}
 </script>
 
-{#if currentUser?.authenticated}
-	<div class="form-narrow">
-	<form onsubmit={(e) => e.preventDefault()}>
-		<fieldset class="form-section">
-			<legend class="form-section-title">Identity</legend>
-			<div class="field-stack">
-
-			<div class="field">
-				<label for="title">Title <span class="required-mark" aria-hidden="true">*</span></label>
-				<input id="title" type="text" maxlength="255" bind:value={title}
-					placeholder="Detention in Erbil, March 2024"
-					aria-invalid={errors.title ? 'true' : undefined}
-					aria-describedby={errors.title ? 'title-error' : undefined} />
-				{#if errors.title}<p id="title-error" class="field-error">{errors.title}</p>{/if}
-			</div>
-
+<div class="form-narrow">
+	<form
+		bind:this={formEl}
+		novalidate
+		onsubmit={(e) => {
+			e.preventDefault();
+			save('draft');
+		}}
+	>
+		<section class="form-section" aria-labelledby="t-what">
+			<h2 id="t-what" class="form-section-title">What it is about</h2>
 			<div class="form-grid">
-				<div class="field">
-					<label for="country">Country <span class="required-mark" aria-hidden="true">*</span></label>
-					<input id="country" type="text" maxlength="100" bind:value={country}
-						placeholder="Iraq"
-						aria-invalid={errors.country ? 'true' : undefined}
-						aria-describedby={errors.country ? 'country-error' : undefined} />
-					{#if errors.country}<p id="country-error" class="field-error">{errors.country}</p>{/if}
+				<FormField id="title" label="Title" required full error={errors.title} help="For example “Detention in Erbil, March 2024”.">
+					{#snippet children(a)}<input {...a} bind:value={form.title} maxlength="255" dir="auto" />{/snippet}
+				</FormField>
+				<FormField id="country" label="Country" required error={errors.country}>
+					{#snippet children(a)}<input {...a} bind:value={form.country} maxlength="100" dir="auto" />{/snippet}
+				</FormField>
+				<FormField id="region" label="Region or province" error={errors.region}>
+					{#snippet children(a)}<input {...a} bind:value={form.region} maxlength="255" dir="auto" />{/snippet}
+				</FormField>
+				<FormField id="incident-date" label="Date of the incident" error={errors.incident_date} help="Leave it empty if the day is not known.">
+					{#snippet children(a)}<input {...a} type="date" bind:value={form.incident_date} />{/snippet}
+				</FormField>
+				<FormField id="language" label="Language of the text" error={errors.language}>
+					{#snippet children(a)}
+						<select {...a} bind:value={form.language}>
+							<option value="en">English</option>
+							<option value="ar">Arabic</option>
+							<option value="fa">Farsi</option>
+							<option value="es">Spanish</option>
+							<option value="fr">French</option>
+						</select>
+					{/snippet}
+				</FormField>
+				<div class="field-full">
+					<PersonPicker
+						value={form.person}
+						onChange={(id) => (form.person = id)}
+						inputId="testimonial-person"
+						error={errors.person}
+					/>
 				</div>
-				<div class="field">
-					<label for="region">Region / province</label>
-					<input id="region" type="text" maxlength="255" bind:value={region} placeholder="Erbil" />
-				</div>
 			</div>
+		</section>
 
-			<div class="form-grid">
-				<div class="field">
-					<label for="incident-date">Incident date</label>
-					<input id="incident-date" type="date" bind:value={incidentDate} />
-				</div>
-				<div class="field">
-					<label for="incident-precision">Date precision</label>
-					<select id="incident-precision" bind:value={incidentDatePrecision}>
-						<option value="unknown">Unknown</option>
-						<option value="approximate">Approximate</option>
-						<option value="exact">Exact</option>
-					</select>
-				</div>
-			</div>
-
-			<div class="field">
-				<PersonPicker
-					value={personId}
-					onChange={(id) => (personId = id)}
-					inputId="testimonial-person"
-				/>
-			</div>
-
-			<div class="field">
-				<label for="language">Language</label>
-				<select id="language" bind:value={language}>
-					<option value="en">English</option>
-					<option value="ar">Arabic</option>
-					<option value="fa">Farsi</option>
-					<option value="es">Spanish</option>
-					<option value="fr">French</option>
-				</select>
-			</div>
-			</div>
-		</fieldset>
-
-		<fieldset class="form-section">
-			<legend class="form-section-title">Narrative</legend>
+		<section class="form-section" aria-labelledby="t-text">
+			<h2 id="t-text" class="form-section-title">The testimony</h2>
 			<div class="field-stack">
-
-			<div class="field">
-				<label for="summary">Summary (1–2 paragraphs) <span class="required-mark" aria-hidden="true">*</span></label>
-				<textarea id="summary" rows="3" maxlength="2000" bind:value={summary}
-					aria-invalid={errors.summary ? 'true' : undefined}
-					aria-describedby={errors.summary ? 'summary-error' : undefined}></textarea>
-				{#if errors.summary}<p id="summary-error" class="field-error">{errors.summary}</p>{/if}
+				<FormField id="summary" label="Summary" required error={errors.summary} help="One or two paragraphs.">
+					{#snippet children(a)}<textarea {...a} rows="3" bind:value={form.summary} dir="auto"></textarea>{/snippet}
+				</FormField>
+				<FormField id="narrative" label="Full account" required error={errors.narrative}>
+					{#snippet children(a)}<textarea {...a} rows="8" bind:value={form.narrative} dir="auto"></textarea>{/snippet}
+				</FormField>
+				<FormField id="outcome" label="Outcome" error={errors.outcome}>
+					{#snippet children(a)}<textarea {...a} rows="3" bind:value={form.outcome} dir="auto"></textarea>{/snippet}
+				</FormField>
+				<FormField id="verification" label="Verification" error={errors.verification_level}>
+					{#snippet children(a)}
+						<select {...a} bind:value={form.verification_level}>
+							<option value="">Not set</option>
+							<option value="level_1_reported">Level 1: reported</option>
+							<option value="level_2_partially_verified">Level 2: partially verified</option>
+							<option value="level_3_corroborated">Level 3: corroborated</option>
+							<option value="level_4_documented">Level 4: documented</option>
+						</select>
+					{/snippet}
+				</FormField>
 			</div>
+		</section>
 
-			<div class="field">
-				<label for="narrative">Narrative (long form) <span class="required-mark" aria-hidden="true">*</span></label>
-				<textarea id="narrative" rows="8" maxlength="20000" bind:value={narrative}
-					aria-invalid={errors.narrative ? 'true' : undefined}
-					aria-describedby={errors.narrative ? 'narrative-error' : undefined}></textarea>
-				{#if errors.narrative}<p id="narrative-error" class="field-error">{errors.narrative}</p>{/if}
-			</div>
-
-			<div class="field">
-				<label for="outcome">Outcome</label>
-				<textarea id="outcome" rows="3" maxlength="5000" bind:value={outcome}></textarea>
-			</div>
-
-			<div class="field">
-				<label for="verification">Verification level</label>
-				<select id="verification" bind:value={verificationLevel}>
-					<option value="">— not set —</option>
-					<option value="level_1_reported">Level 1 — Reported</option>
-					<option value="level_2_partially_verified">Level 2 — Partially verified</option>
-					<option value="level_3_corroborated">Level 3 — Corroborated</option>
-					<option value="level_4_documented">Level 4 — Documented</option>
-				</select>
-			</div>
-			</div>
-		</fieldset>
-
-		<fieldset class="form-section">
-			<legend class="form-section-title">Source privacy</legend>
+		<section class="form-section" aria-labelledby="t-privacy">
+			<h2 id="t-privacy" class="form-section-title">What readers may know</h2>
 			<p class="form-section-desc">
-				The real source identity stays encrypted on the server and is
-				never shown to the public. The label below is what readers see.
+				<span class="private-mark"><Icon name="lock" size={15} /></span>
+				Hidden details stay with the team after the testimonial is published.
 			</p>
-			<div class="field-stack">
-
-			<div class="field">
-				<label for="source-visibility">Source visibility</label>
-				<select id="source-visibility" bind:value={sourceVisibility}>
-					<option value="hidden">Hidden (recommended for sensitive sources)</option>
-					<option value="public_anonymous">Public — anonymous tag only</option>
-					{#if canPublish}
-						<option value="public_named">Public — named (requires Advocate role)</option>
-					{/if}
-				</select>
-				<p class="field-help private-mark"><Icon name="lock" size={15} /> Encrypted</p>
+			<div class="form-grid">
+				<FormField id="source-visibility" label="Source" error={errors.source_visibility}>
+					{#snippet children(a)}
+						<select {...a} bind:value={form.source_visibility}>
+							<option value="hidden">Hidden</option>
+							<option value="public_anonymous">Shown without a name</option>
+							{#if canNameSource || form.source_visibility === 'public_named'}
+								<option value="public_named">Shown with the name</option>
+							{/if}
+						</select>
+					{/snippet}
+				</FormField>
+				<FormField
+					id="public-source-label"
+					label="Source, as readers see it"
+					visibility={form.source_visibility === 'hidden' ? 'private' : 'public'}
+					error={errors.public_source_label}
+					help="For example “Family member” or “Local witness”."
+				>
+					{#snippet children(a)}<input {...a} bind:value={form.public_source_label} maxlength="255" dir="auto" />{/snippet}
+				</FormField>
+				<FormField id="location-visibility" label="Place" error={errors.location_visibility}>
+					{#snippet children(a)}
+						<select {...a} bind:value={form.location_visibility}>
+							<option value="hidden">Hidden</option>
+							<option value="public_country">Country only</option>
+							<option value="public_region">Country and region</option>
+							<option value="public_precise">Exact place</option>
+						</select>
+					{/snippet}
+				</FormField>
 			</div>
-
-			<div class="field">
-				<label for="public-source-label">Public source label</label>
-				<input id="public-source-label" type="text" maxlength="255"
-					bind:value={publicSourceLabel}
-					placeholder="Family member · Local witness · Press excerpt" />
-			</div>
-			</div>
-		</fieldset>
-
-		<fieldset class="form-section">
-			<legend class="form-section-title">Location privacy</legend>
-			<div class="field-stack">
-			<div class="field">
-				<label for="location-visibility">Location visibility</label>
-				<select id="location-visibility" bind:value={locationVisibility}>
-					<option value="hidden">Hidden</option>
-					<option value="public_country">Public — country only</option>
-					<option value="public_region">Public — region only</option>
-					<option value="public_precise">Public — precise</option>
-				</select>
-				<p class="field-help private-mark"><Icon name="lock" size={15} /> Encrypted</p>
-			</div>
-			</div>
-		</fieldset>
-
-		<fieldset class="form-section">
-			<legend class="form-section-title">Auto-protection flags</legend>
-			<div>
 			<label class="check-row">
-				<input type="checkbox" bind:checked={familyProtected} />
-				Replace family member identities with role labels
+				<input type="checkbox" bind:checked={form.family_protected} />
+				<span>Replace the names of relatives with their role</span>
 			</label>
 			<label class="check-row">
-				<input type="checkbox" bind:checked={contactProtected} />
-				Never display contact information publicly
+				<input type="checkbox" bind:checked={form.contact_protected} />
+				<span>Never show contact details</span>
 			</label>
-			</div>
-		</fieldset>
+		</section>
 
-		{#if formSuccess}<div class="form-success" role="status">{formSuccess}</div>{/if}
-		{#if formError}<div class="form-error" role="alert">{formError}</div>{/if}
-
+		<FormErrorBanner {failure} shownFields={FIELDS} />
 		<div class="form-actions">
-			{#if mode === 'create'}
-				<button type="button" class="btn btn-secondary" disabled={saving}
-					onclick={() => save(false)}>Save as draft</button>
-				<button type="button" class="btn" disabled={saving}
-					onclick={() => save(true)}>
-					{saving ? 'Submitting…' : 'Submit for review'}
-				</button>
+			{#if testimonial}
+				<button type="submit" class="btn" disabled={!!saving}>{saving ? 'Saving…' : 'Save changes'}</button>
+				<a class="btn btn-secondary" href="{base}/testimonials/{testimonial.id}">Cancel</a>
 			{:else}
-				<button type="button" class="btn" disabled={saving}
-					onclick={() => save(false)}>
-					{saving ? 'Saving…' : 'Save changes'}
-				</button>
-				<a class="btn btn-secondary" href="{base}/testimonials/{testimonial?.id}">Cancel</a>
+				<p class="form-actions-note">Nothing is public until an advocate has reviewed and approved it.</p>
+				<button type="submit" class="btn btn-secondary" disabled={!!saving}
+					>{saving === 'draft' ? 'Saving…' : 'Save as draft'}</button
+				>
+				<button type="button" class="btn" disabled={!!saving} onclick={() => save('review')}
+					>{saving === 'review' ? 'Sending…' : 'Submit for review'}</button
+				>
 			{/if}
 		</div>
 	</form>
-	</div>
-{:else if anonHref}
-	<div class="state-actions">
-		<a class="btn" href={anonHref}>Sign in with Google</a>
-	</div>
-{/if}
-
-
-<style>
-	.form-success {
-		margin-bottom: 1.25rem;
-		color: var(--color-success);
-		font-weight: 700;
-	}
-</style>
+</div>

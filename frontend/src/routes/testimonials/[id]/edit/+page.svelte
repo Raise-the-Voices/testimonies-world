@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import { user } from '$lib/session';
+	import { page } from '$app/state';
+	import ErrorCard from '$lib/ErrorCard.svelte';
+	import LoginRequired from '$lib/LoginRequired.svelte';
+	import { isAdvocate, isVolunteer, user } from '$lib/session';
 	import TestimonialForm from '$lib/TestimonialForm.svelte';
+	import { canEdit } from '$lib/testimonials';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	let currentUser = $derived(data.user ?? $user);
-	const t = $derived(data.testimonial);
-
-	const locked = $derived(
-		!!t && (t.status === 'published' || t.status === 'archived'),
-	);
+	let testimonial = $derived(data.testimonial);
+	let back = $derived(`${base}/testimonials/${page.params.id}`);
 </script>
 
 <svelte:head>
@@ -18,26 +19,26 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div>
-	<header class="form-header">
-		<a href="{base}/testimonials/{t?.id}" class="back-link">← Back to testimonial</a>
-		<h1>Edit testimonial</h1>
-		{#if locked}
-			<p class="form-error" role="alert">
-				This testimonial is {t?.status} and cannot be edited. The state machine is the only way
-				forward — contact an Advocate if a correction is required.
-			</p>
-		{:else if data.error}
-			<p class="form-error" role="alert">{data.error}</p>
-		{/if}
-	</header>
+<header class="form-header">
+	<a href={back} class="back-link">← Back to the testimonial</a>
+	<h1>Edit testimonial</h1>
+</header>
 
-	{#if !locked && t}
-		<TestimonialForm
-			mode="edit"
-			testimonial={t}
-			pageUser={currentUser}
-			anonHref={data.anonHref}
-		/>
-	{/if}
-</div>
+{#if !isVolunteer(currentUser)}
+	<LoginRequired
+		message="You must be logged in as a volunteer to edit a testimonial."
+		next="/testimonials/{page.params.id}/edit"
+	/>
+{:else if !testimonial}
+	<ErrorCard title="The testimonial could not be opened" message={data.error ?? ''} headingLevel={2} />
+{:else if !canEdit(testimonial, currentUser)}
+	<p class="notice-warning">
+		{testimonial.status === 'under_review'
+			? 'This testimonial is being reviewed, so it cannot be changed now. Ask an advocate if something must be corrected.'
+			: 'You cannot change this testimonial. Ask an advocate if something must be corrected.'}
+	</p>
+{:else}
+	{#key testimonial.id}
+		<TestimonialForm {testimonial} canNameSource={isAdvocate(currentUser)} />
+	{/key}
+{/if}

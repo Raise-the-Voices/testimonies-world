@@ -1,31 +1,7 @@
-/* ============================================================================
-   Testimonials — defensive text sanitisation
-   --------------------------------------------------------------------------
-   UI helper that protects rendered text against corrupted rows. The
-   canonical bug we hit: a row whose `title` field contained a Git
-   merge-conflict block (<<<<<<< / ======= / >>>>>>>) was rendered
-   verbatim on the public testimonials list, leaking git workflow
-   text into the UI and surfacing as a clickable card leading to
-   a broken detail page.
-
-   The fix has three layers:
-
-   1. Form-side (validate() in /testimonials/new): reject submission of
-      fields containing conflict markers — the cheapest gate, stops bad
-      data at the source.
-
-   2. List-side (TestimonialCard): sanitise every text field at render
-      time via `safeText()`. Strip lines starting with conflict
-      markers; treat a row whose sanitised title AND sanitised summary
-      are both empty as "skip this card entirely" so a corrupt row
-      disappears from the grid instead of displaying "[object Object]"
-      or raw git text.
-
-   3. Detail-side (/testimonials/[id]/+page.svelte): the load()
-      already handles 404 and missing data.data. We additionally
-      coerce null / empty title / summary fields to safe placeholders
-      so a half-broken row doesn't leave the detail page blank.
-   ============================================================================ */
+/**
+ * Keep raw Git merge markers out of the public pages: a damaged import once put
+ * them into testimonial text.
+ */
 
 // Matchers. Anchored to the start of a line (or the start of input)
 // because git's <<<<<<<, =======, >>>>>>> always appear on their
@@ -60,16 +36,6 @@ export function safeText(s: TestimonialLikeText): string {
 	const t = String(s);
 	if (isCorruptConflictText(t)) return '';
 	return t.replace(CONFLICT_PREFIX, '').trim();
-}
-
-/**
- * Returns `safeText(s)` if non-empty, otherwise `fallback`.
- * Useful for places where we always want to render something
- * (e.g. a card title placeholder).
- */
-export function safeTextOr(s: TestimonialLikeText, fallback: string): string {
-	const v = safeText(s);
-	return v === '' ? fallback : v;
 }
 
 /**
