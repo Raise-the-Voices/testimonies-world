@@ -40,6 +40,14 @@ map $http_upgrade $connection_upgrade {
     ''      close;
 }
 
+# Cache-Control for pages: what the app sends passes through unchanged. Only an
+# answer without the header (an nginx error page, for example) gets this one.
+# add_header with an empty value sends nothing.
+map $upstream_http_cache_control $page_cache_control {
+    ''      "private, no-cache, must-revalidate";
+    default "";
+}
+
 # ---------- HTTP entrypoint ----------
 server {
     listen 80;
@@ -109,16 +117,6 @@ server {
     # Django-side handler returns 401 / 403 / 404 as appropriate.
     location /media/ {
         proxy_pass http://rtv_cases_backend;
-        # Don't let nginx cache protected downloads — they are
-        # per-request authorization-gated and a 200 with `Cache-Control`
-        # would let the wrong user re-fetch on a 304.
-        proxy_set_header Host              $host;
-        proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-Host  $host;
-        proxy_hide_header Cache-Control;
-        proxy_hide_header Expires;
         proxy_buffering off;
     }
 
@@ -299,11 +297,9 @@ server {
         proxy_set_header X-Forwarded-Host  $host;
         proxy_read_timeout 60s;
 
-        # Pages must be revalidated, or a browser keeps using HTML that names
-        # the asset files of an older build. `private` keeps shared caches
-        # from storing pages made for one person.
-        proxy_hide_header Cache-Control;
-        add_header Cache-Control "private, no-cache, must-revalidate" always;
+        # The app decides how a page may be stored: signed-in pages are
+        # no-store, so they do not come back with the Back button.
+        add_header Cache-Control $page_cache_control always;
 
         # nginx drops parent add_header when a child block declares
         # ANY add_header — re-declare every security header from the
