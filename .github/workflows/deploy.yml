@@ -18,11 +18,6 @@ on:
         required: false
         default: ''
 
-# One deploy at a time. A running deploy is never cancelled.
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
@@ -80,6 +75,13 @@ jobs:
   deploy:
     name: Deploy
     needs: build
+    # One deploy at a time, and a running one is never cancelled. This is set on
+    # the job, so a run that is skipped cannot take the place of one that waits.
+    # The script skips a commit older than the live one. It has the name the
+    # workflow before this one used, so the two never run together.
+    concurrency:
+      group: deploy-prod-${{ github.workflow }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment:
       name: production
