@@ -1,114 +1,65 @@
 /**
- * formError — shared error handling for SvelteKit forms.
- *
- * Background:
- *   - Every form in the app catches errors and surfaces them through a
- *     hand-rolled 5-way switch (validation / auth / network / server /
- *     generic) plus an inline `.form-error` banner.
- *   - Until now, the toast system (`$lib/toast`) was a success-only
- *     channel: `variant: 'error'` existed in the type and CSS but no
- *     call site ever fired it.
- *   - This module exposes a single entry point (`reportFormError`) that
- *     every form's catch block can call to fire a transient error toast
- *     alongside the inline banner.
- *
- * Conventions:
- *   - Validation errors stay inline only — firing a toast there would
- *     double-report the same problem (red banner + red toast).
- *   - Auth / network / server / generic errors fire a toast. The
- *     inline banner stays (it carries context and the "refresh session"
- *     CTA for auth).
- *   - The toast duration is 12s so the user has time to read the
- *     server's message before auto-dismiss.
+ * One way for every form to turn a failed request into something the person
+ * can act on. Field messages go to their fields; the rest goes to
+ * <FormErrorBanner>.
  */
+import { getSession } from './api';
 import { ApiError } from './api/errors';
-import { showToast } from './toast';
 
-/**
- * The five error kinds the codebase already distinguishes in its
- * hand-rolled switches (e.g. `errorKind` in /casework/new). Keep the
- * string values in sync — they're the contract between this helper
- * and any form that renders an error banner with a kind class.
- */
-export type FormErrorKind = 'validation' | 'auth' | 'network' | 'server' | 'generic';
+export type FormErrorKind =
+	| 'validation'
+	| 'session'
+	| 'permission'
+	| 'network'
+	| 'server'
+	| 'generic';
 
-export interface FormErrorShape {
+export interface FormFailure {
 	kind: FormErrorKind;
 	message: string;
-	/**
-	 * First message per field, when the server returned DRF-style field
-	 * errors. Forms merge this into their own `errors` record so per-field
-	 * `aria-invalid` + `role="alert"` UI still works.
-	 */
-	fieldErrors?: Record<string, string>;
-	/**
-	 * Every individual message extracted from the server body. Forms
-	 * with a "list of reasons" UI can render this directly; the
-	 * existing inline-error callers can ignore it.
-	 */
-	messages?: string[];
+	/** First message per field; a nested field is keyed `report.narrative`. */
+	fieldErrors: Record<string, string>;
 }
 
-/**
- * Map any thrown value to the canonical {kind, message, fieldErrors}
- * triple. Pure: no side effects, no state, no UI. Safe to call from
- * any catch block.
- */
-export function classifyFormError(e: unknown): FormErrorShape {
-	if (e instanceof ApiError) {
-		// Validation — DRF 400/422 with per-field messages.
-		if (e.isValidation && e.fieldErrors && Object.keys(e.fieldErrors).length > 0) {
-			const flat: Record<string, string> = {};
-			for (const [field, msgs] of Object.entries(e.fieldErrors)) {
-				if (msgs.length > 0) flat[field] = msgs[0];
-			}
-			return { kind: 'validation', message: e.message, fieldErrors: flat, messages: e.messages };
-		}
-		// Auth — 401/403. Always actionable (refresh session or log in).
-		if (e.isUnauthorized) {
-			return {
-				kind: 'auth',
-				message: 'Your session has expired. Please refresh and try again.',
-				messages: e.messages,
-			};
-		}
-		// Network — status 0 is the api.ts:170 sentinel for offline/CORS.
-		if (e.status === 0) {
-			return { kind: 'network', message: e.message, messages: e.messages };
-		}
-		// Server — 5xx.
-		if (e.isServer) {
-			return { kind: 'server', message: e.message, messages: e.messages };
-		}
-		// Other ApiError (e.g. 404 with a custom detail).
-		return { kind: 'generic', message: e.message, messages: e.messages };
-	}
-	// Plain Error or unknown — fall back to a safe generic message.
-	if (e instanceof Error) {
-		return { kind: 'generic', message: e.message || 'Something went wrong.' };
-	}
-	return { kind: 'generic', message: 'Something went wrong.' };
+/** Keys DRF uses for messages about the whole request. */
+const WHOLE_FORM = ['detail', 'non_field_errors', 'message', 'error'];
+
+/** Field messages found in the form itself, before anything was sent. */
+export function invalidForm(fieldErrors: Record<string, string>): FormFailure {
+	const count = Object.keys(fieldErrors).length;
+	return {
+		kind: 'validation',
+		message: `Not saved yet: ${count} ${count === 1 ? 'answer needs' : 'answers need'} attention.`,
+		fieldErrors,
+	};
 }
 
-/**
- * Fire a transient error toast for any non-validation failure.
- *
- * Call this AFTER updating the form's inline state (errors, errorKind,
- * formError) — the toast is the dismissible companion, the inline
- * banner is the persistent context.
- *
- * Validation errors are intentionally NOT toasted: per-field inline UI
- * is the right place for that information, and a toast on top of a red
- * banner would be double-reporting the same problem.
- *
- * @param e The thrown value from the form's catch block.
- * @param fallback Message used when the error carries no usable copy.
- */
-export function reportFormError(e: unknown, fallback = 'Something went wrong.'): void {
-	const shape = classifyFormError(e);
-	// Validation is owned by inline UI — no toast.
-	if (shape.kind === 'validation') return;
-	// 12s default (vs the 4s for plain toasts) so the operator can read
-	// the server message before it auto-dismisses.
-	showToast(shape.message || fallback, { variant: 'error', durationMs: 12_000 });
+type Doing = 'save' | 'delete' | 'load';
+
+/** What the person was doing decides the wording: only a save has text to lose. */
+export async function describeFailure(e: unknown, doing: Doing = 'save'): Promise<FormFailure> {
+	const failure = (kind: FormErrorKind, message: string): FormFailure => ({
+		kind,
+		message,
+		fieldErrors: {},
+	});
+	const before = { save: 'Not saved. Your answers are still on this page. ', delete: 'Nothing was deleted. ', load: '' }[doing];
+
+	if (!(e instanceof ApiError)) return failure('generic', `${before}Something went wrong. Please try again.`);
+	if (e.status === 0) return failure('network', before + e.message);
+	if (e.isServer) return failure('server', `${before}The server has a problem. Please try again in a moment.`);
+
+	if (e.isUnauthorized) {
+		// A lost session and a missing permission both answer 403.
+		const session = await getSession().catch(() => null);
+		if (session && !session.authenticated) return failure('session', `${before}You have been signed out.`);
+		if (/csrf/i.test(e.message))
+			return failure('session', `${before}Your sign-in changed since you opened this page. Please try again.`);
+		return failure('permission', e.message);
+	}
+
+	const fields = Object.entries(e.fieldErrors).filter(([key]) => !WHOLE_FORM.includes(key));
+	if (e.isValidation && fields.length > 0)
+		return invalidForm(Object.fromEntries(fields.map(([key, messages]) => [key, messages[0]])));
+	return failure('generic', e.message);
 }

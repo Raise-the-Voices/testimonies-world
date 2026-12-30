@@ -28,3 +28,10 @@ export function zodToFieldErrors(error: z.ZodError): Record<string, string> {
 	}
 	return out;
 }
+
+/** False for text without a letter or digit in any script, and for "aaaaa". */
+export function isRealText(text: string): boolean {
+	return /[\p{L}\p{N}]/u.test(text) && !/^(.)\1{4,}$/u.test(text);
+}
+
+export const notRealText = (label: string): string => `${label} does not look like text. Please describe it in words.`;

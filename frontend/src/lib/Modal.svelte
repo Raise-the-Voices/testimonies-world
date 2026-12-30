@@ -1,28 +1,9 @@
 <!--
-	Generic modal shell — overlay + dialog chrome + accessibility.
+	A dialog over the page: keeps the focus inside, locks scrolling, closes with
+	Escape or a click beside it, and gives the focus back.
 
-	Responsibilities (single source of truth across <MediaUploadModal>,
-	<ConfirmModal>, and any future dialog):
-	  - Escape-to-close (when `dismissable`)
-	  - Backdrop click-to-close (when `dismissable`)
-	  - Body scroll lock while open
-	  - Focus trap: focus first focusable on open, return focus to trigger
-	    on close, trap Tab / Shift+Tab inside the dialog
-	  - role="dialog" or role="alertdialog" for screen readers
-
-	Parent components compose their own body via the `children` snippet.
-	For more elaborate layouts (custom header / footer), pass
-	`header` / `footer` snippets. The title prop is used as
-	aria-labelledby; if you supply a `header` snippet it replaces the
-	default title bar entirely (no aria-labelledby is set — provide
-	your own aria-label on the dialog content).
-
-	Variants:
-	  - `default` — a small dialog pinned near the top of the viewport.
-	  - `poster`  — a large, centred surface for a full-page artefact
-	    (the case card). Deeper scrim, heavier backdrop blur, no
-	    dialog chrome of its own: the artefact supplies its own frame.
-	    Use `ariaLabel` to name the dialog when there is no `title`.
+	`variant="poster"` is a large centred surface for the case card, which brings
+	its own frame; name it with `ariaLabel`.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -39,6 +20,8 @@
 		    `title` (i.e. when a custom `header` snippet is supplied). */
 		ariaLabel?: string;
 		onClose: () => void;
+		/** Asked before Escape, × or a click beside it closes the dialog. */
+		canClose?: () => boolean;
 		children?: Snippet;
 		header?: Snippet;
 		footer?: Snippet;
@@ -52,6 +35,7 @@
 		variant = 'default',
 		ariaLabel,
 		onClose,
+		canClose = () => true,
 		children,
 		header,
 		footer,
@@ -60,6 +44,10 @@
 	const titleId = `modal-title-${Math.random().toString(36).slice(2, 9)}`;
 	let dialogEl: HTMLDivElement | null = $state(null);
 	let triggerEl: HTMLElement | null = null;
+
+	function close() {
+		if (dismissable && canClose()) onClose();
+	}
 
 	// Open-side effects: lock body scroll, remember the trigger so we
 	// can return focus on close, focus the first focusable inside.
@@ -80,7 +68,7 @@
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape' && dismissable) {
 				e.preventDefault();
-				onClose();
+				close();
 				return;
 			}
 			if (e.key === 'Tab' && dialogEl) {
@@ -114,9 +102,6 @@
 		};
 	});
 
-	function onBackdropClick() {
-		if (dismissable) onClose();
-	}
 </script>
 
 {#if open}
@@ -124,13 +109,7 @@
 	<div
 		class="modal-overlay"
 		class:modal-overlay--poster={variant === 'poster'}
-		onclick={onBackdropClick}
-		onkeydown={(e) => {
-			if (e.key === 'Enter' || e.key === ' ') {
-				e.preventDefault();
-				onBackdropClick();
-			}
-		}}
+		onclick={close}
 		role="presentation"
 		transition:fade
 	></div>
@@ -156,7 +135,7 @@
 						type="button"
 						class="modal-close"
 						aria-label="Close"
-						onclick={onClose}
+						onclick={close}
 					>×</button>
 				{/if}
 			</header>
