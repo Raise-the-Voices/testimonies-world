@@ -25,6 +25,8 @@
 		reportFromApi,
 		reportProblems,
 		rowFieldKeys,
+		saveSources,
+		storedSources,
 		type FailedLink,
 	} from '$lib/reportForm';
 	import Skeleton from '$lib/Skeleton.svelte';
@@ -53,6 +55,7 @@
 	let personId = $state<number | null>(untrack(() => person?.id ?? null));
 	let form = $state(emptyReport());
 	let loaded = $state(emptyReport());
+	let stored: Report | null = null;
 
 	let stage = $state<'loading' | 'failed' | 'ready'>('loading');
 	let loadError = $state('');
@@ -91,6 +94,7 @@
 				stage = 'failed';
 			} else {
 				personId = report.person;
+				stored = report;
 				form = reportFromApi(report);
 				loaded = reportFromApi(report);
 				stage = 'ready';
@@ -113,7 +117,10 @@
 			const rows = Array.isArray(answer) ? answer : answer.results;
 			return rows.find((row) => row.narrative === body.narrative);
 		},
-		(found, { person: _person, sources: _sources, ...values }) => updateReport(found.id, values),
+		async (found, { person: _person, sources: _sources, ...values }) => {
+			await updateReport(found.id, values);
+			await saveSources(found.id, form.sources, storedSources(found));
+		},
 	);
 
 	async function save() {
@@ -130,7 +137,11 @@
 		saving = true;
 		try {
 			if (reportId !== null) {
-				const report = await updateReport(reportId, changedReportFields(form, loaded));
+				const changes = changedReportFields(form, loaded);
+				if (Object.keys(changes).length > 0 || !stored) stored = await updateReport(reportId, changes);
+				loaded = { ...$state.snapshot(form), sources: loaded.sources };
+				await saveSources(reportId, form.sources, loaded.sources);
+				const report = stored;
 				saved = report;
 				onSuccess(report);
 				return;
@@ -181,11 +192,12 @@
 			{errors}
 			title={reportId === null ? 'New report' : 'Report'}
 			{canMarkSensitive}
-			withAttachments={reportId === null}
+			withLinks={reportId === null}
 		/>
 		{#if reportId !== null}
 			<p class="field-help">
-				Sources and media are changed on <a href="{base}/persons/{personId}">the case page</a>.
+				The photos, files and links of this report are changed on
+				<a href="{base}/persons/{personId}">the case page</a>.
 			</p>
 		{/if}
 

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import ReportForm from './ReportForm.svelte';
-import { stubServer } from '../test-stubs/server';
+import { refuse, stubServer, type Sent } from '../test-stubs/server';
 
 const report = {
 	id: 3,
@@ -27,6 +27,96 @@ const open = (props = {}) => {
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
+});
+
+const source = { id: 40, source_type: 'news', source_attribution: 'Daily', date_start: null, narrative: 'Saw it', is_private: false, created_at: '' };
+
+describe('the sources of a saved report', () => {
+	const press = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }));
+	const send = () => fireEvent.submit(document.querySelector('form')!);
+
+	it('are shown, corrected, removed and added, one request each', async () => {
+		const other = { ...source, id: 41, source_attribution: 'Neighbour' };
+		const calls = stubServer({
+			'GET /reports/3/': { ...report, sources: [source, other] },
+			'GET /sources/?report=3': { results: [source, other], next: null },
+			'PATCH /sources/40/': source,
+			'DELETE /sources/41/': new Response(null, { status: 204 }),
+			'POST /sources/': { ...source, id: 42 },
+		});
+		const onSuccess = open();
+		await fireEvent.input(await screen.findByDisplayValue('Daily'), { target: { value: 'The Daily' } });
+		await press('Remove source 2');
+		await press('+ Add another source');
+		const types = [...document.querySelectorAll<HTMLSelectElement>('select[id^=source-]')];
+		await fireEvent.change(types[1], { target: { value: 'document' } });
+		await send();
+		await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+		expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual([
+			'DELETE /sources/41/', 'PATCH /sources/40/', 'POST /sources/',
+		]);
+		expect(calls.at(-1)!.body).toMatchObject({ report: 3, source_type: 'document' });
+	});
+
+	it('are not added twice when an answer is lost, and errors land on their row', async () => {
+		let stored: unknown[] = [];
+		const calls = stubServer({
+			'GET /reports/3/': report,
+			'GET /sources/?report=3': () => ({ results: stored, next: null }),
+			'POST /sources/': ({ body }: Sent) => {
+				if ((body as { source_type: string }).source_type === 'news')
+					return refuse(400, { narrative: ['Too long.'] });
+				stored = [{ ...(body as object), id: 50 }];
+				return null;
+			},
+		});
+		const onSuccess = open();
+		await screen.findByDisplayValue('A newspaper');
+		const choose = (value: string) =>
+			fireEvent.change(document.querySelector('select[id^=source-]')!, { target: { value } });
+		await press('+ Add a source');
+		await choose('news');
+		await send();
+		await screen.findByText('Too long.');
+		await screen.findByRole('button', { name: 'Save changes' });
+		await choose('document');
+		await send();
+		await screen.findByText(/Your answers are still on this page/);
+		await screen.findByRole('button', { name: 'Save changes' });
+		await send();
+		await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+		expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2);
+	});
+});
+
+describe('adding a report', () => {
+	it('does not add a private one twice when the session ended in between', async () => {
+		let session = true;
+		let posts = 0;
+		const text = 'Two men stopped the car.';
+		stubServer({
+			'GET /session/': () => ({ authenticated: session }),
+			'POST /reports/': () => (posts++, session ? null : refuse(403, { detail: 'no' })),
+			'GET /reports/?person=1': () => ({ results: session ? [{ ...report, narrative: text }] : [], next: null }),
+		});
+		const onSuccess = open({ reportId: null });
+		await fireEvent.input(await screen.findByLabelText(/What happened/), { target: { value: text } });
+		await fireEvent.change(document.getElementById('source_type')!, { target: { value: 'news' } });
+		await fireEvent.click(document.getElementById('report_is_private')!);
+		const send = async () => {
+			await screen.findByRole('button', { name: 'Add report' });
+			await fireEvent.submit(document.querySelector('form')!);
+		};
+		await send();
+		await screen.findByText(/Your answers are still on this page/);
+		session = false;
+		await send();
+		await screen.findByText(/You have been signed out/);
+		session = true;
+		await send();
+		await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+		expect(posts).toBe(1);
+	});
 });
 
 describe('editing a report', () => {

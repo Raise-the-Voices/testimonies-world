@@ -2,14 +2,18 @@
  * What a report form holds, and how it is sent. Used for the first report of a
  * new case and for reports added later.
  */
+import { allPages } from './allPages';
 import { request } from './api';
+import { ApiError } from './api/errors';
 import { describeFailure } from './formError';
 import { sourceTypeLabels } from './labels';
-import type { Media, Report, SourceType, Visibility } from './types';
+import type { Media, Paginated, Report, ReportSource, SourceType, Visibility } from './types';
 
 export interface SourceEntry {
 	/** Key of the row on the page, unrelated to any stored id. */
 	uid: number;
+	/** Set once the source is stored. */
+	id?: number;
 	/** Empty until someone chooses. */
 	source_type: SourceType | '';
 	source_attribution: string;
@@ -113,8 +117,20 @@ export function reportFromApi(report: Report): ReportForm {
 		suspected_reason: report.suspected_reason ?? '',
 		official_reason: report.official_reason ?? '',
 		is_private: !!report.is_private,
+		sources: storedSources(report),
 	};
 }
+
+export const storedSources = (report: { sources?: ReportSource[] }): SourceEntry[] =>
+	(report.sources ?? []).map((s) => ({
+		uid: ++lastUid,
+		id: s.id,
+		source_type: s.source_type,
+		source_attribution: s.source_attribution ?? '',
+		date_start: s.date_start ?? '',
+		narrative: s.narrative ?? '',
+		is_private: !!s.is_private,
+	}));
 
 const isBlankSource = (s: SourceEntry) =>
 	!s.source_type && !s.source_attribution.trim() && !s.narrative.trim() && !s.date_start;
@@ -139,15 +155,18 @@ function toWire(form: ReportForm): Record<string, unknown> {
 	return wire;
 }
 
+const sourceWire = (s: SourceEntry) => ({
+	source_type: s.source_type,
+	source_attribution: s.source_attribution.trim(),
+	date_start: s.date_start || null,
+	narrative: s.narrative.trim(),
+	is_private: s.is_private,
+});
+
 export function newReportPayload(form: ReportForm): Record<string, unknown> {
 	return {
 		...toWire(form),
-		sources: form.sources.map(({ uid: _uid, date_start, ...source }) => ({
-			...source,
-			source_attribution: source.source_attribution.trim(),
-			narrative: source.narrative.trim(),
-			date_start: date_start || null,
-		})),
+		sources: form.sources.map(sourceWire),
 	};
 }
 
@@ -189,6 +208,57 @@ export function rowFieldKeys(form: ReportForm): string[] {
 		),
 		...form.links.map((_, i) => `links.${i}.url`),
 	];
+}
+
+/**
+ * Bring the sources of a saved report up to date, one request per change.
+ * `before` holds the stored ones the form started from; others are left alone.
+ * New entries get their id as they are saved, so trying again repeats nothing.
+ */
+export async function saveSources(
+	report: number,
+	entries: SourceEntry[],
+	before: SourceEntry[],
+): Promise<void> {
+	const text = (s: SourceEntry) => JSON.stringify(sourceWire(s));
+	/** Entries without an id may be stored already, when an answer was lost. */
+	const claim = (stored: SourceEntry[]) => {
+		for (const entry of entries.filter((e) => e.id === undefined))
+			entry.id = stored.find(
+				(s) => text(s) === text(entry) && !entries.some((e) => e.id === s.id),
+			)?.id;
+	};
+	const known = [...before];
+	claim(known);
+	if (entries.some((e) => e.id === undefined)) {
+		const sources = await allPages((page) =>
+			request<Paginated<ReportSource>>(`/sources/?report=${report}&page=${page}`),
+		);
+		known.push(...storedSources({ sources }));
+		claim(known);
+	}
+	for (const old of before.filter((s) => !entries.some((e) => e.id === s.id)))
+		await request(`/sources/${old.id}/`, { method: 'DELETE' }).catch((e) => {
+			// Already gone, for example when the first answer was lost.
+			if (!(e instanceof ApiError && e.status === 404)) throw e;
+		});
+	for (const [i, entry] of entries.entries()) {
+		const old = known.findLast((s) => s.id === entry.id);
+		if (old && text(old) === text(entry)) continue;
+		try {
+			const saved = await request<ReportSource>(entry.id ? `/sources/${entry.id}/` : '/sources/', {
+				method: entry.id ? 'PATCH' : 'POST',
+				body: JSON.stringify({ report, ...sourceWire(entry) }),
+			});
+			entry.id = saved.id;
+		} catch (e) {
+			if (e instanceof ApiError)
+				e.fieldErrors = Object.fromEntries(
+					Object.entries(e.fieldErrors).map(([key, value]) => [`sources.${i}.${key}`, value]),
+				);
+			throw e;
+		}
+	}
 }
 
 export interface FailedLink {

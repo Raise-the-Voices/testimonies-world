@@ -13,10 +13,10 @@
 		errors: Record<string, string>;
 		title: string;
 		canMarkSensitive: boolean;
-		/** Sources and links are added on the case page once a report exists. */
-		withAttachments?: boolean;
+		/** Once a report exists, its media are changed on the case page. */
+		withLinks?: boolean;
 	}
-	let { form = $bindable(), errors, title, canMarkSensitive, withAttachments = true }: Props = $props();
+	let { form = $bindable(), errors, title, canMarkSensitive, withLinks = true }: Props = $props();
 
 	let visibility: 'public' | 'private' = $derived(form.is_private ? 'private' : 'public');
 </script>
@@ -134,13 +134,13 @@
 	</div>
 </section>
 
-{#if withAttachments}
-	<section class="form-section" aria-labelledby="sec-sources">
-		<h2 id="sec-sources" class="form-section-title">More sources</h2>
-		<p class="form-section-desc">Other witnesses, articles or documents that support this report.</p>
-		<div><SourcesField bind:entries={form.sources} {errors} /></div>
-	</section>
+<section class="form-section" aria-labelledby="sec-sources">
+	<h2 id="sec-sources" class="form-section-title">More sources</h2>
+	<p class="form-section-desc">Other witnesses, articles or documents that support this report.</p>
+	<div><SourcesField bind:entries={form.sources} {errors} /></div>
+</section>
 
+{#if withLinks}
 	<section class="form-section" aria-labelledby="sec-media">
 		<h2 id="sec-media" class="form-section-title">Links to evidence</h2>
 		<p class="form-section-desc">Articles, documents, videos or images that are already online.</p>
