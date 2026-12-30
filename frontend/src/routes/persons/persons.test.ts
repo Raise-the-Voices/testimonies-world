@@ -29,7 +29,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { cleanup, render, waitFor, fireEvent } from '@testing-library/svelte';
 import CasesPage from './+page.svelte';
 import { load } from './+page';
-import { replacedUrls } from '../../test-stubs/app-navigation';
+import { replacedUrls, router } from '../../test-stubs/app-navigation';
 import { page } from '../../test-stubs/app-state';
 import type { Person } from '$lib/types';
 
@@ -381,6 +381,43 @@ describe('the page number', () => {
 		const data = await load({ url: new URL('http://localhost/persons?country=Syria&page=9'), fetch } as never);
 		expect(data).toMatchObject({ page: 1, personsCount: 1, error: null });
 		expect(asked.at(-1)).toBe('/api/persons/?country=Syria');
+	});
+});
+
+describe('the address', () => {
+	const bar = () => window.location.pathname + window.location.search;
+
+	it('loses a filter that is taken away again', async () => {
+		const container = await openCatalog();
+		const status = selectByLabel(container, 'Filter by status');
+		await fireEvent.change(status, { target: { value: 'disappeared' } });
+		await waitFor(() => expect(bar()).toBe('/persons?current_status=disappeared'));
+		await fireEvent.change(status, { target: { value: '' } });
+		await waitFor(() => expect(bar()).toBe('/persons'));
+	});
+
+	it('goes back to the first page when the list does', async () => {
+		apiState = { count: 25, results: pageOfCases(10) };
+		const container = await openCatalog({ persons: pageOfCases(10), count: 25 });
+		await fireEvent.click(buttonByText(container, 'Next ›'));
+		await waitFor(() => expect(bar()).toBe('/persons?page=2'));
+		await fireEvent.click(buttonByText(container, '‹ Prev'));
+		await waitFor(() => expect(bar()).toBe('/persons'));
+	});
+
+	it('says that a case was deleted once, after the router is ready, and reads the filters', async () => {
+		router.ready = false;
+		visit('/persons?deleted=1&country=Afghanistan');
+		const container = await openCatalog();
+		expect(container.textContent).toContain('Case deleted.');
+		await waitFor(() => expect(bar()).toBe('/persons?country=Afghanistan'));
+		expect(selectByLabel(container, 'Filter by country').value).toBe('Afghanistan');
+	});
+
+	it('cannot put words on the page', async () => {
+		visit('/persons?error=Call+this+number');
+		const container = await openCatalog();
+		expect(container.textContent).not.toContain('Call this number');
 	});
 });
 

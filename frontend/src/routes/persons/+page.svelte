@@ -146,7 +146,7 @@
 	// (the "double-Enter / focus loss" bug). replaceState keeps the
 	// SearchInput DOM node alive and skips the redundant server
 	// round-trip on every keystroke.
-	async function syncUrl() {
+	function syncUrl() {
 		const sp = new URLSearchParams();
 		if (search) sp.set('search', search);
 		if (filterCountry) sp.set('country', filterCountry);
@@ -157,11 +157,9 @@
 		// Kept in the address so Back from a case returns to the same page.
 		if (currentPage > 1) sp.set('page', String(currentPage));
 		const qs = sp.toString();
-		const target = qs ? `?${qs}` : page.url.pathname;
-		// Only update if the URL would actually change — avoids
-		// unnecessary history churn when re-renders fire.
-		if (target !== page.url.pathname + page.url.search) {
-			await replaceState(target, {});
+		// `page.url` still has the address from before earlier changes.
+		if (sp.toString() !== address().toString()) {
+			replaceState(qs ? `?${qs}` : window.location.pathname, {});
 		}
 	}
 
@@ -169,34 +167,15 @@
 	// markup but never write to localStorage directly here.
 	let viewMode: 'cards' | 'list' = $state('cards');
 
-	// --- Top-of-page banner (deleted=1 from /persons/[id] redirect) -------
-	// The detail page redirects here after a successful delete. We surface a
-	// transient banner mirroring /contacts/+page.svelte's pattern, then
-	// strip the query string so a refresh doesn't replay it.
-	type BannerKind = 'success' | 'error';
-	let bannerMsg = $state('');
-	let bannerKind = $state<BannerKind>('success');
+	// Deleting a case leads here with `?deleted=1`. The note is taken out of the
+	// address, so a reload does not repeat it.
+	let deletedNote = $state(untrack(() => page.url.searchParams.get('deleted') === '1'));
 
-	async function consumeUrlBanner() {
-		const url = page.url;
-		const deleted = url.searchParams.get('deleted');
-		const err = url.searchParams.get('error');
-		if (deleted === '1') {
-			bannerKind = 'success';
-			bannerMsg = 'Case deleted.';
-		} else if (err) {
-			bannerKind = 'error';
-			bannerMsg = err;
-		}
-		if (deleted || err) {
-			const clean = new URL(url);
-			clean.searchParams.delete('deleted');
-			clean.searchParams.delete('error');
-			// Use $app/navigation's replaceState so SvelteKit's internal
-			// history.state is preserved by API contract — direct
-			// history.replaceState could lose it on a future refactor.
-			await replaceState(clean.pathname + clean.search, {});
-		}
+	function dropDeletedFlag() {
+		const clean = new URL(window.location.href);
+		if (!clean.searchParams.has('deleted')) return;
+		clean.searchParams.delete('deleted');
+		replaceState(clean.pathname + clean.search, {});
 	}
 
 	// Derived pagination + filter flag
@@ -316,13 +295,13 @@
 		// Mirror filter state → URL so users can share/bookmark.
 		// replaceState avoids re-running load() and re-rendering the page,
 		// which was the source of the focus-loss bug.
-		await syncUrl();
+		syncUrl();
 	}
 
 	async function goToPage(page: number) {
 		if (page < 1 || page > totalPages || page === currentPage) return;
 		await loadPersons(currentFilterParams(), page);
-		await syncUrl();
+		syncUrl();
 	}
 
 	function clearFilters() {
@@ -344,6 +323,8 @@
 	// reflect the URL. Cross-route navigation unmounts the component and
 	// onMount handles initial state, so we filter on from.url.pathname.
 	afterNavigate(({ from, to }) => {
+		// Not in onMount: the router accepts `replaceState` only from here on.
+		dropDeletedFlag();
 		if (!from || !to) return;
 		if (from.url.pathname !== to.url.pathname) return;
 		readFiltersFromUrl();
@@ -352,9 +333,6 @@
 	});
 
 	onMount(async () => {
-		// Pull any `?deleted=1` / `?error=...` banner param first so the
-		// banner appears as soon as the catalog renders.
-		await consumeUrlBanner();
 		// Sync filter controls from URL (the load() already used these to
 		// fetch, but the bound <select>/<input> values still reflect
 		// their initial $state defaults unless we copy them across).
@@ -419,11 +397,11 @@
 		{/if}
 	</header>
 
-	{#if bannerMsg}
+	{#if deletedNote}
 		<Banner
-			kind={bannerKind}
-			message={bannerMsg}
-			onDismiss={() => (bannerMsg = '')}
+			kind="success"
+			message="Case deleted."
+			onDismiss={() => (deletedNote = false)}
 		/>
 	{/if}
 
