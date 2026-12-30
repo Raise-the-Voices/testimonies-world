@@ -165,6 +165,38 @@ def public_sort_columns():
     }
 
 
+# --- Making the answers less strict ----------------------------------------
+
+# How strict each answer is. Values that are not listed withhold nothing.
+_STRICTNESS = {
+    'consent_public_publication': {'no': 2, 'pending': 1},
+    'consent_documentation': {'no': 2, 'pending': 1},
+    'photograph_public': {'no': 2, 'pending': 1},
+    'public_identity_level': {'anonymous': 2, 'partial': 1},
+    'public_location_level': {'do_not_disclose': 4, 'province': 3, 'district': 2, 'city': 1},
+    'qc_review_decision': {'do_not_publish': 2, 'internal_only': 1},
+}
+RESTRICTED_LIST = 'information_restricted_from_publication'
+FAMILY_ANSWERS = (
+    'consent_documentation', 'consent_public_publication', 'public_identity_level',
+    'public_location_level', 'photograph_public', RESTRICTED_LIST,
+)
+
+
+def _lines(text):
+    return {line.strip() for line in (text or '').splitlines() if line.strip()}
+
+
+def loosened_fields(row, values) -> list:
+    """Which of the new `values` would show more of this case or report."""
+    fields = [field for field, strict in _STRICTNESS.items() if field in values
+              and strict.get(values[field], 0) < strict.get(getattr(row, field), 0)]
+    if RESTRICTED_LIST in values and not (
+            _lines(getattr(row, RESTRICTED_LIST)) <= _lines(values[RESTRICTED_LIST])):
+        fields.append(RESTRICTED_LIST)
+    return fields
+
+
 # --- Masking API answers ---------------------------------------------------
 
 PUBLIC_PERSON_FIELDS = frozenset({

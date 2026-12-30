@@ -83,6 +83,19 @@ def father_name(person, public=False) -> str | None:
     return None
 
 
+def refuse_loosening(serializer, attrs):
+    """Volunteers may record and tighten what a family allows. Showing more
+    than before is for Advocates and staff."""
+    request = serializer.context.get('request')
+    if serializer.instance is None or request is None or request_is_advocate(request):
+        return
+    fields = publication.loosened_fields(serializer.instance, attrs)
+    if fields:
+        raise serializers.ValidationError({
+            field: 'Only an advocate or an administrator can make this less strict.'
+            for field in fields})
+
+
 class HttpUrlFieldsMixin:
     """Accept http(s) addresses only in the serializer's `url_fields`."""
 
@@ -314,6 +327,7 @@ class ReportSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'sources': 'The sources of a saved report are edited at /api/sources/.',
             })
+        refuse_loosening(self, attrs)
         return attrs
 
     def create(self, validated_data):
@@ -660,6 +674,7 @@ class PersonWriteSerializer(HttpUrlFieldsMixin, serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'report': 'Add a report to a saved case at /api/reports/.',
             })
+        refuse_loosening(self, attrs)
 
         # Loud-fail on unknown fields. DRF's ModelSerializer silently
         # drops keys it doesn't recognize — that's been the source of

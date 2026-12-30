@@ -30,6 +30,7 @@ class ContactViewSet(CaseModelViewSet):
     serializer_class = ContactSerializer
     filterset_fields = ['role']
     search_fields = ['name', 'email', 'notes']
+    ordering_fields = ['name', 'created_at']
     permission_classes = [IsAdvocate]
 
     def get_queryset(self):

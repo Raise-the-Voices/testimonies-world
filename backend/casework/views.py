@@ -94,6 +94,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = NotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ['is_read', 'kind']
+    ordering_fields = ['created_at']
     # Required by drf-spectacular so it can resolve the queryset during
     # schema generation. We still override get_queryset() below to scope
     # by recipient=user, but the empty placeholder lets the introspector

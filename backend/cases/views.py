@@ -21,6 +21,7 @@ from drf_spectacular.utils import (OpenApiParameter, OpenApiResponse, extend_sch
 from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
@@ -34,8 +35,8 @@ from .models import AuditLog, CaseCategory, CaseEvent, FamilyRelationship, Media
 from .ordering import PersonOrderingFilter
 from .permissions import IsAdvocate, IsVolunteer, IsVolunteerRole
 from .publication import (
-    Publication, internal_report_q, located_q, named_q, public_sort_columns,
-    report_is_internal,
+    Publication, free_text_q, internal_report_q, located_q, named_q,
+    public_sort_columns, report_is_internal,
 )
 from .roles import request_is_advocate
 from .search import PersonSearchFilter
@@ -64,6 +65,14 @@ from .visibility import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _snapshot(person):
+    """The columns of a case and its categories, to name what an edit changed."""
+    values = {f.name: getattr(person, f.attname) for f in Person._meta.concrete_fields
+              if f.name not in ('updated_at', 'profile_image_original')}
+    values['profile_image'] = person.profile_image.name if person.profile_image else ''
+    return {**values, 'categories': sorted(c.pk for c in person.categories.all())}
 
 
 class PersonFilter(filters.FilterSet):
@@ -435,6 +444,7 @@ class PersonViewSet(CaseModelViewSet):
             f: getattr(serializer.instance, f)
             for f in _STATUS_HISTORY_FIELDS
         }
+        before = _snapshot(serializer.instance)
         try:
             with transaction.atomic():
                 instance = serializer.save()
@@ -454,7 +464,8 @@ class PersonViewSet(CaseModelViewSet):
                 # Audit-log the update (audit H-2). Inside the atomic block
                 # so the audit + CaseEvent rows either both land or both
                 # roll back together with the save.
-                self._audit(AuditLog.Action.EDITED, instance, 'updated')
+                self._audit(AuditLog.Action.EDITED, instance,
+                            audit.changed_fields(before, _snapshot(instance)))
         except (OSError, IOError) as exc:
             # `profile_image` write to PUBLIC_MEDIA_ROOT can fail
             # with disk-full / read-only / missing-dir. Convert to a
@@ -860,6 +871,15 @@ class PersonViewSet(CaseModelViewSet):
         return Response(adoption.state_for(row, request.user))
 
 
+class ReportSearchFilter(SearchFilter):
+    """A visitor searches only the text a visitor can read."""
+
+    def filter_queryset(self, request, queryset, view):
+        if self.get_search_terms(request) and not can_view_private(request):
+            queryset = queryset.filter(free_text_q('person__'))
+        return super().filter_queryset(request, queryset, view)
+
+
 class ReportFilter(filters.FilterSet):
     """Filter for `/api/reports/` used by the global `/reports` page.
 
@@ -876,8 +896,7 @@ class ReportFilter(filters.FilterSet):
     date_from = filters.DateFilter(field_name='date_start', lookup_expr='gte')
     date_to = filters.DateFilter(field_name='date_start', lookup_expr='lte')
 
-    # The browsable API renders this as a dropdown of every option, so it
-    # must only offer cases the requester may see.
+    # Any other id is refused, so this must only accept cases the requester may see.
     person = filters.ModelChoiceFilter(queryset=visible_persons)
 
     class Meta:
@@ -937,6 +956,7 @@ class ReportViewSet(CaseModelViewSet):
     serializer_class = ReportSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsVolunteer]
     filterset_class = ReportFilter
+    filter_backends = [DjangoFilterBackend, ReportSearchFilter, OrderingFilter]
     search_fields = ['narrative', 'source_attribution']
     ordering_fields = ['date_start', 'created_at']
     throttle_scopes = {
@@ -1076,6 +1096,7 @@ class SourceViewSet(CaseModelViewSet):
     serializer_class = SourceSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsVolunteer]
     filterset_class = SourceFilter
+    ordering_fields = ['date_start', 'created_at']
 
     def get_queryset(self):
         return visible_sources(self.request).select_related(
@@ -1181,6 +1202,7 @@ class MediaViewSet(CaseModelViewSet):
     # MediaPagination above.
     pagination_class = MediaPagination
     filterset_class = MediaFilter
+    ordering_fields = ['created_at']
     # Tightened to IsVolunteer to match PersonViewSet / ReportViewSet /
     # FamilyRelationshipViewSet. The previous IsAuthenticatedOrReadOnly
     # gate let any logged-in user (even an authenticated outsider with
@@ -1302,6 +1324,7 @@ class FamilyRelationshipViewSet(CaseModelViewSet):
     audit_target = 'relationship'
     serializer_class = FamilyRelationshipSerializer
     filterset_class = FamilyRelationshipFilter
+    ordering_fields = ['id']
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsVolunteer]
 
     def get_queryset(self):
@@ -1354,8 +1377,9 @@ class FamilyRelationshipViewSet(CaseModelViewSet):
 def _send(storage, name, filename):
     try:
         return FileResponse(storage.open(name), filename=filename)
-    except FileNotFoundError:
-        return HttpResponseNotFound('File missing on disk.')
+    except (FileNotFoundError, PermissionError):  # see files.HIDDEN
+        logger.warning('Cannot open %s. Run repair_data.', name)
+        return HttpResponseNotFound('This file cannot be opened at the moment.')
 
 
 def send_original(storage, name, filename=None):

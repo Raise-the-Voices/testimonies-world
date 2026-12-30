@@ -48,6 +48,15 @@ class PersonAdmin(TierMixin, AuditedAdminMixin, admin.ModelAdmin):
             'fields': ['name', 'legal_name', 'aliases', 'country',
                        'ethnicity', 'gender', 'date_of_birth', 'profile_image']
         }),
+        ('What the family allows us to publish', {
+            'fields': ['consent_documentation', 'consent_public_publication',
+                       'public_identity_level', 'public_location_level',
+                       'photograph_public', 'information_restricted_from_publication',
+                       'public_summary'],
+            'description': 'Record the answers as they were given. The public site follows '
+                           'them as soon as you save. Leave a question blank when '
+                           'nobody asked it yet.'
+        }),
         ('Status', {
             'fields': ['current_status', 'medical_status', 'medical_notes']
         }),

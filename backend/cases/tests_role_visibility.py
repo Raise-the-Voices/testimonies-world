@@ -113,7 +113,7 @@ class RoleVisibilityTests(APITestCase):
             for path in ('/api/reports/', '/api/media/', '/api/sources/',
                          '/api/relationships/'):
                 with self.subTest(role=role, path=path):
-                    page = self.get(path, HTTP_ACCEPT='text/html').content.decode()
+                    page = self.get(path, 406, HTTP_ACCEPT='text/html').content.decode()
                     self.assertNotIn('Hidden Person', page)
 
     def test_team_sees_private_data(self):

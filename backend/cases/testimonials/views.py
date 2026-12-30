@@ -71,6 +71,7 @@ class TestimonialViewSet(CaseModelViewSet):
     """
 
     audit_target = 'testimonial'
+    ordering_fields = ['published_at', 'incident_date']
     queryset = Testimonial.objects.select_related(
         'person', 'report__person',
         'submitted_by', 'reviewed_by', 'approved_by', 'published_by',

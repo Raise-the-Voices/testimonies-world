@@ -4,7 +4,8 @@ from django import forms
 
 from . import audit
 from .files import check_item, check_portrait
-from .models import AuditLog, Media, Person
+from .models import AuditLog, Media, Person, Report
+from .publication import FAMILY_ANSWERS
 from .roles import admin_is_volunteer
 from .serializers import INTERNAL_REPORT_FIELDS
 
@@ -29,6 +30,10 @@ class TierMixin:
         fields = tuple(super().get_readonly_fields(request, obj))
         if admin_is_volunteer(request.user) and self.model is Person:
             fields += ('is_published',)
+            if obj:  # new answers can be recorded with a new case
+                fields += FAMILY_ANSWERS
+        if admin_is_volunteer(request.user) and self.model is Report:
+            fields += ('qc_review_decision',)
         return fields
 
 
@@ -95,6 +100,29 @@ class PersonForm(forms.ModelForm):
     class Meta:
         model = Person
         fields = '__all__'
+        help_texts = {
+            'consent_documentation': 'May we keep a record of this case?',
+            'consent_public_publication':
+                'May the case be on the public site? "No" takes the whole case and its '
+                'files off the site at once. Blank and "Pending" do not.',
+            'public_identity_level':
+                'Partial shows "Ahmed A." and hides other names, date of birth, family, '
+                'photos of evidence and free text. Anonymous also hides the portrait, '
+                'the age and the occupation. Blank shows the full name.',
+            'public_location_level':
+                'The most exact place the public may see. "Do not disclose" hides the '
+                'country too. Blank shows the general area and the place of an abduction.',
+            'photograph_public':
+                '"No" and "Pending" hide the portrait and all photos and videos. '
+                'Blank shows them.',
+            'information_restricted_from_publication':
+                'Anything else the family does not want published, one item a line. A line '
+                'with the word "name", "location" or "photo" hides that item. Any text '
+                'here also hides the narrative and the text of the reports.',
+            'public_summary':
+                'Text that may be published. It replaces the narrative when something '
+                'above is withheld.',
+        }
 
     def clean_profile_image(self):
         image = self.cleaned_data.get('profile_image')

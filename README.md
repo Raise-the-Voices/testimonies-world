@@ -55,8 +55,8 @@ volunteers and caseworkers who are doing this alongside their day jobs.
   </thead>
   <tbody>
     <tr><td><b>Public</b></td><td>Read published cases, public reports, published testimonials</td></tr>
-    <tr><td><b>Volunteer</b></td><td>Open and edit cases, add reports, attach and see restricted media, draft testimonials. Cannot delete cases</td></tr>
-    <tr><td><b>Advocate</b></td><td>Also casework records, contacts, family links, sensitive media, review and publish testimonials</td></tr>
+    <tr><td><b>Volunteer</b></td><td>Open and edit cases, add reports, attach and see restricted media, draft testimonials, record what a family allows and make it stricter. Cannot delete cases</td></tr>
+    <tr><td><b>Advocate</b></td><td>Also casework records, contacts, family links, sensitive media, review and publish testimonials, make a family's answers less strict</td></tr>
     <tr><td><b>Admin</b></td><td>Everything, including deleting cases, audit logs and users</td></tr>
   </tbody>
 </table>
@@ -116,7 +116,9 @@ node scripts/capture-readme-banner.mjs         # → docs/assets/banner.png
 
 **What the family decided**: how much of the name, the place and the photo is
 shown, and whether the case is published at all, follows the answers recorded on
-the case. The rules are in one file, `backend/cases/publication.py`.
+the case. The rules are in one file, `backend/cases/publication.py`. The answers
+are recorded in the Django admin, in the person form under "What the family
+allows us to publish". A volunteer cannot make them less strict.
 
 **Private fields**: medical notes, exact locations and who reported are left out
 of every public answer. The public API sends a fixed list of allowed fields.
