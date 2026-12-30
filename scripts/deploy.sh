@@ -5,6 +5,8 @@
 #   DEPLOY_SHA=<commit> INCOMING_FRONTEND=<dir> bash scripts/deploy.sh
 #   bash scripts/deploy.sh --rollback     return to the version before the last deploy
 #
+# FORCE=1 also deploys a commit that is older than the live one, or live already.
+#
 # Everything unexpected is looked for first, while nothing has changed yet.
 # After that, any failure restores the previous code, packages, frontend
 # build, nginx site and systemd units, and checks that the site answers.
@@ -26,6 +28,7 @@ SERVICE_USER="${SERVICE_USER:-deploy}"
 INCOMING_FRONTEND="${INCOMING_FRONTEND:-/tmp/frontend-build-incoming}"
 ATTEMPTS="${ATTEMPTS:-10}"
 WAIT="${WAIT:-3}"
+FORCE="${FORCE:-0}"
 
 STATE="$ROOT/.deploy"
 PREVIOUS="$STATE/previous"
@@ -258,12 +261,12 @@ fi
 git fetch --quiet origin '+main:refs/remotes/origin/main'
 git merge-base --is-ancestor "$DEPLOY_SHA" refs/remotes/origin/main 2>/dev/null \
     || stop_deploy "$DEPLOY_SHA is not part of main."
-if [[ -s "$STATE/commit" && "${ALLOW_OLDER:-0}" != 1 ]]; then
-    live=$(cat "$STATE/commit")
-    if [[ "$live" != "$DEPLOY_SHA" ]] && git merge-base --is-ancestor "$DEPLOY_SHA" "$live" 2>/dev/null; then
-        echo "A newer commit ($live) is already live, nothing to do."
-        exit 0
-    fi
+live=""
+if [[ -s "$STATE/commit" ]]; then live=$(cat "$STATE/commit"); fi
+if [[ "$FORCE" != 1 && -n "$live" && "$live" != "$DEPLOY_SHA" ]] \
+    && git merge-base --is-ancestor "$DEPLOY_SHA" "$live" 2>/dev/null; then
+    echo "A newer commit ($live) is already live, nothing to do."
+    exit 0
 fi
 
 [[ -f "$INCOMING_FRONTEND/index.js" && -d "$INCOMING_FRONTEND/client/testimonies/_app/immutable" ]] \
@@ -320,6 +323,10 @@ free=$(df -Pk "$ROOT" | tail -n 1 | tr -s ' ' | cut -d' ' -f4)
 (( free > needed * 2 + 204800 )) || stop_deploy "not enough disk space: $((free / 1024)) MB free."
 
 LOCAL_BEFORE=$(site_problem local_get "$LOCAL_URL")
+if [[ "$FORCE" != 1 && "$live" == "$DEPLOY_SHA" && -z "$LOCAL_BEFORE" ]]; then
+    echo "$DEPLOY_SHA is already live and answering, nothing to do."
+    exit 0
+fi
 PUBLIC_BEFORE=$(site_problem public_get "$PUBLIC_URL")
 if [[ -n "$LOCAL_BEFORE$PUBLIC_BEFORE" ]]; then
     echo "  NOTE: the site had a problem before this deploy. On this server: ${LOCAL_BEFORE:-none}. Public address: ${PUBLIC_BEFORE:-none}."
