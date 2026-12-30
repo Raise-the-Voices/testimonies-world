@@ -55,7 +55,9 @@ class PersonAdmin(TierMixin, AuditedAdminMixin, admin.ModelAdmin):
                        'public_summary'],
             'description': 'Record the answers as they were given. The public site follows '
                            'them as soon as you save. Leave a question blank when '
-                           'nobody asked it yet.'
+                           'nobody asked it yet. Published testimonials about this person '
+                           'stay public unless the answer to publication is "no": '
+                           'check them too.'
         }),
         ('Status', {
             'fields': ['current_status', 'medical_status', 'medical_notes']

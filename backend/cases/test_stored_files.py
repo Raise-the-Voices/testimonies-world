@@ -528,6 +528,10 @@ class FullDiskTests(FileTestCase):
         self.document.refresh_from_db()
         self.assertTrue(self.document.file.storage.exists(self.document.file.name))
 
+        with broken_disk():
+            out = self.run_command('repair_data', '--apply')
+        self.assertIn('Changed: 0. Failed: 3', out)
+
         out = self.run_command('repair_data', '--apply')
         self.assertIn('Failed: 0', out)
         self.assertEqual(self.on_disk('public_media'), [])
@@ -536,6 +540,17 @@ class FullDiskTests(FileTestCase):
         self.photo.refresh_from_db()
         self.assertEqual(Path(self.photo.file.path).read_bytes(), picture())
         self.assertIn('Changed: 0. Failed: 0', self.run_command('repair_data', '--apply'))
+
+    def test_private_files_without_a_case_are_listed_and_kept(self):
+        self.refuse(is_published='false')
+        self.document.refresh_from_db()
+        used = Path(self.document.file.path)
+        left = used.with_name('left-over.jpg')
+        left.write_bytes(b'x')
+        out = self.run_command('repair_data', '--apply')
+        self.assertIn(str(left), out)
+        self.assertNotIn(str(used), out)
+        self.assertTrue(left.exists())
 
     def test_every_way_to_close_an_item(self):
         with broken_disk():

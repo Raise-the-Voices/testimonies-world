@@ -13,6 +13,7 @@ Repairs:
   countries   one spelling per country
   text        "&amp;" "&lt;" "&gt;", which older versions wrote for & < >
 Lists for a person to decide:
+  private files that belong to no case (left by an interrupted save or delete),
   family links that contradict or repeat each other, public photos that used to
   stand in for a missing portrait, cases the old import may have merged or
   published by mistake.
@@ -76,6 +77,7 @@ class Command(BaseCommand):
             ('Unused files in the public folder', self.quarantine_unused),
             ('Countries', self.repair_countries),
             ('Text', self.repair_text),
+            ('To review: private files that belong to no case', self.list_leftovers),
             ('To review: family links', self.list_family_links),
             ('To review: public photos that used to be shown as the portrait',
              self.list_portraits),
@@ -148,7 +150,10 @@ class Command(BaseCommand):
                 what += ' (not checked, the server is preparing other photos)'
             except (images.CannotClean, OSError):
                 what = 'cannot be cleaned, so it is taken out of public view'
-        self.change(f'{label}: {name}, {what}', action)
+        def move():
+            if not action():
+                raise OSError('it was not moved, see the log. Run this again when that is solved')
+        self.change(f'{label}: {name}, {what}', move)
 
     def quarantine_unused(self):
         storage = profile_storage_router()
@@ -169,6 +174,16 @@ class Command(BaseCommand):
                     self.say(f'{name}: too new to judge, run this again later')
                     continue
                 self.change(f'{name}: to quarantine', lambda: files.quarantine(storage, name))
+
+    def list_leftovers(self):
+        for prefix in (files.PROTECTED_PREFIX, files.ORIGINALS):
+            folder = media_storage_router().path(prefix)
+            if not os.path.isdir(folder):
+                continue
+            for filename in sorted(os.listdir(folder)):
+                path, name = os.path.join(folder, filename), prefix + filename
+                if os.path.isfile(path) and not files.in_use(name):
+                    self.say(path)
 
     # --- Columns ------------------------------------------------------------
 
