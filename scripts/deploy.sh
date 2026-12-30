@@ -281,6 +281,11 @@ if sudo grep -qE "^[[:space:]]*SCRIPT_NAME[[:space:]]*=[[:space:]]*[\"']?[^\"'[:
     stop_deploy "backend/.env sets SCRIPT_NAME. gunicorn reads it too and would answer 500 to every request." \
         "Remove the line."
 fi
+if ! sudo grep -qE "^[[:space:]]*PG_HOST[[:space:]]*=[[:space:]]*[\"']?[^\"'[:space:]]" backend/.env; then
+    stop_deploy "backend/.env does not set PG_HOST, the address of the database server. Django has no default for it any more." \
+        "The address the running site uses is shown by:  sudo ss -tnp | grep ':5432'" \
+        "Add it as a line:  PG_HOST=<address>"
+fi
 sudo nginx -t >/dev/null 2>&1 || stop_deploy "the nginx configuration on this server is already invalid: sudo nginx -t"
 
 git write-tree >/dev/null 2>&1 || stop_deploy "git has unresolved conflicts in $ROOT: git status"
@@ -412,10 +417,6 @@ fi
 
 step "collecting static files"
 .venv/bin/python manage.py collectstatic --noinput --verbosity 0
-# Moves profile photos that are still in the private folder. Changes nothing
-# once they are moved.
-sudo chown -R "$(id -un)" media public_media
-.venv/bin/python manage.py publish_profile_images
 own_uploads
 cd "$ROOT"
 

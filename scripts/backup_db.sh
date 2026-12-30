@@ -49,8 +49,9 @@ env_value() {
     fi
     printf '%s' "$value"
 }
-# The defaults are those in settings.py.
-PG_HOST=$(env_value PG_HOST); PG_HOST="${PG_HOST:-10.0.0.100}"
+# The defaults are those in settings.py, which has none for the server.
+PG_HOST=$(env_value PG_HOST)
+[[ -n "$PG_HOST" ]] || fail 2 "PG_HOST, the address of the database server, is not set in $ENV_FILE"
 PG_PORT=$(env_value PG_PORT); PG_PORT="${PG_PORT:-5432}"
 PG_DB=$(env_value PG_DB);     PG_DB="${PG_DB:-testimonies_world}"
 PG_USER=$(env_value PG_USER); PG_USER="${PG_USER:-testimonies}"
