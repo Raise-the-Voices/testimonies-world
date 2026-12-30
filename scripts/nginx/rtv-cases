@@ -13,8 +13,7 @@
 #
 # IMPORTANT: every Django route MUST have an explicit `location` block. If a
 # path falls through to the frontend catch-all (`location /`), the SvelteKit
-# server returns its own 404 — and admins get locked out. This is the bug
-# that motivated putting this file in the repo on 2026-08-27.
+# server returns its own 404 — and admins get locked out.
 #
 # IMPORTANT #2: this config is plain HTTP on :80. TLS is terminated upstream
 # (Cloudflare / Caddy on the hypervisor) for this domain. If you ever
@@ -63,7 +62,7 @@ server {
                application/x-javascript text/javascript image/svg+xml;
     gzip_min_length 1024;
 
-    # ---- Security headers (M6, 2026-09-18) -----------------------------
+    # ---- Security headers ----------------------------------------------
     # `always` so headers are emitted on 4xx/5xx responses too.
     # HSTS duplicated here vs Django's SECURE_HSTS_SECONDS — harmless
     # (browsers take the longest max-age); belt-and-braces so a future
@@ -110,11 +109,8 @@ server {
     # ---- auth-protected media (proxied to Django) ----
     # All media downloads go through gunicorn so the
     # `serve_protected_media` view in cases/views.py can enforce the
-    # auth + Media.visibility tier check. The previous alias-based
-    # setup (`alias /opt/rtv-cases/backend/media/` + Cache-Control:
-    # public) let anyone with a guessed filename download sensitive
-    # evidence files. This is the only path to /media/<file> now; the
-    # Django-side handler returns 401 / 403 / 404 as appropriate.
+    # auth + Media.visibility tier check. Never serve this folder with
+    # `alias`: anyone who guesses a filename could download evidence.
     location /media/ {
         proxy_pass http://rtv_cases_backend;
         proxy_buffering off;
@@ -240,7 +236,7 @@ server {
     location /testimonies/accounts/ { proxy_pass http://rtv_cases_backend/accounts/; }
     location /testimonies/events/   { proxy_pass http://rtv_cases_backend/events/; }
     location /testimonies/embed/    { proxy_pass http://rtv_cases_backend/embed/; }
-    # /media/ is now defined above (auth-protected proxy to Django).
+    location /testimonies/media/    { proxy_pass http://rtv_cases_backend/media/; }
 
     # /testimonies/public-media/ — mirror of the disk-alias block above.
     # The serializer builds URLs as

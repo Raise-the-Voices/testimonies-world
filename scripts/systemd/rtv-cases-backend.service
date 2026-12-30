@@ -30,7 +30,7 @@ StandardError=journal
 MemoryMax=512M
 CPUQuota=100%
 
-# Audit M-12: systemd hardening, mirroring rtv-cases-db-backup.service.
+# Limits what the process can reach if it is taken over.
 #   - NoNewPrivileges: refuse setuid/setgid binary execution.
 #   - PrivateTmp: nothing in /tmp leaks across processes.
 #   - ProtectSystem=strict: the filesystem is read-only except for
