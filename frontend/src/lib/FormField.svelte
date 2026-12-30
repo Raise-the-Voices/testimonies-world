@@ -27,12 +27,29 @@
 	let { id, label, error, help, required = false, visibility, full = false, count, children }: Props =
 		$props();
 
+	let field: HTMLElement | null = $state(null);
+	// A message goes once its answer is being changed, and may return on the next submit.
+	let changed = $state(false);
+	let shownError = $derived(changed ? undefined : error);
+	$effect(() => {
+		const form = field?.closest('form');
+		const reset = () => (changed = false);
+		form?.addEventListener('submit', reset, true);
+		return () => form?.removeEventListener('submit', reset, true);
+	});
+
 	let describedBy = $derived(
-		[error && `${id}-error`, help && `${id}-help`, count && `${id}-count`].filter(Boolean).join(' '),
+		[shownError && `${id}-error`, help && `${id}-help`, count && `${id}-count`].filter(Boolean).join(' '),
 	);
 </script>
 
-<div class="field" class:field-full={full} class:has-error={!!error}>
+<div
+	class="field"
+	class:field-full={full}
+	class:has-error={!!shownError}
+	bind:this={field}
+	oninput={() => (changed = true)}
+>
 	<label for={id}>
 		{label}
 		{#if required}<span class="required-mark" aria-hidden="true">*</span><span class="sr-only">required</span>{/if}
@@ -44,10 +61,10 @@
 	</label>
 	{@render children({
 		id,
-		'aria-invalid': error ? 'true' : undefined,
+		'aria-invalid': shownError ? 'true' : undefined,
 		'aria-describedby': describedBy || undefined,
 	})}
-	{#if error}<p class="field-error" id="{id}-error" role="alert">{error}</p>{/if}
+	{#if shownError}<p class="field-error" id="{id}-error" role="alert">{shownError}</p>{/if}
 	{#if help || count}
 		<div class="field-meta">
 			<p class="field-help" id="{id}-help">{help}</p>

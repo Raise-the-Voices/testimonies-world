@@ -59,5 +59,10 @@ describe('writing a testimonial', () => {
 		await press(/Save as draft/);
 		await waitFor(() => expect(document.activeElement?.id).toBe('title'));
 		expect(document.getElementById('narrative')!.getAttribute('aria-invalid')).toBe('true');
+
+		await type('title', 'Now');
+		expect(document.getElementById('title-error')).toBeNull();
+		await press(/Save as draft/);
+		await waitFor(() => expect(document.getElementById('title-error')?.textContent).toContain('5 characters'));
 	});
 });

@@ -122,7 +122,7 @@
 		novalidate
 		onsubmit={(e) => {
 			e.preventDefault();
-			save('draft');
+			save((e.submitter as HTMLButtonElement | null)?.value === 'review' ? 'review' : 'draft');
 		}}
 	>
 		<section class="form-section" aria-labelledby="t-what">
@@ -246,7 +246,7 @@
 				<button type="submit" class="btn btn-secondary" disabled={!!saving}
 					>{saving === 'draft' ? 'Saving…' : 'Save as draft'}</button
 				>
-				<button type="button" class="btn" disabled={!!saving} onclick={() => save('review')}
+				<button type="submit" value="review" class="btn" disabled={!!saving}
 					>{saving === 'review' ? 'Sending…' : 'Submit for review'}</button
 				>
 			{/if}
