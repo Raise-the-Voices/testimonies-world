@@ -135,6 +135,16 @@ site_problem() {
     [[ "$code" == *no-cache* || "$code" == *no-store* ]] || echo "browsers may cache the pages"
 }
 
+# The same for the page of one public case. Separate, because an older version
+# may have had a broken case page and is still the one to return to.
+case_problem() {
+    local get="$1" url="$2" id code
+    id=$("$get" "$url/testimonies/api/persons/" 2>/dev/null | grep -oP '"results":\s*\[\{"id":\s*\K[0-9]+' || true)
+    [[ -n "$id" ]] || return 0
+    code=$("$get" -o /dev/null -w '%{http_code}' "$url/testimonies/persons/$id" 2>/dev/null || true)
+    [[ "$code" == 200 ]] || echo "the page of case $id answers $code"
+}
+
 wait_for_site() {
     local problem="" try
     for ((try = 1; try <= ATTEMPTS; try++)); do
@@ -403,6 +413,7 @@ if [[ "$FORCE" != 1 && "$live" == "$DEPLOY_SHA" && -z "$LOCAL_BEFORE" ]]; then
     exit 0
 fi
 PUBLIC_BEFORE=$(site_problem public_get "$PUBLIC_URL")
+if [[ -z "$PUBLIC_BEFORE" ]]; then PUBLIC_BEFORE=$(case_problem public_get "$PUBLIC_URL"); fi
 if [[ -n "$LOCAL_BEFORE$PUBLIC_BEFORE" ]]; then
     echo "  NOTE: the site had a problem before this deploy. On this server: ${LOCAL_BEFORE:-none}. Public address: ${PUBLIC_BEFORE:-none}."
 fi
@@ -519,7 +530,15 @@ wait_for_site local_get "$LOCAL_URL"
 wanted=$(cd "$INCOMING_FRONTEND/client/testimonies/_app/immutable/entry" && ls start.*.js)
 served=$(local_get "$LOCAL_URL/testimonies/" | grep -oE 'start\.[A-Za-z0-9_-]+\.js' | sed -n 1p)
 if [[ "$wanted" != "$served" ]]; then echo "  the site uses $served, the new build has $wanted"; exit 1; fi
-if ! wait_for_site public_get "$PUBLIC_URL"; then
+problem=$(case_problem local_get "$LOCAL_URL")
+if [[ -n "$problem" ]]; then echo "  $problem"; exit 1; fi
+public_works() {
+    local problem
+    wait_for_site public_get "$PUBLIC_URL" || return 1
+    problem=$(case_problem public_get "$PUBLIC_URL")
+    [[ -z "$problem" ]] || { echo "  public address: $problem"; return 1; }
+}
+if ! public_works; then
     # If it was broken before too, this version is not the cause.
     [[ -n "$PUBLIC_BEFORE" ]] || exit 1
     echo "  WARNING: $PUBLIC_URL does not work, as before this deploy. Look at the proxy in front of this server."

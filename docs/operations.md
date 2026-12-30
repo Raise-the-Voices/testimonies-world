@@ -55,8 +55,8 @@ site, if it finds it: files changed by hand, a missing `.env`, a wrong setting,
 an invalid nginx configuration, too little disk space, another deploy.
 
 Then it saves the current version in `/opt/rtv-cases/.deploy/previous`,
-installs the new one, restarts the two services and checks the pages, a script
-file and the API. Before a migration it saves a copy of the database. Visitors
+installs the new one, restarts the two services and checks the home page, a
+case page, a script file and the API. Before a migration it saves a copy of the database. Visitors
 see errors for some seconds while the services restart.
 
 If any step fails, the script puts back the previous code, Python packages,
