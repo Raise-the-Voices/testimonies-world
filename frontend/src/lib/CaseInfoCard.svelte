@@ -86,20 +86,16 @@
 <div class="case-card-wrap">
 	<article class="case-card" class:case-card--export={variant === 'export'} aria-labelledby={titleId}>
 		<header class="case-card-header">
-			<span class="case-card-ref">
-				{#if data.reference}
-					Ref: {data.reference}
-				{:else}
-					Ref: Not assigned
-				{/if}
-			</span>
+			{#if data.reference}
+				<span class="case-card-ref">Ref: {data.reference}</span>
+			{/if}
 			{#if data.date}
-				<span class="case-card-date">{data.date}</span>
+				<span class="case-card-date">Issued {data.date}</span>
 			{/if}
 		</header>
 
 		<div class="case-card-title-block">
-			<h3 class="case-card-title" id={titleId}>{data.title}</h3>
+			<h2 class="case-card-title" id={titleId} dir="auto">{data.title}</h2>
 			{#if data.statusLabel}
 				<p class="case-card-status">{data.statusLabel}</p>
 			{/if}
@@ -131,7 +127,7 @@
 				{#each data.rows as row (row.label)}
 					<div class="case-card-meta-row">
 						<dt class="case-card-meta-label">{row.label}</dt>
-						<dd class="case-card-meta-value">{row.value}</dd>
+						<dd class="case-card-meta-value" dir="auto">{row.value}</dd>
 					</div>
 				{/each}
 			</dl>
@@ -214,6 +210,7 @@
 		white-space: nowrap;
 	}
 	.case-card-date {
+		margin-left: auto;
 		font-weight: 700;
 		color: var(--color-text-muted);
 		white-space: nowrap;
@@ -253,9 +250,7 @@
 		font-weight: 700;
 		letter-spacing: 0.18em;
 		text-transform: uppercase;
-		color: var(--color-danger-text-strong);
-		background: var(--color-danger-bg);
-		border: 1px solid var(--color-danger-border);
+		border: 1px solid currentColor;
 		border-radius: var(--radius-card-poster);
 	}
 

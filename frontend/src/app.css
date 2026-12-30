@@ -78,11 +78,9 @@
 	--color-danger-bg: #f8e3e2;
 	--color-danger-border: #e9bfbe;
 	--color-danger-text: #7d1c20;
-	--color-danger-text-strong: #a3262a;
 	--color-danger-icon-bg: rgba(125, 28, 32, 0.14);
-	/* A red that reads on the modal's dark scrim. --color-danger and
-	   --color-danger-text-strong are both too dark against a scrim
-	   that is only 65% black over a light page. */
+	/* A red that reads on the modal's dark scrim, where --color-danger is
+	   too dark. */
 	--color-danger-text-on-dark: #ffc9c9;
 
 	/* Skeleton — base color + shimmer highlight + reduced-motion static.
