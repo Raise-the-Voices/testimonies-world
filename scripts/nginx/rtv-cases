@@ -268,6 +268,14 @@ server {
         proxy_set_header X-Forwarded-Host  $host;
         proxy_read_timeout 60s;
 
+        # Node names every script of a page in a Link header, over 4 KB on some
+        # pages. The default buffer answers 502 to that. The header is only a
+        # hint for loading; it stops here because the next proxy may have the
+        # same limit.
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+        proxy_hide_header Link;
+
         # The app decides how a page may be stored: signed-in pages are
         # no-store, so they do not come back with the Back button.
         add_header Cache-Control $page_cache_control always;
