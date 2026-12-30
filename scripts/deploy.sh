@@ -363,6 +363,13 @@ if ! sudo grep -qE "^[[:space:]]*PG_HOST[[:space:]]*=[[:space:]]*[\"']?[^\"'[:sp
         "  cd $ROOT/backend && sudo -u $SERVICE_USER .venv/bin/python manage.py shell -v 0 -c \"from django.conf import settings; print(settings.DATABASES['default']['HOST'])\"" \
         "Add it as a line:  PG_HOST=<address>"
 fi
+# Only a warning: the app also reads real environment variables, so a key set
+# in a systemd drop-in works. The value is never printed.
+env_sets() { sudo grep -qE "^[[:space:]]*$1[[:space:]]*=[[:space:]]*[\"']?[^\"'[:space:]]" backend/.env; }
+if ! env_sets TESTIMONIALS_FERNET_KEY; then
+    echo "  WARNING: backend/.env does not set TESTIMONIALS_FERNET_KEY. Saving the source of a testimonial fails without it."
+    echo "  If the key is set in a systemd drop-in (systemctl cat rtv-cases-backend), this is fine."
+fi
 sudo nginx -t >/dev/null 2>&1 || stop_deploy "the nginx configuration on this server is already invalid: sudo nginx -t"
 
 git write-tree >/dev/null 2>&1 || stop_deploy "git has unresolved conflicts in $ROOT: git status"
