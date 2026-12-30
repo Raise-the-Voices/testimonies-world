@@ -216,7 +216,10 @@ on_exit() {
     trap - EXIT
     trap '' HUP INT TERM PIPE
     [[ "$DONE" == 1 ]] && exit 0
-    [[ "$CHANGED" == 0 ]] && exit "$code"
+    if [[ "$CHANGED" == 0 ]]; then
+        [[ "$code" == 0 ]] || echo "Stopped while $STEP. The site was not touched." >&2
+        exit "$code"
+    fi
     echo "DEPLOY FAILED while: $STEP" >&2
     if [[ "$RESTARTED" == 1 ]]; then
         sudo journalctl -u rtv-cases-backend -u rtv-cases-frontend -n 40 --no-pager >&2 2>/dev/null
@@ -318,7 +321,7 @@ else
     echo "  NOTE: no previous frontend build. This looks like a first install, there is nothing to return to."
 fi
 
-needed=$(sudo du -skc backend/.venv backend/staticfiles frontend/build "$INCOMING_FRONTEND" 2>/dev/null | tail -n 1 | cut -f1)
+needed=$( (sudo du -skc backend/.venv backend/staticfiles frontend/build "$INCOMING_FRONTEND" 2>/dev/null || true) | tail -n 1 | cut -f1)
 free=$(df -Pk "$ROOT" | tail -n 1 | tr -s ' ' | cut -d' ' -f4)
 (( free > needed * 2 + 204800 )) || stop_deploy "not enough disk space: $((free / 1024)) MB free."
 
@@ -376,7 +379,10 @@ echo "$DEPLOY_SHA" > "$STATE/in-progress"
 CHANGED=1
 
 step "updating the code to $DEPLOY_SHA"
-sudo chown -R "$(id -un)" backend frontend scripts
+# All but the uploads, which the running site must be able to write.
+sudo find backend frontend scripts \
+    \( -path backend/media -o -path backend/public_media -o -path backend/sensitive_media \) -prune \
+    -o -exec chown -h "$(id -un)" {} +
 # --no-overlay also removes files that were deleted from main.
 git checkout --quiet --no-overlay "$DEPLOY_SHA" -- "${PATHS[@]}"
 grep -q '^PUBLIC_BASE_PATH=/testimonies' frontend/.env.production
@@ -391,7 +397,7 @@ sudo nginx -t
 step "installing Python packages"
 cd "$ROOT/backend"
 .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements.txt
-mkdir -p media public_media sensitive_media
+sudo mkdir -p media public_media sensitive_media
 .venv/bin/python manage.py check
 
 if ! .venv/bin/python manage.py migrate --check >/dev/null 2>&1; then
@@ -405,6 +411,7 @@ step "collecting static files"
 .venv/bin/python manage.py collectstatic --noinput --verbosity 0
 # Moves profile photos that are still in the private folder. Changes nothing
 # once they are moved.
+sudo chown -R "$(id -un)" media public_media
 .venv/bin/python manage.py publish_profile_images
 own_uploads
 cd "$ROOT"
