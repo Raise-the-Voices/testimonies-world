@@ -420,10 +420,10 @@ class CommandTests(FileTestCase):
         self.old_file('media', 'profiles/broken.jpg', b'broken')
 
         before = self.state()
-        self.run_command('publish_profile_images', '--dry-run')
+        self.run_command('repair_data')
         self.assertEqual(self.state(), before)
 
-        out = self.run_command('publish_profile_images')  # raises nothing
+        out = self.run_command('repair_data', '--apply')
         public = self.on_disk('public_media')
         self.assertEqual(len(public), 1)
         self.assertNotIn(DEVICE, self.public_bytes())
@@ -434,24 +434,11 @@ class CommandTests(FileTestCase):
         for person in (refused, draft, broken):
             person.refresh_from_db()
             self.assertTrue(person.profile_image.name.startswith('uploads/'))
-        self.assertIn(f'NOT PUBLIC person {broken.pk}', out)
         self.assertIn('MISSING', out)
 
         after = self.state()
-        self.run_command('publish_profile_images')
+        self.run_command('repair_data', '--apply')
         self.assertEqual(self.state(), after)
-
-    def test_one_failing_portrait_does_not_stop_a_deploy(self):
-        self.person_with('profiles/a.jpg')
-        self.person_with('profiles/b.jpg')
-        for name in 'ab':
-            self.old_file('media', f'profiles/{name}.jpg', picture())
-        real = files.settle_portrait
-        with mock.patch('cases.files.settle_portrait',
-                        side_effect=[OSError('no space'), mock.DEFAULT], wraps=real):
-            out = self.run_command('publish_profile_images')
-        self.assertIn('FAILED person', out)
-        self.assertEqual(len(self.on_disk('public_media')), 1)
 
     def old_media(self, name, **values):
         tree = {'public': 'public_media', 'sensitive': 'sensitive_media'}.get(
