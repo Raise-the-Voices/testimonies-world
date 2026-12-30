@@ -18,7 +18,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.test import APIClient
 
-from cases.models import CaseUpdate, Person, Report
+from cases.models import CaseUpdate, Person, Report, Testimonial
 from cases.tests import make_user
 from testimonies.test_base import BaseTestCase
 
@@ -204,3 +204,21 @@ class ActivityFeedTests(BaseTestCase):
     def test_a_bad_limit_does_not_break_the_feed(self):
         response = self.client.get(self.url, {'limit': 'not-a-number'})
         self.assertEqual(response.status_code, 200)
+
+    def test_a_testimonial_of_a_refused_case_is_not_in_the_feed(self):
+        """Linked only through its report, as the testimonial list sees it."""
+        refused = make_person(consent_public_publication='no')
+        allowed = make_person(name='Another case')
+        for slug, person in (('refused', refused), ('allowed', allowed)):
+            Testimonial.objects.create(
+                title=slug, slug=slug, status=Testimonial.Status.PUBLISHED,
+                published_at=timezone.now(), created_by=self.volunteer,
+                report=make_report(person),
+            )
+        titles = {
+            e['id'] for e in self._entries(kind='testimonial_published')
+        }
+        ids = {
+            f'testimonial-{t.pk}': t.slug for t in Testimonial.objects.all()
+        }
+        self.assertEqual({ids[i] for i in titles}, {'allowed'})

@@ -254,6 +254,9 @@ class ActivityViewSet(viewsets.GenericViewSet):
             Testimonial.objects
             .filter(Q(person__isnull=True) | public_q('person__'),
                     status=Testimonial.Status.PUBLISHED, published_at__isnull=False)
+            # The list and detail of testimonials hide one whose case the
+            # family refused, also when it is linked through its report.
+            .exclude(report__person__consent_public_publication='no')
             .select_related('person', 'published_by')
             .order_by('-published_at')[:limit]
         )
