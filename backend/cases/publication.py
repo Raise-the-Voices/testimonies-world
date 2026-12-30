@@ -175,6 +175,7 @@ _STRICTNESS = {
     'public_identity_level': {'anonymous': 2, 'partial': 1},
     'public_location_level': {'do_not_disclose': 4, 'province': 3, 'district': 2, 'city': 1},
     'qc_review_decision': {'do_not_publish': 2, 'internal_only': 1},
+    'is_private': {True: 1},
 }
 RESTRICTED_LIST = 'information_restricted_from_publication'
 FAMILY_ANSWERS = (

@@ -72,6 +72,23 @@ class LooseningTests(BaseTestCase):
         self.client.force_login(self.volunteer)
         self.assertEqual(self.patch(report, qc_review_decision='internal_only').status_code, 200)
 
+    def test_a_private_report_stays_private_for_a_volunteer(self):
+        report = Report.objects.create(person=make_case(), narrative='n',
+                                       created_by=self.volunteer, is_private=True)
+        response = self.patch(report, is_private=False)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('is_private', response.json())
+        report.refresh_from_db()
+        self.assertTrue(report.is_private)
+        # Saving the same value, or any other field, still works.
+        self.assertEqual(self.patch(report, is_private=True, narrative='m').status_code, 200)
+        # A volunteer may make a report private, and an advocate may undo it.
+        public = Report.objects.create(person=report.person, narrative='n',
+                                       created_by=self.volunteer, is_private=False)
+        self.assertEqual(self.patch(public, is_private=True).status_code, 200)
+        self.client.force_login(self.advocate)
+        self.assertEqual(self.patch(report, is_private=False).status_code, 200)
+
     def test_the_audit_log_names_the_changed_fields(self):
         case = make_case()
         self.patch(case, photograph_public='no', occupation='Baker', name=case.name)
