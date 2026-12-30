@@ -1,45 +1,22 @@
 /**
- * submitDraft — localStorage persistence for the /submit form.
- *
- * Why a custom module instead of just inline localStorage calls?
- *   - Type-safe payload (matches the form's state shape exactly).
- *   - Versioned schema so future form changes can migrate or drop
- *     stale drafts instead of crashing on read.
- *   - TTL so drafts don't live forever in shared browsers.
- *   - SSR-safe (window may not exist during prerender) and
- *     private-mode-safe (localStorage can throw).
- *   - Single place to wire the storage key format + the schema
- *     version, so the form component stays focused on UX.
- *
- * Privacy: drafts may contain sensitive human-rights data
- * (full name, location, narrative, medical notes). Callers MUST:
- *   1. Key by userId — never share one user's draft with another.
- *   2. Clear on successful submit (so we don't keep the same
- *      submission's data on disk after it's been persisted to the
- *      server).
- *   3. Clear on logout (the +layout.svelte hook does this).
- *
- * Schema history:
- *   v1 — initial 30-field payload (Person + Initial Report).
- *   v2 — adds `sourceEntries` and `mediaEntries` arrays for the
- *        Sources and Media sections. File binaries on
- *        `mediaEntries[i].file` are stripped by the caller before
- *        serialization; the volunteer must re-pick files after
- *        restore (banner copy says so). Drafts persisted at v1
- *        are silently dropped on next mount via the
- *        drop-on-mismatch policy below — this is the explicit
- *        choice (better to start fresh than restore a wrong-shape
- *        payload into the new form). TTL is 7 days so the cutover
- *        is bounded.
+ * The unfinished /submit form, kept in this browser so a closed tab or a crash
+ * loses nothing. One draft per account, dropped after a week, on submit and on
+ * sign-out. It never holds private answers: other people may use the computer.
  */
+import { PRIVATE_PERSON_FIELDS, type PersonForm } from './personForm';
+import { publicReportPart, type ReportForm } from './reportForm';
 
-const SCHEMA_VERSION = 2;
+/** Raise it when the stored shape changes; older drafts are then dropped. */
+const SCHEMA_VERSION = 3;
 const STORAGE_PREFIX = 'submit_form_draft_';
-/** Drafts older than this are discarded on read — a stale draft
- *  is worse than no draft (the user might not even remember what
- *  it was about). 7 days is enough to span a long weekend but
- *  short enough that an abandoned tab doesn't keep PII forever. */
 const TTL_DAYS = 7;
+
+/** The part of the form that may be stored in the browser. */
+export function draftPayload(person: PersonForm, report: ReportForm): Record<string, unknown> {
+	const publicPerson: Partial<PersonForm> = { ...person };
+	for (const field of PRIVATE_PERSON_FIELDS) delete publicPerson[field];
+	return { person: publicPerson, report: publicReportPart(report) };
+}
 
 export interface SubmitDraft {
 	schemaVersion: number;
@@ -104,14 +81,9 @@ export function loadDraft(username: string): SubmitDraft | null {
 	return parsed;
 }
 
-/**
- * Write a draft for the user. Silently no-ops in non-browser
- * environments (SSR / unit tests). Errors from localStorage
- * (quota exceeded, private mode) are swallowed — the form
- * still works; we just lose the safety net.
- */
-export function saveDraft(username: string, payload: Record<string, unknown>): void {
-	if (!isBrowser() || !username) return;
+/** Store the draft. False when the browser refuses (private mode, full disk). */
+export function saveDraft(username: string, payload: Record<string, unknown>): boolean {
+	if (!isBrowser() || !username) return false;
 	const draft: SubmitDraft = {
 		schemaVersion: SCHEMA_VERSION,
 		username,
@@ -120,33 +92,18 @@ export function saveDraft(username: string, payload: Record<string, unknown>): v
 	};
 	try {
 		window.localStorage.setItem(keyFor(username), JSON.stringify(draft));
+		return true;
 	} catch {
-		// Quota / private-mode / Safari ITP — fail silent. The
-		// UI status pill will still show "Could not save draft"
-		// via the catch in the page's debounced save.
+		return false;
 	}
 }
 
-/**
- * Returns true if a valid (non-expired, schema-matching) draft
- * exists. Cheaper than loadDraft() because it doesn't allocate
- * the parsed object — but it still parses the JSON to check the
- * schema version, which is the cheapest way to filter reliably.
- */
-export function hasDraft(username: string): boolean {
-	return loadDraft(username) !== null;
-}
-
-/**
- * Remove the user's draft. Called on successful submit and on
- * logout. No-op if there's nothing to remove.
- */
 export function clearDraft(username: string): void {
 	if (!isBrowser() || !username) return;
 	try {
 		window.localStorage.removeItem(keyFor(username));
 	} catch {
-		// Same rationale as saveDraft — fail silent.
+		// Storage is blocked, so there is nothing saved either.
 	}
 }
 
@@ -164,7 +121,7 @@ export function clearAllDrafts(): void {
 
 /**
  * Format the savedAt timestamp as a friendly relative duration.
- * "just now" / "5m ago" / "2h ago" / "yesterday" / "Mar 7".
+ * "just now" / "5m ago" / "2h ago" / "yesterday" / "3d ago".
  * Returns 'never' for missing/invalid timestamps.
  */
 export function formatDraftAge(savedAt: string | null | undefined): string {
@@ -178,7 +135,5 @@ export function formatDraftAge(savedAt: string | null | undefined): string {
 	const hours = Math.floor(mins / 60);
 	if (hours < 24) return `${hours}h ago`;
 	const days = Math.floor(hours / 24);
-	if (days === 1) return 'yesterday';
-	if (days < 30) return `${days}d ago`;
-	return new Date(savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+	return days === 1 ? 'yesterday' : `${days}d ago`;
 }

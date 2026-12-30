@@ -1,157 +1,83 @@
-<!--
-  /persons/{id}/report — Per-case "Add Report" page.
-
-  Wraps the shared ReportForm component (same one used by the
-  /reports modal). The page's only jobs are:
-    - load the Person from the URL (passed into ReportForm via `person` prop)
-    - derive edit-mode ?id= (passed into ReportForm via `reportId` prop)
-    - after a successful save, redirect to the case page (replaceState
-      so Back doesn't return to a stale form)
-    - gate access to volunteers+
-    - show auth-gate / loading skeleton / form-error states that
-      ReportForm can't know about (it expects to be rendered as part
-      of a parent that's already authorized)
-
-  All form fields, validation, sources/media repeating, and submit
-  logic lives in ReportForm.svelte.
--->
+<!-- Add a report to a case, or edit one of its reports with `?id=`. -->
 <script lang="ts">
 	import { base } from '$app/paths';
-	import LoginRequired from '$lib/LoginRequired.svelte';
-	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { drop } from '$lib/motion';
-	import { onMount, untrack } from 'svelte';
-	import { user, isVolunteer } from '$lib/session';
-	import { getPerson, ApiError } from '$lib/api';
+	import { page } from '$app/state';
+	import { getPerson } from '$lib/api';
+	import ErrorCard from '$lib/ErrorCard.svelte';
+	import { describeFailure } from '$lib/formError';
+	import LoginRequired from '$lib/LoginRequired.svelte';
 	import ReportForm from '$lib/ReportForm.svelte';
+	import { isAdvocate, isVolunteer, user } from '$lib/session';
 	import Skeleton from '$lib/Skeleton.svelte';
 	import { showToast } from '$lib/toast';
-	import type { Report } from '$lib/types';
+	import { warnBeforeLeaving } from '$lib/unsavedChanges';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	// SSR-hydrated auth (see +layout.svelte for the full rationale).
 	let currentUser = $derived(data.user ?? $user);
+	let allowed = $derived(isVolunteer(currentUser));
+	let personId = $derived(page.params.id!);
+	let reportId = $derived(Number(page.url.searchParams.get('id')) || null);
+	let title = $derived(reportId === null ? 'Add a report' : 'Edit report');
 
-	// Person is loaded from the URL param. Refetch-guard token so a
-	// slow response for /persons/X can't be clobbered by a faster one
-	// for /persons/Y after navigation.
 	let person = $state<{ id: number; name: string } | null>(null);
-	let loadingPerson = $state(true);
-	let personError = $state('');
+	let loadError = $state('');
+	let dirty = $state(false);
+	warnBeforeLeaving(() => dirty);
 
-	let loadToken = 0;
-	async function load() {
-		const token = ++loadToken;
-		loadingPerson = true;
-		personError = '';
+	let token = 0;
+	async function load(id: string) {
+		const mine = ++token;
+		person = null;
+		loadError = '';
 		try {
-			const p = await getPerson(page.params.id!);
-			if (token !== loadToken) return;
-			person = { id: p.id, name: p.name };
-		} catch (e: unknown) {
-			if (token !== loadToken) return;
-			personError = e instanceof Error ? e.message : "Couldn't load this case.";
-		} finally {
-			if (token === loadToken) loadingPerson = false;
+			const answer = await getPerson(id);
+			if (mine === token) person = { id: answer.id, name: answer.name };
+		} catch (e) {
+			const { message } = await describeFailure(e, 'load');
+			if (mine === token) loadError = message;
 		}
 	}
-
 	$effect(() => {
-		void page.params.id;
-		void load();
+		if (allowed) void load(personId);
 	});
 
-	// `?id=` in the URL → edit mode. Reactive so Back/Forward between
-	// ?id=5 and ?id=7 re-hydrates the form with the right report.
-	let reportId: number | null = $derived.by(() => {
-		const raw = page.url.searchParams.get('id');
-		if (!raw) return null;
-		const n = Number(raw);
-		return Number.isFinite(n) ? n : null;
-	});
-	let isEdit = $derived(reportId !== null);
-
-	function onSuccess(detail: { report: Report; mediaFailures: string[] }) {
-		// Fire the success toast BEFORE the navigation. The toast
-		// store lives in module scope (see $lib/toast.ts) so it
-		// persists across SvelteKit's goto() and renders on the
-		// destination page. The toast carries the full server response
-		// so the operator sees the new id + case FK + created_at — the
-		// JSON viewer button reveals the full payload for debugging.
-		showToast(
-			isEdit ? 'Report updated.' : 'Report saved.',
-			{
-				variant: 'success',
-				details: detail.report as unknown as Record<string, unknown>,
-			},
-		);
-		// replaceState so Back from the case page doesn't return to a
-		// stale form with the report we just saved. We surface the
-		// media-partial-failures via a query param so the destination
-		// page can show a banner (the page itself doesn't read query
-		// state today, but we leave the option open without forcing a
-		// re-render of the form).
-		const q = detail.mediaFailures.length > 0 ? '?media_warnings=1' : '';
-		void goto(`${base}/persons/${detail.report.person}${q}`, { replaceState: true });
-	}
-	function onCancel() {
-		if (person === null) {
-			void goto(`${base}/persons`);
-			return;
-		}
-		void goto(`${base}/persons/${person.id}`);
+	async function done() {
+		dirty = false;
+		showToast(reportId === null ? 'The report is saved.' : 'Your changes are saved.', { variant: 'success' });
+		await goto(`${base}/persons/${personId}`, { replaceState: true });
 	}
 </script>
 
 <svelte:head>
-	<title>{isEdit ? 'Edit Report' : 'Add Report'} — {person?.name ?? 'Testimonies.world'} — Testimonies.world</title>
-	<meta name="description" content="{isEdit ? 'Edit a report' : 'Add a new report'} on this case — incident, observation, or update." />
-	<meta property="og:description" content="{isEdit ? 'Edit a report' : 'Add a new report'} on this case — incident, observation, or update." />
-	<meta property="og:type" content="website" />
-	<meta name="twitter:description" content="{isEdit ? 'Edit a report' : 'Add a new report'} on this case — incident, observation, or update." />
+	<title>{title} — Testimonies.world</title>
+	<meta name="robots" content="noindex" />
 </svelte:head>
 
-{#if loadingPerson}
-	<div class="field-stack" role="status" aria-label="Loading case">
-		<Skeleton variant="rect" width="60%" height="2rem" />
-		<Skeleton variant="rect" width="40%" height="1rem" />
-		<div class="field-stack">
-			<Skeleton variant="rect" width="100%" height="2.5rem" />
-			<Skeleton variant="rect" width="100%" height="2.5rem" />
-			<Skeleton variant="rect" width="100%" height="8rem" />
-		</div>
-	</div>
-{:else if personError}
-	<div class="form-error form-error-server" role="alert" transition:drop>
-		<span>{personError}</span>
-	</div>
-{:else if !isVolunteer(currentUser)}
-	<LoginRequired
-		message="You must be logged in as a volunteer to add reports."
-		next="/persons/{page.params.id}/report"
-	/>
-{:else if person}
-	<header class="form-header">
-		<p class="breadcrumb">
-			<a href="{base}/persons/{person.id}">{person.name}</a>
-			<span aria-hidden="true">›</span>
-			<span>{isEdit ? 'Edit report' : 'Add report'}</span>
-		</p>
-		<h1>{isEdit ? 'Edit report' : 'Add a report'}</h1>
-		<p class="form-intro">
-			{isEdit
-				? 'Update the report below. Only the author, an advocate, or staff can edit a report.'
-				: 'Reports are chronological updates — what happened, when, and where. The more detail, the stronger the case. Required fields are marked with'}
-			{#if !isEdit}
-				<span class="required-mark" aria-hidden="true">*</span>.
-			{/if}
-		</p>
-	</header>
+<header class="form-header">
+	<a class="back-link" href="{base}/persons/{personId}">← Back to the case</a>
+	<h1>{title}{#if person}: <bdi>{person.name}</bdi>{/if}</h1>
+</header>
 
+{#if !allowed}
+	<LoginRequired message="You must be logged in as a volunteer to add reports." next="/persons/{personId}/report" />
+{:else if loadError}
+	<ErrorCard title="The case could not be opened" message={loadError} retry={() => load(personId)} headingLevel={2} />
+{:else if person}
 	<div class="form-narrow">
-		<ReportForm {person} {reportId} {onSuccess} {onCancel} />
+		{#key `${person.id}/${reportId}`}
+			<ReportForm
+				{person}
+				{reportId}
+				canMarkSensitive={isAdvocate(currentUser)}
+				bind:dirty
+				onSuccess={done}
+				onCancel={() => goto(`${base}/persons/${personId}`)}
+			/>
+		{/key}
 	</div>
+{:else}
+	<div role="status" aria-label="Loading the case"><Skeleton variant="card" /></div>
 {/if}

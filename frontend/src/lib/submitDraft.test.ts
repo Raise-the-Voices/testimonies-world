@@ -11,11 +11,13 @@ import {
 	clearAllDrafts,
 	clearDraft,
 	formatDraftAge,
-	hasDraft,
+	draftPayload,
 	loadDraft,
 	saveDraft,
 	type SubmitDraft,
 } from './submitDraft';
+import { emptyPerson } from './personForm';
+import { emptyReport, newLink, newSource } from './reportForm';
 
 const USERNAME = 'test-user';
 const STORAGE_KEY = `submit_form_draft_${USERNAME}`;
@@ -54,21 +56,20 @@ describe('submitDraft — roundtrip', () => {
 
 	it('clearDraft removes the entry so loadDraft returns null', () => {
 		saveDraft(USERNAME, makePayload());
-		expect(hasDraft(USERNAME)).toBe(true);
+		expect(loadDraft(USERNAME)).not.toBeNull();
 		clearDraft(USERNAME);
-		expect(hasDraft(USERNAME)).toBe(false);
 		expect(loadDraft(USERNAME)).toBeNull();
 		expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
 	});
 
-	it('saveDraft stamps schemaVersion=2 and savedAt=now', () => {
+	it('saveDraft stamps schemaVersion=3 and savedAt=now', () => {
 		const before = new Date().toISOString();
 		saveDraft(USERNAME, makePayload());
 		const after = new Date().toISOString();
 		const raw = window.localStorage.getItem(STORAGE_KEY);
 		expect(raw).not.toBeNull();
 		const parsed = JSON.parse(raw!) as SubmitDraft;
-		expect(parsed.schemaVersion).toBe(2);
+		expect(parsed.schemaVersion).toBe(3);
 		expect(parsed.savedAt >= before && parsed.savedAt <= after).toBe(true);
 	});
 });
@@ -103,7 +104,7 @@ describe('submitDraft — corrupt / expired / wrong-shape', () => {
 	it('drops drafts older than 7 days (TTL)', () => {
 		const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
 		const stale: SubmitDraft = {
-			schemaVersion: 2,
+			schemaVersion: 3,
 			username: USERNAME,
 			savedAt: eightDaysAgo,
 			payload: makePayload(),
@@ -117,7 +118,7 @@ describe('submitDraft — corrupt / expired / wrong-shape', () => {
 		// 6 days 23 hours — well within the 7d window.
 		const sixDaysAgo = new Date(Date.now() - (6 * 24 + 23) * 60 * 60 * 1000).toISOString();
 		const stillFresh: SubmitDraft = {
-			schemaVersion: 2,
+			schemaVersion: 3,
 			username: USERNAME,
 			savedAt: sixDaysAgo,
 			payload: makePayload(),
@@ -130,7 +131,7 @@ describe('submitDraft — corrupt / expired / wrong-shape', () => {
 
 	it('drops drafts with a missing or non-string savedAt', () => {
 		const broken: Partial<SubmitDraft> = {
-			schemaVersion: 2,
+			schemaVersion: 3,
 			username: USERNAME,
 			payload: makePayload(),
 		};
@@ -141,7 +142,7 @@ describe('submitDraft — corrupt / expired / wrong-shape', () => {
 
 	it('drops drafts with a non-parseable savedAt date', () => {
 		const broken: SubmitDraft = {
-			schemaVersion: 2,
+			schemaVersion: 3,
 			username: USERNAME,
 			savedAt: 'not-a-date',
 			payload: makePayload(),
@@ -160,8 +161,7 @@ describe('submitDraft — defensive edge cases', () => {
 		delete (globalThis as { window?: unknown }).window;
 		try {
 			expect(loadDraft(USERNAME)).toBeNull();
-			expect(hasDraft(USERNAME)).toBe(false);
-		} finally {
+			} finally {
 			(globalThis as { window?: unknown }).window = originalWindow;
 		}
 	});
@@ -198,14 +198,6 @@ describe('submitDraft — defensive edge cases', () => {
 		}
 	});
 
-	it('hasDraft is true for a valid draft and false otherwise', () => {
-		window.localStorage.clear();
-		expect(hasDraft(USERNAME)).toBe(false);
-		saveDraft(USERNAME, makePayload());
-		expect(hasDraft(USERNAME)).toBe(true);
-		clearDraft(USERNAME);
-		expect(hasDraft(USERNAME)).toBe(false);
-	});
 });
 
 describe('formatDraftAge', () => {
@@ -247,12 +239,6 @@ describe('formatDraftAge', () => {
 		);
 	});
 
-	it('returns a calendar date for ages >= 30 days', () => {
-		const oldDate = new Date(Date.now() - 60 * 24 * 60 * 60_000).toISOString();
-		const result = formatDraftAge(oldDate);
-		// Should NOT be the relative form — should be like "Mar 7".
-		expect(result).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
-	});
 });
 
 describe('submitDraft — clearAllDrafts', () => {
@@ -265,5 +251,40 @@ describe('submitDraft — clearAllDrafts', () => {
 		expect(loadDraft('grace')).toBeNull();
 		expect(window.localStorage.getItem('view-mode')).toBe('list');
 		window.localStorage.clear();
+	});
+});
+
+describe('draftPayload', () => {
+	it('leaves out everything readers of the site may not see', () => {
+		const person = {
+			...emptyPerson(),
+			name: 'Jane',
+			legal_name: 'SECRET legal',
+			precise_location: 'SECRET street',
+			medical_notes: 'SECRET notes',
+		};
+		const report = {
+			...emptyReport(),
+			narrative: 'What happened',
+			reporter_name: 'SECRET reporter',
+			reporter_contact: 'SECRET phone',
+			sources: [
+				{ ...newSource(), narrative: 'open source' },
+				{ ...newSource(), narrative: 'SECRET source', is_private: true },
+			],
+			links: [
+				{ ...newLink(), url: 'https://example.org', visibility: 'public' as const },
+				{ ...newLink(), url: 'https://example.org/SECRET' },
+			],
+		};
+		const stored = JSON.stringify(draftPayload(person, report));
+		expect(stored).not.toContain('SECRET');
+		for (const kept of ['Jane', 'What happened', 'open source', 'https://example.org'])
+			expect(stored).toContain(kept);
+	});
+
+	it('stores no text of a private report', () => {
+		const report = { ...emptyReport(), narrative: 'SECRET', is_private: true };
+		expect(JSON.stringify(draftPayload(emptyPerson(), report))).not.toContain('SECRET');
 	});
 });
