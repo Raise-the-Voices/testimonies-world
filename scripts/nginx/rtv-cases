@@ -108,8 +108,8 @@ server {
 
     # ---- auth-protected media (proxied to Django) ----
     # All media downloads go through gunicorn so the
-    # `serve_protected_media` view in cases/views.py can enforce the
-    # auth + Media.visibility tier check. Never serve this folder with
+    # MediaDownloadView in cases/views.py can check who may see the file. Its
+    # Cache-Control (no-store) passes through unchanged. Never serve this folder with
     # `alias`: anyone who guesses a filename could download evidence.
     location /media/ {
         proxy_pass http://rtv_cases_backend;
@@ -117,30 +117,17 @@ server {
     }
 
     # ---- public media (served straight off disk, no auth) ----
-    # The other half of the media split: PUBLIC_MEDIA_ROOT holds files
-    # that are public by definition — today only Person.profile_image.
-    # These are the images on the public /persons catalog, so they must
-    # load for anonymous visitors; routing them through the /media/ gate
-    # is what made every profile photo 401 and render as a broken image.
-    #
-    # Served by alias rather than proxied: no gunicorn hop, and nginx
-    # does conditional GETs and ranges for free. `alias` (not `root`)
-    # because the URL prefix (/public-media/) and the directory name
-    # (public_media) differ — with `root` nginx would look for
-    # .../public_media/public-media/profiles/x.jpg.
-    #
-    # Nothing sensitive may be written here. The auth-gated tree is
-    # /media/ above; see PUBLIC_MEDIA_ROOT in backend/testimonies/
-    # settings.py for the reasoning behind two roots.
+    # Django (cases/files.py) puts a file here only while its case, its report
+    # and the family's answers allow it, and takes it away when they no longer
+    # do. Nothing else may be written here. `alias`, not `root`, because the
+    # address and the folder are spelled differently.
     location /public-media/ {
         alias /opt/rtv-cases/backend/public_media/;
         access_log off;
 
-        # Filenames carry a Django-generated hash suffix on collision,
-        # but a re-upload can reuse a name, so this is a moderate TTL
-        # rather than the immutable year used for /_app/.
-        expires 7d;
-        add_header Cache-Control "public";
+        # Short: a photo the family withdrew must also leave browsers and the
+        # proxies in between. After an hour they ask again and get a 404.
+        add_header Cache-Control "public, max-age=3600, must-revalidate";
         # A location with its own add_header inherits none, so repeat them.
         add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
         add_header X-Frame-Options            "DENY" always;
@@ -150,9 +137,7 @@ server {
         add_header Permissions-Policy         "geolocation=(), microphone=(), camera=()" always;
         add_header Content-Security-Policy   "default-src 'self'; img-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; base-uri 'self'; object-src 'none'" always;
 
-        # Never hand back a directory index — a listing here would
-        # re-create the filename-enumeration problem the /media/ gate
-        # was introduced to close, even though these files are public.
+        # No list of files: names are random so that nobody can guess them.
         autoindex off;
 
         try_files $uri =404;
@@ -238,22 +223,12 @@ server {
     location /testimonies/embed/    { proxy_pass http://rtv_cases_backend/embed/; }
     location /testimonies/media/    { proxy_pass http://rtv_cases_backend/media/; }
 
-    # /testimonies/public-media/ — mirror of the disk-alias block above.
-    # The serializer builds URLs as
-    # `${SITE_URL}${PUBLIC_MEDIA_URL}/<name>` and `settings.SITE_URL`
-    # includes the /testimonies/ SPA mount, so the absolute URL the
-    # browser receives is
-    # `https://<host>/testimonies/public-media/profiles/<hash>.png`.
-    # The bare /public-media/ block above doesn't match that prefixed
-    # path (nginx matches the full URI), so without this mirror every
-    # uploaded image falls into `location /` → SvelteKit node → 404.
-    # `alias` (not `root`) because the URL prefix and the directory
-    # name differ, same reason as the bare block above.
+    # The address the API gives for public files: SITE_URL ends in /testimonies.
+    # Keep it the same as the /public-media/ block above.
     location /testimonies/public-media/ {
         alias /opt/rtv-cases/backend/public_media/;
         access_log off;
-        expires 7d;
-        add_header Cache-Control "public";
+        add_header Cache-Control "public, max-age=3600, must-revalidate";
         # A location with its own add_header inherits none, so repeat them.
         add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
         add_header X-Frame-Options            "DENY" always;
