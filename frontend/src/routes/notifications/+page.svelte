@@ -69,7 +69,7 @@
 </svelte:head>
 
 {#if !(data.user ?? $user).authenticated}
-	<LoginRequired message="Log in to see your notifications." next="/notifications" />
+	<LoginRequired message="Log in to see your notifications." />
 {:else}
 	<header class="page-header">
 		<h1>Notifications</h1>

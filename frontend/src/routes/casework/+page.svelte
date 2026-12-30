@@ -43,7 +43,7 @@
 </svelte:head>
 
 {#if !allowed}
-	<LoginRequired message="You must be logged in as an advocate to view casework." next="/casework" />
+	<LoginRequired message="You must be logged in as an advocate to view casework." />
 {:else}
 	<header class="page-header">
 		<div>

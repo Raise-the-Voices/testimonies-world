@@ -125,7 +125,7 @@
 
 <div class="form-narrow">
 	{#if !allowed}
-		<LoginRequired message="You must be logged in as an advocate to work on contacts." next="/contacts" />
+		<LoginRequired message="You must be logged in as an advocate to work on contacts." />
 	{:else}
 		<header class="form-header">
 			<a class="back-link" href="{base}/contacts">← Back to contacts</a>

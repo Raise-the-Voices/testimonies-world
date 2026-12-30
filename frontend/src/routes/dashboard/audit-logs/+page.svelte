@@ -177,7 +177,7 @@
 </svelte:head>
 
 {#if !isAdmin(currentUser)}
-	<LoginRequired message="The audit log is open to administrators." next="/dashboard/audit-logs" />
+	<LoginRequired message="The audit log is open to administrators." />
 {:else}
 <div class="audit-page">
 	<header class="page-header">

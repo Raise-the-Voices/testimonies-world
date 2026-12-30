@@ -20,10 +20,7 @@
 </svelte:head>
 
 {#if !isVolunteer(currentUser)}
-	<LoginRequired
-		message="You must be logged in as a volunteer to edit a testimonial."
-		next="/testimonials/{page.params.id}/edit"
-	/>
+	<LoginRequired message="You must be logged in as a volunteer to edit a testimonial." />
 {:else}
 	<header class="form-header">
 		<a href={back} class="back-link">← Back to the testimonial</a>

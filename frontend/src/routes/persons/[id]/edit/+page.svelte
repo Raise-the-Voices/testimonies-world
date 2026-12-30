@@ -8,6 +8,7 @@
 	import { describeFailure, invalidForm, type FormFailure } from '$lib/formError';
 	import FormErrorBanner from '$lib/FormErrorBanner.svelte';
 	import { focusFirstInvalid } from '$lib/formFocus';
+	import { loginHref } from '$lib/login';
 	import LoginRequired from '$lib/LoginRequired.svelte';
 	import {
 		changedPersonFields,
@@ -132,7 +133,7 @@
 
 <div>
 	{#if !allowed}
-		<LoginRequired message="You must be logged in as a volunteer to edit cases." next="/persons/{personId}/edit" />
+		<LoginRequired message="You must be logged in as a volunteer to edit cases." />
 	{:else}
 		<header class="form-header">
 			<a class="back-link" href="{base}/persons/{personId}">← Back to the case</a>
@@ -150,7 +151,7 @@
 				message={loadError.message}
 				retry={() => load(personId)}
 				back={loadError.signedOut
-					? { href: `${base}/accounts/google/login/?next=${encodeURIComponent(page.url.pathname)}`, label: 'Log in' }
+					? { href: loginHref(page.url), label: 'Log in' }
 					: undefined}
 				headingLevel={2}
 			/>

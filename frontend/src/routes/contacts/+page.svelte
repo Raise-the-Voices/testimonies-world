@@ -39,7 +39,7 @@
 </svelte:head>
 
 {#if !isAdvocate(currentUser)}
-	<LoginRequired message="You must be logged in as an advocate to view contacts." next="/contacts" />
+	<LoginRequired message="You must be logged in as an advocate to view contacts." />
 {:else}
 	<header class="page-header">
 		<div>

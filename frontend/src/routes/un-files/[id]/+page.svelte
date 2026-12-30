@@ -248,10 +248,7 @@
 
 <div>
 	{#if !allowed}
-		<LoginRequired
-			message="You must be logged in as an advocate to view UN files."
-			next="/un-files/{personId}"
-		/>
+		<LoginRequired message="You must be logged in as an advocate to view UN files." />
 	{:else if !record}
 		<h1>UN file</h1>
 		{#if loadError}

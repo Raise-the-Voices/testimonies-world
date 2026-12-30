@@ -4,10 +4,10 @@
 	has no field on the page, so no refusal is silent.
 -->
 <script lang="ts">
-	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { fieldLabel } from '$lib/api/errors';
 	import type { FormFailure } from '$lib/formError';
+	import { loginHref } from '$lib/login';
 
 	interface Props {
 		failure: FormFailure | null;
@@ -46,7 +46,7 @@
 				<div class="form-error-actions">
 					<a
 						class="btn btn-secondary"
-						href="{base}/accounts/google/login/?next={encodeURIComponent(page.url.pathname)}"
+						href={loginHref(page.url)}
 						target="_blank"
 						rel="noopener">Log in again in a new tab</a
 					>

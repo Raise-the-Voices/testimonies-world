@@ -146,7 +146,7 @@
 
 <div class="form-narrow">
 	{#if !allowed}
-		<LoginRequired message="You must be logged in as an advocate to work on casework records." next="/casework" />
+		<LoginRequired message="You must be logged in as an advocate to work on casework records." />
 	{:else}
 		<header class="form-header">
 			<a class="back-link" href="{base}/casework">← Back to casework</a>

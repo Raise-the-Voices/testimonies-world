@@ -57,7 +57,7 @@
 </svelte:head>
 
 {#if !allowed}
-	<LoginRequired message="You must be logged in as a volunteer to add reports." next="/persons/{personId}/report" />
+	<LoginRequired message="You must be logged in as a volunteer to add reports." />
 {:else}
 	<header class="form-header">
 		<a class="back-link" href="{base}/persons/{personId}">← Back to the case</a>

@@ -53,10 +53,7 @@
 
 <div class="un-page">
 	{#if !allowed}
-		<LoginRequired
-			message="You must be logged in as an advocate to view UN files."
-			next="/un-files"
-		/>
+		<LoginRequired message="You must be logged in as an advocate to view UN files." />
 	{:else}
 		<header class="page-header">
 			<div>

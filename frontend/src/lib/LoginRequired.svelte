@@ -5,14 +5,13 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
+	import { loginHref } from './login';
 	import { user } from './session';
 
 	interface Props {
 		message: string;
-		/** Path to return to after logging in, e.g. "/casework". */
-		next: string;
 	}
-	let { message, next }: Props = $props();
+	let { message }: Props = $props();
 
 	const currentUser = $derived(page.data.user ?? $user);
 </script>
@@ -28,5 +27,5 @@
 {:else}
 	<h1>Please log in</h1>
 	<p>{message}</p>
-	<p><a class="btn" href="{base}/accounts/google/login/?next={base}{next}">Log in</a></p>
+	<p><a class="btn" href={loginHref(page.url)}>Log in</a></p>
 {/if}

@@ -93,7 +93,7 @@
 </svelte:head>
 
 {#if !allowed}
-	<LoginRequired message="You must be logged in as a volunteer to see all reports." next="/reports" />
+	<LoginRequired message="You must be logged in as a volunteer to see all reports." />
 {:else}
 	<header class="page-header">
 		<div>

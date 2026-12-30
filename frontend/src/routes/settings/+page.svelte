@@ -59,7 +59,7 @@
 </svelte:head>
 
 {#if !signedIn}
-	<LoginRequired message="Log in to change your settings." next="/settings" />
+	<LoginRequired message="Log in to change your settings." />
 {:else}
 	<header class="page-header">
 		<h1>Notification settings</h1>

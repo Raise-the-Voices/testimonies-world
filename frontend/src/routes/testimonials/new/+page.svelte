@@ -21,5 +21,5 @@
 	</header>
 	<TestimonialForm canNameSource={isAdvocate(currentUser)} />
 {:else}
-	<LoginRequired message="You must be logged in as a volunteer to write a testimonial." next="/testimonials/new" />
+	<LoginRequired message="You must be logged in as a volunteer to write a testimonial." />
 {/if}
