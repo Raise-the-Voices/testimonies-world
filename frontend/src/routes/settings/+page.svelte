@@ -1,125 +1,109 @@
 <script lang="ts">
-	import { base } from '$app/paths';
-	import { onMount } from 'svelte';
-	import { user } from '$lib/session';
+	import ErrorCard from '$lib/ErrorCard.svelte';
+	import { describeFailure, type FormFailure } from '$lib/formError';
+	import FormErrorBanner from '$lib/FormErrorBanner.svelte';
+	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { getPreferences, updatePreferences, type UserPreferences } from '$lib/notification';
-import Skeleton from '$lib/Skeleton.svelte';
+	import { user } from '$lib/session';
+	import Skeleton from '$lib/Skeleton.svelte';
+	import { showToast } from '$lib/toast';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	let prefs = $state<UserPreferences>({ notify_email: true, notify_inapp: true });
-	let original = $state<UserPreferences>({ notify_email: true, notify_inapp: true });
-	let loading = $state(true);
+	let signedIn = $derived((data.user ?? $user).authenticated);
+	let saved = $state<UserPreferences | null>(null);
+	let prefs = $state<UserPreferences>({ notify_email: false, notify_inapp: false });
+	let loadError = $state('');
 	let saving = $state(false);
-	let savedAt = $state<string | null>(null);
-	let error = $state('');
+	let failure = $state<FormFailure | null>(null);
 
-	onMount(async () => {
+	let dirty = $derived(
+		!!saved && (prefs.notify_email !== saved.notify_email || prefs.notify_inapp !== saved.notify_inapp),
+	);
+
+	function show(answer: UserPreferences) {
+		saved = answer;
+		prefs = { ...answer };
+	}
+
+	async function load() {
+		loadError = '';
 		try {
-			const p = await getPreferences();
-			prefs = { ...p };
-			original = { ...p };
-		} catch (e: unknown) {
-			error = e instanceof Error ? e.message : "Couldn't load preferences.";
-		} finally {
-			loading = false;
+			show(await getPreferences());
+		} catch (e) {
+			loadError = (await describeFailure(e, 'load')).message;
 		}
+	}
+	$effect(() => {
+		if (signedIn) void load();
 	});
 
 	async function save() {
 		saving = true;
-		savedAt = null;
-		error = '';
+		failure = null;
 		try {
-			const next = await updatePreferences(prefs);
-			prefs = { ...next };
-			original = { ...next };
-			savedAt = new Date().toLocaleTimeString();
-		} catch (e: unknown) {
-			error = e instanceof Error ? e.message : "Couldn't save preferences.";
+			show(await updatePreferences(prefs));
+			showToast('Your settings are saved.', { variant: 'success' });
+		} catch (e) {
+			failure = await describeFailure(e);
 		} finally {
 			saving = false;
 		}
 	}
-
-	const dirty = $derived(
-		prefs.notify_email !== original.notify_email ||
-			prefs.notify_inapp !== original.notify_inapp,
-	);
 </script>
 
 <svelte:head>
 	<title>Settings — Testimonies.world</title>
-	<meta name="description" content="Notification settings — choose whether to receive email and in-app alerts." />
-	<meta property="og:description" content="Notification settings — choose whether to receive email and in-app alerts." />
-	<meta property="og:type" content="website" />
-	<meta name="twitter:description" content="Notification settings — choose whether to receive email and in-app alerts." />
+	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div>
-	<header class="page-header">
-		<div>
-			<h1>Notification settings</h1>
-		</div>
-	</header>
+<header class="page-header">
+	<h1>Notification settings</h1>
+</header>
 
-	{#if !(data.user?.authenticated ?? $user.authenticated)}
-		<p class="muted">Please <a href="{base}/accounts/google/login/?next={base}/settings">log in</a> to manage settings.</p>
-	{:else if loading}
-		<div class="settings-skeleton" role="status" aria-label="Loading preferences">
-			<Skeleton variant="rect" width="100%" height="4rem" />
-			<Skeleton variant="rect" width="100%" height="4rem" />
-		</div>
-	{:else}
-		<section class="prefs" aria-label="Notification preferences">
-			<label class="pref">
-				<input type="checkbox" aria-label="Email notifications" bind:checked={prefs.notify_email} />
-				<span>
-					Email notifications
-					<span class="pref-help">
-						Receive an email when a teammate logs or updates casework you should know about. We suppress
-						repeat emails within 24 hours, and we never email about deletions.
-					</span>
+{#if !signedIn}
+	<LoginRequired message="Log in to change your settings." next="/settings" />
+{:else if loadError}
+	<ErrorCard title="Your settings could not be loaded" message={loadError} retry={load} headingLevel={2} />
+{:else if !saved}
+	<div role="status" aria-label="Loading your settings"><Skeleton variant="card" /></div>
+{:else}
+	<form
+		class="prefs"
+		onsubmit={(e) => {
+			e.preventDefault();
+			save();
+		}}
+	>
+		<label class="pref">
+			<input type="checkbox" bind:checked={prefs.notify_email} aria-describedby="help-email" />
+			<span>
+				Email
+				<span class="pref-help" id="help-email">
+					When a colleague adds or updates casework that concerns you, at most one email a day about the same
+					record.
 				</span>
-			</label>
-
-			<label class="pref">
-				<input type="checkbox" aria-label="In-app notifications" bind:checked={prefs.notify_inapp} />
-				<span>
-					In-app notifications
-					<span class="pref-help">
-						Show a bell badge and feed of new casework activity. You can still open the notification
-						page even if this is off.
-					</span>
+			</span>
+		</label>
+		<label class="pref">
+			<input type="checkbox" bind:checked={prefs.notify_inapp} aria-describedby="help-inapp" />
+			<span>
+				On this site
+				<span class="pref-help" id="help-inapp">
+					A number on the bell and an entry in your notifications. Nothing new is listed while this is off.
 				</span>
-			</label>
+			</span>
+		</label>
 
-			{#if error}
-				<div class="error" role="alert">{error}</div>
-			{/if}
-
-			<footer class="form-actions">
-				{#if savedAt}
-					<span class="saved">Saved at {savedAt}.</span>
-				{/if}
-				<button
-					type="button"
-					class="btn btn-primary"
-					disabled={!dirty || saving}
-					onclick={save}
-				>{saving ? 'Saving…' : 'Save changes'}</button>
-			</footer>
-		</section>
-	{/if}
-</div>
+		<FormErrorBanner {failure} />
+		<div class="form-actions">
+			<button type="submit" class="btn" disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save changes'}</button>
+		</div>
+	</form>
+{/if}
 
 <style>
-	.settings-skeleton {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
 	.prefs {
 		max-width: 660px;
 	}
@@ -136,9 +120,5 @@ import Skeleton from '$lib/Skeleton.svelte';
 		margin-top: 0.2rem;
 		font-weight: 400;
 		color: var(--color-text-muted);
-	}
-	.saved {
-		color: var(--color-success);
-		font-weight: 700;
 	}
 </style>

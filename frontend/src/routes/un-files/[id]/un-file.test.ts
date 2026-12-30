@@ -168,7 +168,7 @@ describe('UN file page', () => {
 		for (const body of [refusal, nonState]) {
 			stubApi(body);
 			render(UnFilePage, { props: { data: { user: advocate } } as any });
-			await screen.findByText(/UN file: Test Person/);
+			await screen.findByRole('heading', { name: 'UN file: Test Person' });
 			expect(screen.queryByText(/Download UN form/)).toBeNull();
 			expect(document.body.textContent).not.toContain('All required information is present');
 			cleanup();

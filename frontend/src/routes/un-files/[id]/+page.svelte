@@ -1,17 +1,21 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import LoginRequired from '$lib/LoginRequired.svelte';
-	import { beforeNavigate } from '$app/navigation';
+	import { invalidForm, describeFailure, type FormFailure } from '$lib/formError';
+	import FormErrorBanner from '$lib/FormErrorBanner.svelte';
+	import ErrorCard from '$lib/ErrorCard.svelte';
+	import DateText from '$lib/DateText.svelte';
+	import { genderLabels } from '$lib/labels';
+	import { warnBeforeLeaving } from '$lib/unsavedChanges';
 	import { page } from '$app/state';
 	import { user, isAdvocate } from '$lib/session';
-	import { focusFirstFormError } from '$lib/formFocus';
+	import { focusFirstInvalid } from '$lib/formFocus';
 	import {
 		dateErrorPartners,
 		fieldOrder,
 		validateDisappearanceForm,
 	} from '$lib/schemas/disappearanceForm';
 	import {
-		ApiError,
 		disappearanceFormUrl,
 		getDisappearanceFile,
 		updateDisappearanceFile,
@@ -27,7 +31,9 @@
 	let record = $state<DisappearanceFile | null>(null);
 	// Mixed inputs share one form object, so values are untyped here
 	let form: Record<string, any> = $state({});
-	let errorMsg = $state('');
+	let loadError = $state('');
+	let failure = $state<FormFailure | null>(null);
+	let formEl: HTMLFormElement | null = $state(null);
 	let saving = $state(false);
 	let saved = $state(false);
 	// A wrong value shows under its box once the person leaves it, or on save.
@@ -44,14 +50,6 @@
 		(record?.missing_groups ?? []).filter((g) => !(refused && g.fields.includes('family_consent')))
 	);
 	let neededFields = $derived(new Set(outstanding.flatMap((g) => g.fields)));
-	let savedAt = $derived(
-		typeof record?.file.updated_at === 'string'
-			? new Date(record.file.updated_at).toLocaleString(undefined, {
-					dateStyle: 'medium',
-					timeStyle: 'short',
-				})
-			: ''
-	);
 	let saveNote = $derived(
 		!record
 			? ''
@@ -91,7 +89,6 @@
 		el?.focus();
 	}
 
-	const genders: Record<string, string> = { M: 'Male', F: 'Female', O: 'Other', U: 'Unknown' };
 	const yesNo = { yes: 'Yes', no: 'No' };
 	const today = new Date().toISOString().slice(0, 10);
 
@@ -107,12 +104,7 @@
 	);
 	let dirty = $derived(Object.keys(changes).length > 0);
 
-	// Same prompt as the submit page, for links inside the site.
-	// Tab close and reload are covered by onbeforeunload below.
-	beforeNavigate(({ cancel, type }) => {
-		if (type === 'leave' || type === 'form' || !dirty) return;
-		if (!confirm('You have unsaved changes. Leave anyway?')) cancel();
-	});
+	warnBeforeLeaving(() => dirty);
 
 	function apply(response: DisappearanceFile, sent?: Record<string, any>) {
 		record = response;
@@ -129,11 +121,22 @@
 		shown = Object.fromEntries(Object.keys(validateDisappearanceForm(visibleAnswers(form))).map((k) => [k, true]));
 	}
 
+	// Moving to another file must not show, or save into, the slower answer.
+	let token = 0;
 	async function load(id: string) {
+		const mine = ++token;
+		record = null;
+		form = {};
+		loadError = '';
+		failure = null;
+		saved = false;
+		refusedSave = false;
 		try {
-			apply(await getDisappearanceFile(id));
+			const response = await getDisappearanceFile(id);
+			if (mine === token) apply(response);
 		} catch (e) {
-			errorMsg = `Could not load this file. ${e instanceof Error ? e.message : ''}`;
+			const { message } = await describeFailure(e, 'load');
+			if (mine === token) loadError = message;
 		}
 	}
 
@@ -144,49 +147,45 @@
 	async function save() {
 		if (saving || !dirty) return;
 		saved = false;
-		errorMsg = '';
+		failure = null;
 		// A wrong value is never sent. The answers stay as they are.
 		if (Object.keys(problems).length) {
 			refusedSave = true;
 			shown = Object.fromEntries(fieldOrder.map((field) => [field, true]));
-			focusFirstFormError(problems, { order: fieldOrder });
+			await focusFirstInvalid(formEl ?? undefined);
 			return;
 		}
 		saving = true;
+		const mine = token;
 		const sent = $state.snapshot(form);
 		try {
-			apply(await updateDisappearanceFile(personId, changes as DisappearanceAnswers), sent);
+			const response = await updateDisappearanceFile(personId, changes as DisappearanceAnswers);
+			if (mine !== token) return;
+			apply(response, sent);
 			saved = true;
 			refusedSave = false;
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 400) {
-				const rejected: Record<string, string> = {};
-				const rest: string[] = [];
-				const onPage = visibleAnswers(form);
-				for (const [key, messages] of Object.entries(e.fieldErrors)) {
-					if (fieldOrder.includes(key) && key in onPage) {
-						serverErrors[key] = { message: messages[0], value: form[key] };
-						rejected[key] = messages[0];
-					} else {
-						rest.push(`${key}: ${messages[0]}`);
-					}
-				}
-				refusedSave = true;
-				if (rest.length) errorMsg = `Not saved. ${rest.join(' ')}`;
-				focusFirstFormError(rejected, { order: fieldOrder });
-			} else {
-				errorMsg = `Not saved. Your answers are still on this page. ${e instanceof Error ? e.message : ''}`;
+			const described = await describeFailure(e);
+			if (mine !== token) return;
+			const onPage = visibleAnswers(form);
+			const rest: Record<string, string> = {};
+			for (const [key, message] of Object.entries(described.fieldErrors)) {
+				if (fieldOrder.includes(key) && key in onPage) serverErrors[key] = { message, value: form[key] };
+				else rest[key] = message;
 			}
+			refusedSave = described.kind === 'validation';
+			if (Object.keys(rest).length) failure = invalidForm(rest);
+			else if (!refusedSave) failure = described;
+			if (refusedSave) await focusFirstInvalid(formEl ?? undefined);
+		} finally {
+			saving = false;
 		}
-		saving = false;
 	}
 </script>
 
 <svelte:head>
 	<title>UN file — Testimonies.world</title>
 </svelte:head>
-
-<svelte:window onbeforeunload={(e) => { if (dirty) e.preventDefault(); }} />
 
 {#snippet need(field: string)}
 	{#if errorFor(field)}
@@ -200,7 +199,7 @@
 	{@const value = record?.suggestions[field]}
 	{#if value && form[field] !== value}
 		<p class="field-help">
-			On the case page: <strong>{field === 'gender' ? genders[value] : String(value).length > 160 ? String(value).slice(0, 160) + '…' : value}</strong>
+			On the case page: <strong>{field === 'gender' ? genderLabels[value] : String(value).length > 160 ? String(value).slice(0, 160) + '…' : value}</strong>
 			<button type="button" class="row-action" onclick={() => (form[field] = value)}>Use this</button>
 		</p>
 	{/if}
@@ -220,7 +219,7 @@
 	<div class="field field-full" class:needed={neededFields.has(field)} class:has-error={errorFor(field)}>
 		<label for={field}>{label}</label>
 		{@render need(field)}
-		<textarea id={field} bind:value={form[field]} {placeholder} onblur={() => touch(field)} aria-invalid={errorFor(field) ? 'true' : 'false'} aria-describedby={errorFor(field) ? `${field}-error` : undefined}></textarea>
+		<textarea id={field} dir="auto" bind:value={form[field]} {placeholder} onblur={() => touch(field)} aria-invalid={errorFor(field) ? 'true' : 'false'} aria-describedby={errorFor(field) ? `${field}-error` : undefined}></textarea>
 		{@render suggestion(field)}
 	</div>
 {/snippet}
@@ -254,15 +253,16 @@
 			next="/un-files/{personId}"
 		/>
 	{:else if !record}
-		{#if errorMsg}
-			<div class="error-banner" role="alert">{errorMsg}</div>
+		<h1>UN file</h1>
+		{#if loadError}
+			<ErrorCard title="This file could not be opened" message={loadError} retry={() => load(personId)} headingLevel={2} />
 		{:else}
-			<p class="muted">Loading...</p>
+			<p class="muted" role="status">Loading…</p>
 		{/if}
 	{:else}
 		<header class="form-header">
 			<a class="back-link" href="{base}/un-files">← All UN files</a>
-			<h1>UN file: {record.name}</h1>
+			<h1>UN file: <bdi>{record.name}</bdi></h1>
 			<p class="form-intro">
 				Private.
 				<a href="{base}/persons/{personId}" target="_blank">Open the case page</a> to read the reports.
@@ -306,7 +306,7 @@
 		</div>
 
 		<div class="form-narrow">
-		<form novalidate onsubmit={(e) => { e.preventDefault(); save(); }}>
+		<form bind:this={formEl} novalidate onsubmit={(e) => { e.preventDefault(); save(); }}>
 			<p class="muted">Write in English, French or Spanish. Answers marked * are required.</p>
 			<section class="form-section" aria-labelledby="un-person">
 				<h2 id="un-person" class="form-section-title">1. The disappeared person</h2>
@@ -315,7 +315,7 @@
 			{@render text('family_names', 'Family names', { max: 255 })}
 			{@render text('name_original_language', 'Full name in the original language', { max: 255, hint: 'For example in Urdu or Arabic.' })}
 			{@render text('aliases', 'Other names they are known by', { max: 500 })}
-			{@render select('gender', 'Sex', genders)}
+			{@render select('gender', 'Sex', genderLabels)}
 			{@render text('nationality', 'Nationality', { max: 100 })}
 			{@render text('occupation', 'Occupation or affiliation', { max: 255 })}
 			{@render text('father_name', "Father's name", { max: 255 })}
@@ -434,11 +434,9 @@
 				</div>
 			</section>
 
-			{#if errorMsg}
-				<div class="error-banner" role="alert">{errorMsg}</div>
-			{/if}
+			<FormErrorBanner {failure} />
 			<div class="form-actions save-bar">
-				<button type="submit" class="btn" disabled={saving || !dirty}>{saving ? 'Saving...' : 'Save'}</button>
+				<button type="submit" class="btn" disabled={saving || !dirty}>{saving ? 'Saving…' : 'Save'}</button>
 				<span role="status" class="{outstanding.length || refused || nonState ? '' : 'done'}">
 					{#if refusedSave && shownErrors.length}
 						<span class="field-error">Not saved. Fix {shownErrors.length} {shownErrors.length === 1 ? 'answer' : 'answers'}.</span>
@@ -454,7 +452,9 @@
 						{/if}
 					{/if}
 				</span>
-				{#if savedAt}<span class="muted">Last saved {savedAt}</span>{/if}
+				{#if record.file.updated_at}
+					<span class="muted">Last saved <DateText value={String(record.file.updated_at)} precision="time" /></span>
+				{/if}
 			</div>
 		</form>
 		</div>
