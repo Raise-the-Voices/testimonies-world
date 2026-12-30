@@ -57,7 +57,13 @@
 	let persons: Person[] = $state(untrack(() => data.persons ?? []));
 	let countries: { country: string; count: number }[] = $state(untrack(() => data.countries ?? []));
 	let categories: PersonCategory[] = $state(untrack(() => data.categories ?? []));
-	let loading = $state(false);
+	// The filters change the address without a navigation. After Back from a
+	// case SvelteKit still reports the address from before those changes, and
+	// loaded the list for it; the browser's own address is the right one.
+	const address = () => new URLSearchParams(window.location.search);
+	const staleData = () => window.location.search !== page.url.search;
+
+	let loading = $state(typeof window !== 'undefined' && staleData());
 	let error: string | null = $state(untrack(() => data.error));
 	let totalCount = $state(untrack(() => data.personsCount ?? 0));
 	let currentPage = $state(untrack(() => data.page));
@@ -83,7 +89,7 @@
 	// see the right results but the toolbar dropdown would still say
 	// "All countries".
 	function readFiltersFromUrl() {
-		const sp = page.url.searchParams;
+		const sp = address();
 		search = sp.get('search') ?? '';
 		filterCountry = sp.get('country') ?? '';
 		filterStatus = sp.get('current_status') ?? '';
@@ -91,7 +97,7 @@
 		sort = sp.get('ordering') ?? DEFAULT_SORT;
 		stale = sp.get('stale') ?? '';
 	}
-	const pageFromUrl = () => Math.max(1, Number(page.url.searchParams.get('page')) || 1);
+	const pageFromUrl = () => Math.max(1, Number(address().get('page')) || 1);
 
 	// Filters
 	let search = $state('');
@@ -296,7 +302,7 @@
 		// touch the URL, and don't re-run the countries dropdown — just
 		// keep the previous list + URL on screen until the user crosses
 		// the threshold (or clears the input). The "Keep typing — search
-		// needs at least 3 characters" hint in the template makes the
+		// needs at least 2 characters" hint in the template makes the
 		// state visible.
 		if (search.length > 0 && search.length < MIN_SEARCH_LENGTH) return;
 		await loadPersons(currentFilterParams(), 1);
@@ -356,7 +362,7 @@
 		// If the SSR load returned an error (data.persons is empty AND
 		// data.error is set), fall back to a client-side fetch so the
 		// Retry button still works. Otherwise trust the SSR data.
-		if (data.error) {
+		if (data.error || staleData()) {
 			const initial = currentFilterParams();
 			await Promise.all([
 				loadPersons(initial, pageFromUrl()),

@@ -91,7 +91,7 @@ let apiState: { count: number; results: Person[] } = { count: 1, results: [wireP
 beforeEach(() => {
 	requestedUrls = [];
 	apiState = { count: 1, results: [wirePerson] };
-	page.url = new URL('http://localhost/persons');
+	visit('/persons');
 	// jsdom has no layout, so the scroll call is a no-op.
 	window.scrollTo = () => {};
 	// The view toggle persists its choice in localStorage; a stale
@@ -125,6 +125,12 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 	requestedUrls = [];
 });
+
+/** Put an address in the bar and tell SvelteKit's `page` about it. */
+function visit(path: string) {
+	window.history.replaceState(null, '', path);
+	page.url = new URL(path, 'http://localhost');
+}
 
 /** Render the catalog with the SSR payload a deep link would have produced. */
 async function openCatalog(overrides: { persons?: Person[]; count?: number; page?: number } = {}) {
@@ -348,13 +354,21 @@ describe('the last known sort alongside the rest of the catalog', () => {
 describe('the page number', () => {
 	it('is taken from the address and kept in it, so Back from a case returns to it', async () => {
 		apiState = { count: 25, results: pageOfCases(10) };
-		page.url = new URL('http://localhost/persons?page=2');
+		visit('/persons?page=2');
 		const container = await openCatalog({ persons: pageOfCases(10), count: 25, page: 2 });
 		expect(container.querySelector('.page-indicator')?.textContent).toMatch(/Page\s+2/);
 
 		replacedUrls.length = 0;
 		await fireEvent.click(buttonByText(container, 'Next ›'));
 		await waitFor(() => expect(replacedUrls).toEqual(['?page=3']));
+	});
+
+	it('comes back after Back, when SvelteKit loaded the list for the older address', async () => {
+		apiState = { count: 25, results: pageOfCases(10) };
+		visit('/persons');
+		window.history.replaceState(null, '', '/persons?country=Syria&page=2');
+		await openCatalog({ persons: pageOfCases(10), count: 25 });
+		await waitFor(() => expect(lastListRequest()).toMatch(/country=Syria.*page=2/));
 	});
 
 	it('that no longer exists starts the list over instead of failing', async () => {
