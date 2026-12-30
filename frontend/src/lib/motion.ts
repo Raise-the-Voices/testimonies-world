@@ -537,16 +537,21 @@ export function countUp(node: HTMLElement, options: CountUpOptions): CountUpHand
 	};
 
 	if (current.when === 'visible') {
-		if (typeof IntersectionObserver === 'undefined') {
-			start();
+		// The page always carries the real number: a count starts only when a
+		// number from further down scrolls into view.
+		displayed = current.value;
+		paint(displayed);
+		const onScreen = node.getBoundingClientRect().top < window.innerHeight;
+		if (typeof IntersectionObserver === 'undefined' || onScreen) {
+			started = true;
 		} else {
 			observer = sharedObserver(0, DEFAULT_REVEAL_ROOT_MARGIN);
-			const onIntersect = (entry: IntersectionObserverEntry) => {
+			countHandlers.set(node, (entry) => {
 				if (!entry.isIntersecting) return;
+				displayed = 0;
 				start();
 				observer?.unobserve(node);
-			};
-			countHandlers.set(node, onIntersect);
+			});
 			observer.observe(node);
 		}
 	} else {
@@ -564,6 +569,8 @@ export function countUp(node: HTMLElement, options: CountUpOptions): CountUpHand
 			if (unchanged) return;
 			if (started) {
 				run(current.value, current.duration ?? motionTokens().count, current.delay ?? 0);
+			} else {
+				paint(current.value);
 			}
 		},
 		destroy() {

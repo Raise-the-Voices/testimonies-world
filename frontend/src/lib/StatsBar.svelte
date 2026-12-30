@@ -52,18 +52,13 @@
 		{#each items as it, i (it.label)}
 			{#if i > 0}<span class="stat-divider" aria-hidden="true"></span>{/if}
 			<div class="stat-item">
-				<!-- The count-up writes into .stat-number-digits. The static
-				     fallback carries the number for readers without
-				     scripting; .sr-only carries it for screen readers, so
-				     the value is announced once either way. -->
 				<span class="stat-number">
 					<span
 						class="stat-number-digits"
 						aria-hidden="true"
 						style="min-width: {String(it.value()).length}ch"
 						use:countUp={{ value: it.value(), when: 'visible' }}
-					></span>
-					<span class="stat-number-fallback" aria-hidden="true">{it.value()}</span>
+					>{it.value()}</span>
 					<span class="sr-only">{it.value()}</span>
 				</span>
 				<span class="stat-label">{it.label}</span>
@@ -93,20 +88,9 @@
 		color: var(--color-primary);
 		font-variant-numeric: tabular-nums;
 	}
-	/* The count-up writes into .stat-number-digits. Until scripting runs,
-	   the static fallback shows the number. The slot reserves the final
-	   width (min-width, set inline from the value) so the count causes no
-	   layout shift. */
+	/* As wide as the final number, so counting moves nothing. */
 	.stat-number-digits {
-		display: none;
-	}
-	@media (scripting: enabled) {
-		.stat-number-fallback {
-			display: none;
-		}
-		.stat-number-digits {
-			display: inline-block;
-		}
+		display: inline-block;
 	}
 	.stat-label {
 		color: var(--color-text-muted);
