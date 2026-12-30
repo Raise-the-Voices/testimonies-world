@@ -3,7 +3,7 @@
 # Puts one commit of main on this server. Run by .github/workflows/deploy.yml.
 #
 #   DEPLOY_SHA=<commit> INCOMING_FRONTEND=<dir> bash scripts/deploy.sh
-#   bash scripts/deploy.sh --rollback     return to the version before the last deploy
+#   bash .deploy/deploy.sh --rollback     return to the version before the last deploy
 #
 # FORCE=1 also deploys a commit that is older than the live one, or live already.
 #
@@ -257,7 +257,7 @@ fi
 if [[ -e "$STATE/in-progress" ]]; then
     stop_deploy "an earlier deploy was cut off or could not be undone." \
         "Return to the version before it, then deploy again:" \
-        "  bash $ROOT/scripts/deploy.sh --rollback"
+        "  bash $STATE/deploy.sh --rollback"
 fi
 
 [[ "${DEPLOY_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || stop_deploy "DEPLOY_SHA must be a full commit id."
@@ -368,6 +368,9 @@ note_if_edited() {
 }
 note_if_edited "$site_available" scripts/nginx/rtv-cases
 for unit in "${UNITS[@]}"; do note_if_edited "$UNIT_DIR/$unit" "scripts/systemd/$unit"; done
+
+# Kept outside the code, which may go back to a version without --rollback.
+install -m 0755 "${BASH_SOURCE[0]}" "$STATE/deploy.sh"
 
 git update-ref refs/deploy/previous "$(git write-tree)"
 sudo rm -rf "${PREVIOUS:?}"
