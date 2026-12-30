@@ -1264,6 +1264,11 @@ legend.form-section-title:has(+ .form-section-desc) { margin-bottom: 0.3rem; }
 	cursor: pointer;
 }
 .row-action:hover { color: var(--color-primary-deep); }
+/* An icon alone is as wide as it is tall. */
+.row-action:has(> svg:only-child) {
+	justify-content: center;
+	min-width: 44px;
+}
 .repeatable-entry-remove,
 .row-action-danger { color: var(--color-danger); }
 .repeatable-entry-remove:hover,
