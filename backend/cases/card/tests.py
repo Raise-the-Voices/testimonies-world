@@ -683,7 +683,21 @@ class CardFieldDerivationTests(CardTestCase):
         )
         payload = self.get_card(person)
         self.assertIsNone(payload['incident']['date'])
-        self.assertEqual(payload['incident']['place'], 'Some place')
+        self.assertIsNone(payload['incident']['place'])
+
+    def test_a_card_states_no_event_that_is_not_recorded(self):
+        person = make_person(
+            public_location_level='', rough_location='North region',
+            current_status='stateless', last_known_date=date(2024, 1, 1))
+        person.categories.add(CaseCategory.objects.get_or_create(name='Stateless')[0])
+        Report.objects.create(
+            person=person, narrative='Taken in the north', is_private=False,
+            date_start=date(2023, 4, 4), incident_date=date(2023, 4, 4),
+            incident_district='District', rough_location='North region')
+        payload = self.get_card(person)
+        self.assertEqual(payload['headline'], 'Stateless')
+        self.assertEqual(set(payload['incident'].values()), {None})
+        self.assertEqual(payload['location']['display'], 'North region')
 
     def test_incident_carries_the_time_and_the_abductors(self):
         person = make_person(public_location_level='')

@@ -241,14 +241,10 @@ def build_card_payload(person, request=None):
             anchor.time_of_abduction.strftime('%H:%M')
             if anchor.time_of_abduction else None
         )
-        # The place of the event is finer than any level a family can choose.
+        # Only the recorded place, never the region where somebody lives. It is
+        # finer than any level a family can choose.
         if case.exact_place:
             incident['place'] = _clean(anchor.place_of_abduction)
-        if case.shows_place('rough_location'):
-            incident['place'] = (
-                incident['place'] or _clean(anchor.rough_location)
-                or _clean(person.rough_location)
-            )
         if case.free_text:
             incident['abductors'] = _clean(anchor.abductors)
             incident['detail'] = (
