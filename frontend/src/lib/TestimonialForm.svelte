@@ -228,11 +228,11 @@
 			</div>
 			<label class="check-row">
 				<input type="checkbox" bind:checked={form.family_protected} />
-				<span>Replace the names of relatives with their role</span>
+				<span>Relatives must not be named. Write their role instead, such as “his sister”</span>
 			</label>
 			<label class="check-row">
 				<input type="checkbox" bind:checked={form.contact_protected} />
-				<span>Never show contact details</span>
+				<span>Contact details must not appear in the text</span>
 			</label>
 		</section>
 

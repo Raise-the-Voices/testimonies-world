@@ -127,10 +127,13 @@
 					<h2>Privacy protections</h2>
 					<ul>
 						{#if t.family_protected}
-							<li>Family member identities are replaced with role labels throughout.</li>
+							<li>
+								Relatives should appear only by their role, such as “his sister”. Nothing replaces names automatically:
+								a reviewer checks this before publication.
+							</li>
 						{/if}
 						{#if t.contact_protected}
-							<li>Contact details are withheld.</li>
+							<li>Contact details should not appear. A reviewer checks this too.</li>
 						{/if}
 					</ul>
 				</aside>

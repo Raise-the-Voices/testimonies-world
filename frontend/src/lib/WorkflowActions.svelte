@@ -108,6 +108,14 @@
 		{/if}
 		{#if !rejecting}<FormErrorBanner {failure} />{/if}
 
+		{#if steps.includes('approve') && (testimonial.family_protected || testimonial.contact_protected)}
+			<p>
+				<strong>Read the text before you publish.</strong> Nothing is removed automatically.
+				{#if testimonial.family_protected}Relatives must appear only by their role, not by name.{/if}
+				{#if testimonial.contact_protected}No phone number, address or e-mail may be left in it.{/if}
+			</p>
+		{/if}
+
 		<div class="record-actions action-buttons">
 			{#each steps as step (step)}
 				<button
