@@ -117,10 +117,11 @@ export function buildCaseCardData(
 	// own start date says when the report begins, so it is never printed
 	// as the date of the abduction.
 	const abduction = pickAbductionReport(person.reports ?? []);
-	add('Date of abduction', formatFullDate(abduction?.date_of_abduction ?? ''));
-	add('Time of abduction', abduction?.time_of_abduction ?? '');
-	add('Place of abduction', abduction?.place_of_abduction ?? '');
-	add('Abductors', abduction?.abductors ?? '');
+	const label = incidentLabels(person.current_status);
+	add(label.date, formatFullDate(abduction?.date_of_abduction ?? ''));
+	add(label.time, abduction?.time_of_abduction ?? '');
+	add(label.place, abduction?.place_of_abduction ?? '');
+	add(label.by, abduction?.abductors ?? '');
 
 	return {
 		reference: clean(person.public_reference) || null,
@@ -132,6 +133,21 @@ export function buildCaseCardData(
 		rows,
 		hashtags: categories.map(categoryHashtag).filter(Boolean),
 	};
+}
+
+/**
+ * What the poster calls the event. Only a disappearance is an abduction; an
+ * arrest, for one, is recorded in the same fields.
+ */
+export function incidentLabels(status: string) {
+	return status === 'disappeared' || status === 'ongoing_enforced_disappearance'
+		? {
+				date: 'Date of abduction',
+				time: 'Time of abduction',
+				place: 'Place of abduction',
+				by: 'Abductors',
+			}
+		: { date: 'Date taken', time: 'Time taken', place: 'Place taken', by: 'Taken by' };
 }
 
 /**

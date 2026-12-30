@@ -21,6 +21,7 @@
 
 import {
 	categoryHashtag,
+	incidentLabels,
 	type CardMetaRow,
 	type CaseCardData,
 	type CardPhoto,
@@ -50,10 +51,11 @@ export function buildCardDataFromPayload(payload: CaseCardPayload): CaseCardData
 	add('Age', payload.identity.age);
 	add('Residence (R/O)', formatResidence(payload));
 	add('Profession', payload.identity.occupation);
-	add('Date of abduction', formatFullDate(payload.incident.date));
-	add('Time of abduction', payload.incident.time);
-	add('Place of abduction', payload.incident.place);
-	add('Abductors', payload.incident.abductors);
+	const label = incidentLabels(payload.status);
+	add(label.date, formatFullDate(payload.incident.date));
+	add(label.time, payload.incident.time);
+	add(label.place, payload.incident.place);
+	add(label.by, payload.incident.abductors);
 
 	// What the server took out, named. The poster says it is missing
 	// rather than letting the reader assume the field was never
