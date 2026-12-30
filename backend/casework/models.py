@@ -96,9 +96,11 @@ class Notification(models.Model):
     audit story honest — there's only one notification, just delivered
     through two channels.
 
-    `digest_key` is reserved for a future per-case daily-digest job; left
-    blank in v1 because we emit one email per event.
+    A recipient who switched in-app messages off still gets a row when an
+    e-mail goes out, marked with `digest_key = EMAIL_ONLY` and never shown.
     """
+
+    EMAIL_ONLY = 'email_only'
 
     class Kind(models.TextChoices):
         RECORD_CREATED = 'record_created', 'New casework record'

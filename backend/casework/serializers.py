@@ -1,17 +1,10 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from cases.serializers import SanitizingModelSerializerMixin
-
 from .models import CaseworkRecord, Notification, UserPreference
 
 
-class CaseworkRecordSerializer(SanitizingModelSerializerMixin, serializers.ModelSerializer):
-    # Casework records are advocate-only; sanitizing is defense in
-    # depth (notes often contain unredacted PII about family contacts
-    # and sources, and are rendered in the /casework list page).
-    text_fields = ['description', 'notes', 'next_steps']
-
+class CaseworkRecordSerializer(serializers.ModelSerializer):
     performed_by_name = serializers.CharField(
         source='performed_by.get_full_name', read_only=True
     )
@@ -39,22 +32,16 @@ class CaseworkRecordSerializer(SanitizingModelSerializerMixin, serializers.Model
         """Compact list of advocates who have opened this record since
         it was last edited by the current author. Hidden from the record's
         own author — the signal is for accountability, not vanity."""
-        request = self.context.get('request')
-        author_id = obj.performed_by_id
-        qs = obj.notifications.filter(
-            kind=Notification.Kind.RECORD_SEEN,
-            read_at__isnull=False,
-        ).select_related('actor').order_by('read_at')
-        # Only show 'seen by' for users other than the author — a self-seen
-        # notification is a bug, not a signal.
-        seen = []
-        for n in qs:
-            if n.actor_id and n.actor_id != author_id:
-                seen.append({
-                    'name': n.actor.get_full_name() or n.actor.get_username(),
-                    'at': n.read_at.isoformat() if n.read_at else None,
-                })
-        return seen
+        seen = [
+            n for n in obj.notifications.all()
+            if n.kind == Notification.Kind.RECORD_SEEN and n.read_at
+            and n.actor_id and n.actor_id != obj.performed_by_id
+        ]
+        return [
+            {'name': n.actor.get_full_name() or n.actor.get_username(),
+             'at': n.read_at.isoformat()}
+            for n in sorted(seen, key=lambda n: n.read_at)
+        ]
 
 
 class NotificationSerializer(serializers.ModelSerializer):

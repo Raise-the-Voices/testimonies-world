@@ -1,5 +1,4 @@
-from django.db.models import Prefetch, Q
-from django.shortcuts import get_object_or_404
+from django.db.models import Prefetch
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import permissions, serializers, viewsets
@@ -7,8 +6,8 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from cases.models import AuditLog
-from cases.throttles import ActionScopedThrottle
-from contacts.permissions import IsAdvocate
+from cases.permissions import IsAdvocate
+from cases.viewsets import CaseModelViewSet
 
 from . import notifications
 from .models import CaseworkRecord, Notification, UserPreference
@@ -19,35 +18,16 @@ from .serializers import (
 )
 
 
-class CaseworkRecordViewSet(viewsets.ModelViewSet):
+class CaseworkRecordViewSet(CaseModelViewSet):
+    audit_target = 'casework'
     serializer_class = CaseworkRecordSerializer
     filterset_fields = ['action_type', 'status', 'performed_by']
     search_fields = ['description', 'notes', 'next_steps']
     ordering_fields = ['date', 'created_at', 'status']
-    # Tightened to IsAdvocate to match CLAUDE.md:56-59 ("Advocate:
-    # casework, contacts, restricted media"). The previous
-    # IsAuthenticated gate let any volunteer read & write sensitive
-    # casework narratives — including Notes / Next Steps that often
-    # contain PII about family contacts and un-redacted sources.
+    # The notes often name family contacts and sources.
     permission_classes = [permissions.IsAuthenticated, IsAdvocate]
-    # Casework records are advocate-only and rarely created
-    # (1-3 per case). Mutation cap is generous for real workflows,
-    # tight enough to block a runaway script.
-    throttle_classes = [ActionScopedThrottle]
-    throttle_scopes = {
-        'create': 'mutation',
-        'update': 'mutation',
-        'partial_update': 'mutation',
-        'destroy': 'mutation',
-    }
-
     def get_queryset(self):
-        # `CaseworkRecordSerializer.get_seen_by` walks the reverse FK
-        # `instance.notifications` filtered to kind=RECORD_SEEN. Without
-        # a prefetch that's one query per row. The `Prefetch` also
-        # narrows the loaded set to the kind the serializer actually
-        # needs — we don't want to load every notification row for
-        # every casework record.
+        # Only the kind that `CaseworkRecordSerializer.get_seen_by` reads.
         seen_prefetch = Prefetch(
             'notifications',
             queryset=Notification.objects.filter(
@@ -61,31 +41,8 @@ class CaseworkRecordViewSet(viewsets.ModelViewSet):
             .select_related('performed_by')
         )
 
-    # --- Audit log helpers (mirror PersonViewSet / ReportViewSet) --------
-
-    def _client_ip(self) -> str | None:
-        xff = self.request.META.get('HTTP_X_FORWARDED_FOR')
-        if xff:
-            return xff.split(',')[0].strip()
-        return self.request.META.get('REMOTE_ADDR')
-
-    def _audit(self, action: str, instance: CaseworkRecord, details: str = '') -> None:
-        """Write an AuditLog row for a CaseworkRecord action.
-
-        Mirrors the `_audit()` helper on PersonViewSet / ReportViewSet /
-        MediaViewSet. CaseworkRecord was the silent outlier — the other
-        viewsets audited CRUD, this one only emitted in-app notifications.
-        Closing the gap so a casework record's edit/destroy trail is
-        queryable the same way Person / Report / Media trails are.
-        """
-        AuditLog.objects.create(
-            user=self.request.user if self.request.user.is_authenticated else None,
-            action=action,
-            target_type='casework',
-            target_id=instance.pk,
-            details=details,
-            ip_address=self._client_ip(),
-        )
+    def is_private_row(self, instance):
+        return True
 
     def perform_create(self, serializer):
         record = serializer.save(performed_by=self.request.user)
@@ -109,8 +66,6 @@ class CaseworkRecordViewSet(viewsets.ModelViewSet):
         notifications.record_seen_by(record, self.request.user)
 
     def perform_destroy(self, instance):
-        # Audit BEFORE delete so the row references the still-existing
-        # primary key. Mirrors PersonViewSet.perform_destroy.
         self._audit(AuditLog.Action.DELETED, instance, '')
         instance.delete()
 
@@ -120,12 +75,7 @@ class CaseworkRecordViewSet(viewsets.ModelViewSet):
         author — the human-sense "verification" the feature is named for.
         Also writes an AuditLog.VIEWED row so casework-record views are
         in the same paper trail as Person / Report / Media views."""
-        # Pull through get_queryset() instead of self.get_object() so the
-        # prefetch_related('persons') / select_related('performed_by') on
-        # get_queryset is honored — otherwise the serializer's read of
-        # `instance.persons` and `instance.performed_by.get_full_name()`
-        # would each fire a separate query.
-        instance = self.get_queryset().get(pk=kwargs.get(self.lookup_field))
+        instance = self.get_object()
         self._audit(AuditLog.Action.VIEWED, instance, '')
         Notification.objects.filter(
             recipient=request.user,
@@ -151,7 +101,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Notification.objects.none()
 
     def get_queryset(self):
-        qs = Notification.objects.filter(recipient=self.request.user).select_related(
+        qs = notifications.in_app(self.request.user).select_related(
             'actor', 'casework'
         ).prefetch_related('casework__persons')
         if self.request.query_params.get('unread') in ('1', 'true', 'True'):
@@ -165,9 +115,9 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     )
     @action(detail=True, methods=['post'], url_path='read')
     def mark_one_read(self, request, pk=None):
-        notif = get_object_or_404(Notification, pk=pk, recipient=request.user)
+        notif = self.get_object()
         notifications.mark_read(notif, request.user)
-        return Response(NotificationSerializer(notif).data)
+        return Response(self.get_serializer(notif).data)
 
     @extend_schema(
         request=None,

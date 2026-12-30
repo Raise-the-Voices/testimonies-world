@@ -10,6 +10,7 @@ readable in one place. If this grows, split into:
 
 from __future__ import annotations
 
+import logging
 import threading
 from dataclasses import dataclass
 from datetime import timedelta
@@ -21,47 +22,32 @@ from django.core.mail import send_mail
 from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.html import escape
+
+from cases.roles import ADVOCATE_GROUPS, is_advocate
 
 from .models import CaseworkRecord, Notification
 
 
 User = get_user_model()
+log = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
 # Recipient resolution
 # ---------------------------------------------------------------------------
 
-ADVOCATE_GROUP = 'Advocate'
-
-
 def is_eligible_recipient(user) -> bool:
-    """A user can be a notification target only if they would be able to
-    act on the casework list. Advocate group OR is_staff. Anyone else
-    is excluded up front — even if their preference object says in-app
-    ON, they wouldn't know what the notification is about.
-    """
-    if not getattr(user, 'is_authenticated', False):
-        return False
-    if not user.is_active:
-        return False
-    if user.is_staff:
-        return True
-    return user.groups.filter(name=ADVOCATE_GROUP).exists()
+    """Only people who may open the casework list are notified about it."""
+    return user.is_active and is_advocate(user)
 
 
 def recipient_queryset():
     """All users that *could* be recipients of a casework notification."""
-    return User.objects.filter(is_active=True).filter(
-        # is_staff OR in Advocate group — match is_eligible_recipient()
-        # exactly so what we compute here and what we filter to later
-        # cannot diverge.
-        models_q_is_eligible(),
+    # The same people as `is_eligible_recipient`.
+    return User.objects.filter(
+        Q(is_staff=True) | Q(groups__name__in=ADVOCATE_GROUPS), is_active=True,
     ).distinct()
-
-
-def models_q_is_eligible():
-    return Q(is_staff=True) | Q(groups__name=ADVOCATE_GROUP)
 
 
 def exclude_actor(qs, actor):
@@ -205,21 +191,22 @@ def render_email(event: NotificationEvent, *, site_base: str) -> tuple[str, str,
     )
     html = (
         f'<p style="font-family:Georgia,serif;font-size:15px;color:#222;line-height:1.5;">'
-        f'{_escape(lead)}</p>'
+        f'{escape(lead)}</p>'
         f'<table cellpadding="6" style="font-family:Georgia,serif;font-size:14px;color:#222;'
         f'border-collapse:collapse;border:1px solid #eee;">'
-        f'<tr><td><strong>Action</strong></td><td>{_escape(record.get_action_type_display())}</td></tr>'
+        f'<tr><td><strong>Action</strong></td><td>{escape(record.get_action_type_display())}</td></tr>'
         f'<tr><td><strong>Date</strong></td><td>{record.date.isoformat()}</td></tr>'
-        f'<tr><td><strong>Status</strong></td><td>{_escape(record.get_status_display())}</td></tr>'
+        f'<tr><td><strong>Status</strong></td><td>{escape(record.get_status_display())}</td></tr>'
         f'</table>'
         f'<p style="margin-top:18px;">'
-        f'<a href="{_escape(link)}" style="background:#25646a;color:#fff;'
+        f'<a href="{escape(link)}" style="background:#25646a;color:#fff;'
         f'padding:8px 14px;border-radius:4px;text-decoration:none;">View record</a></p>'
         f'<p style="font-family:Georgia,serif;font-size:12px;color:#888;margin-top:24px;">'
         f'You\'re receiving this because you\'re an advocate on testimonies.world. '
-        f'<a href="{_escape(settings_url)}" style="color:#888;">Manage notifications</a></p>'
+        f'<a href="{escape(settings_url)}" style="color:#888;">Manage notifications</a></p>'
     )
-    return subject, text, html
+    # A name may contain a line break, which a subject must not.
+    return ' '.join(subject.split()), text, html
 
 
 def _display_name(user) -> str:
@@ -227,15 +214,6 @@ def _display_name(user) -> str:
     if full:
         return full
     return user.get_username() if user.get_username() else 'Someone'
-
-
-def _escape(s: str) -> str:
-    return (
-        s.replace('&', '&amp;')
-        .replace('<', '&lt;')
-        .replace('>', '&gt;')
-        .replace('"', '&quot;')
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -273,14 +251,16 @@ def emit_event(event: NotificationEvent) -> list[Notification]:
         # UI can still show "you have a new event" without spamming mail.
         email_targets = User.objects.none()
 
-    created = []
     inapp_ids = set(inapp_targets.values_list('pk', flat=True))
     email_ids = set(email_targets.values_list('pk', flat=True))
 
     seen_targets = User.objects.filter(pk__in=inapp_ids | email_ids)
     rows = []
     for user in seen_targets:
+        email_only = user.pk not in inapp_ids
         rows.append(Notification(
+            digest_key=Notification.EMAIL_ONLY if email_only else '',
+            is_read=email_only,
             recipient=user,
             kind=event.kind,
             casework=event.record,
@@ -318,23 +298,27 @@ def _schedule_dispatch(event: NotificationEvent, recipients: list) -> None:
         _dispatch_email(event, recipients)
         return
     threading.Thread(
-        target=_dispatch_email,
+        target=_dispatch_in_thread,
         args=(event, recipients),
         daemon=True,
     ).start()
 
 
+def _dispatch_in_thread(event, recipients) -> None:
+    try:
+        _dispatch_email(event, recipients)
+    finally:
+        connection.close()  # this thread's own
+
+
 def _dispatch_email(event: NotificationEvent, recipients: Iterable) -> None:
     """Best-effort send. Failures are logged, not raised — a mailer
     outage should not break casework saves."""
-    import logging
-    log = logging.getLogger(__name__)
-
     subject, text, html = render_email(event, site_base=site_base_url())
     from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@linkedtrust.us')
-    recipients = list(recipients)
+    recipients = [u for u in recipients if u.email]
     recipient_pks = [u.pk for u in recipients]
-    recipient_emails = [u.email for u in recipients if getattr(u, 'email', None)]
+    recipient_emails = [u.email for u in recipients]
 
     if not recipient_emails:
         return
@@ -346,7 +330,7 @@ def _dispatch_email(event: NotificationEvent, recipients: Iterable) -> None:
             from_email=from_email,
             recipient_list=recipient_emails,
             html_message=html,
-            fail_silently=True,
+            fail_silently=False,
         )
     except Exception as exc:
         log.warning('casework notification email failed: %s', exc)
@@ -380,6 +364,12 @@ def mark_read(notification: Notification, user) -> bool:
     return True
 
 
+def in_app(user):
+    """The notifications this user is shown."""
+    return Notification.objects.filter(recipient=user).exclude(
+        digest_key=Notification.EMAIL_ONLY)
+
+
 def mark_all_read(user) -> int:
     return Notification.objects.filter(
         recipient=user, is_read=False
@@ -400,6 +390,8 @@ def record_seen_by(record: CaseworkRecord, viewer) -> Optional[Notification]:
         return None
     author = record.performed_by
     if author is None or author.pk == viewer.pk:
+        return None
+    if not opted_in_inapp(User.objects.filter(pk=author.pk)).exists():
         return None
 
     seen_row = Notification.objects.filter(
@@ -424,4 +416,4 @@ def record_seen_by(record: CaseworkRecord, viewer) -> Optional[Notification]:
 
 
 def unread_count(user) -> int:
-    return Notification.objects.filter(recipient=user, is_read=False).count()
+    return in_app(user).filter(is_read=False).count()
