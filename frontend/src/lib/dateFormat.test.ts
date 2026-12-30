@@ -5,6 +5,8 @@ import {
 	isoToMonthYear,
 	monthYearToIsoDate,
 	isValidMonthYear,
+	formatDate,
+	formatDateTime,
 } from './dateFormat';
 
 describe('dateFormat', () => {
@@ -106,5 +108,27 @@ describe('dateFormat', () => {
 		it('does not shift the day across time zones', () => {
 			expect(formatEditorialDate(new Date('2026-01-01T00:00:00Z'))).toBe('1 January 2026');
 		});
+	});
+});
+
+describe('formatDate', () => {
+	it('keeps the day of a plain date in every time zone', () => {
+		const zone = process.env.TZ;
+		try {
+			for (const tz of ['America/New_York', 'UTC', 'Asia/Tokyo']) {
+				process.env.TZ = tz;
+				expect(formatDate('2026-03-01')).toBe('1 Mar 2026');
+			}
+			process.env.TZ = 'America/New_York';
+			expect(formatDate('2026-03-01T02:00:00Z')).toBe('28 Feb 2026');
+			expect(formatDateTime('2026-03-01T02:05:00Z')).toBe('28 Feb 2026, 21:05');
+		} finally {
+			if (zone === undefined) delete process.env.TZ;
+			else process.env.TZ = zone;
+		}
+	});
+
+	it('gives an empty text for anything unreadable', () => {
+		for (const bad of [null, undefined, '', 'soon', 'xTy']) expect(formatDate(bad)).toBe('');
 	});
 });

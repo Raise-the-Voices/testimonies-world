@@ -53,6 +53,29 @@ export function formatFullDate(value: unknown): string {
 }
 
 /**
+ * The one date format for pages: `14 Mar 2026`. A date without a time keeps
+ * its day in every time zone; a timestamp is shown in the reader's own.
+ * Render it through `DateText.svelte` when it stands next to other text.
+ */
+export function formatDate(value: unknown): string {
+	if (typeof value === 'string' && value.includes('T')) {
+		const d = new Date(value);
+		return Number.isNaN(d.getTime())
+			? ''
+			: d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+	}
+	return formatFullDate(value);
+}
+
+/** `14 Mar 2026, 09:05`, in the reader's time zone. */
+export function formatDateTime(value: unknown): string {
+	const d = value instanceof Date ? value : typeof value === 'string' && value ? new Date(value) : null;
+	if (!d || Number.isNaN(d.getTime())) return '';
+	const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+	return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ${time}`;
+}
+
+/**
  * Editorial date formatter — the date stamp on the case poster.
  *
  * Output is `2 February 2026`: day, full month name, year. The month

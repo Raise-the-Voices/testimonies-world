@@ -150,6 +150,18 @@ export function clearDraft(username: string): void {
 	}
 }
 
+/** Remove every draft on this device, whoever wrote it. Called on sign-out. */
+export function clearAllDrafts(): void {
+	if (!isBrowser()) return;
+	try {
+		for (const key of Object.keys(window.localStorage)) {
+			if (key.startsWith(STORAGE_PREFIX)) window.localStorage.removeItem(key);
+		}
+	} catch {
+		// Storage is blocked, so there is nothing saved either.
+	}
+}
+
 /**
  * Format the savedAt timestamp as a friendly relative duration.
  * "just now" / "5m ago" / "2h ago" / "yesterday" / "Mar 7".

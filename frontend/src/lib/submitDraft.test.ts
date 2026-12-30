@@ -8,6 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+	clearAllDrafts,
 	clearDraft,
 	formatDraftAge,
 	hasDraft,
@@ -251,5 +252,18 @@ describe('formatDraftAge', () => {
 		const result = formatDraftAge(oldDate);
 		// Should NOT be the relative form — should be like "Mar 7".
 		expect(result).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
+	});
+});
+
+describe('submitDraft — clearAllDrafts', () => {
+	it('removes the drafts of every account and nothing else', () => {
+		saveDraft('ada', makePayload());
+		saveDraft('grace', makePayload());
+		window.localStorage.setItem('view-mode', 'list');
+		clearAllDrafts();
+		expect(loadDraft('ada')).toBeNull();
+		expect(loadDraft('grace')).toBeNull();
+		expect(window.localStorage.getItem('view-mode')).toBe('list');
+		window.localStorage.clear();
 	});
 });
