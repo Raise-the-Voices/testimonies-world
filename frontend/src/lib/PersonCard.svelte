@@ -33,7 +33,7 @@
 	let formattedLastSeen = $derived(formatMonthYear(person.last_known_date));
 	let hasReportCount = $derived(Number(person.report_count) > 0);
 
-	// Build a single inline metadata string: "Country · Last seen DATE · N reports"
+	// The line under the name: "Country · Last seen DATE · N reports"
 	let metaLine = $derived.by(() => {
 		const parts: string[] = [];
 		if (person.country) parts.push(person.country);
@@ -43,7 +43,7 @@
 				`${person.report_count} report${person.report_count === 1 ? '' : 's'}`,
 			);
 		}
-		return parts.join(' · ');
+		return parts;
 	});
 </script>
 
@@ -71,10 +71,12 @@
 	</a>
 
 	<div class="card-body">
-		<h3 class="card-name"><a {href}>{person.name}</a></h3>
+		<h2 class="card-name"><a {href} dir="auto">{person.name}</a></h2>
 
-		{#if metaLine}
-			<p class="card-meta">{metaLine}</p>
+		{#if metaLine.length > 0}
+			<p class="card-meta">
+				{#each metaLine as part, i (i)}{#if i > 0}<span aria-hidden="true">{" · "}</span>{/if}<bdi>{part}</bdi>{/each}
+			</p>
 		{/if}
 
 		<a class="card-cta" {href}>

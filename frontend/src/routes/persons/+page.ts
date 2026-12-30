@@ -28,7 +28,7 @@ export async function load({ url, fetch }) {
 
     try {
         const qs = new URLSearchParams(params).toString();
-        const [personsRes, countriesRes, categoriesRes] = await Promise.all([
+        const [firstRes, countriesRes, categoriesRes] = await Promise.all([
             fetch(`${base}/api/persons/${qs ? '?' + qs : ''}`),
             // Countries dropdown mirrors the same filters minus `country`
             // so the dropdown shows every country with the matching
@@ -39,6 +39,16 @@ export async function load({ url, fetch }) {
             ),
             fetch(`${base}/api/categories/`),
         ]);
+
+        // The page in the address may be gone since; the list then starts over.
+        let page = Math.max(1, Number(params.page) || 1);
+        let personsRes = firstRes;
+        if (personsRes.status === 404 && page > 1) {
+            page = 1;
+            const { page: _gone, ...rest } = params;
+            const again = new URLSearchParams(rest).toString();
+            personsRes = await fetch(`${base}/api/persons/${again ? '?' + again : ''}`);
+        }
 
         const persons = personsRes.ok
             ? ((await personsRes.json()) as Paginated<Person>)
@@ -51,14 +61,16 @@ export async function load({ url, fetch }) {
             : [];
 
         return {
+            page,
             persons: persons.results ?? [],
             personsCount: persons.count ?? 0,
             countries,
             categories: Array.isArray(categories) ? categories : categories.results ?? [],
-            error: personsRes.ok ? null : `HTTP ${personsRes.status}`,
+            error: personsRes.ok ? null : `Could not load cases (HTTP ${personsRes.status}).`,
         };
     } catch (e) {
         return {
+            page: 1,
             persons: [],
             personsCount: 0,
             countries: [],

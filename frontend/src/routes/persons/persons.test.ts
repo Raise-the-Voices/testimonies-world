@@ -28,6 +28,8 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { cleanup, render, waitFor, fireEvent } from '@testing-library/svelte';
 import CasesPage from './+page.svelte';
+import { load } from './+page';
+import { replacedUrls } from '../../test-stubs/app-navigation';
 import { page } from '../../test-stubs/app-state';
 import type { Person } from '$lib/types';
 
@@ -125,12 +127,13 @@ afterEach(() => {
 });
 
 /** Render the catalog with the SSR payload a deep link would have produced. */
-async function openCatalog(overrides: { persons?: Person[]; count?: number } = {}) {
+async function openCatalog(overrides: { persons?: Person[]; count?: number; page?: number } = {}) {
 	const persons = overrides.persons ?? [wirePerson];
 	const { container } = render(CasesPage, {
 		props: {
 			data: {
 				user: { authenticated: false },
+				page: overrides.page ?? 1,
 				persons,
 				personsCount: overrides.count ?? persons.length,
 				countries: [{ country: 'Afghanistan', count: 1 }],
@@ -339,5 +342,39 @@ describe('the last known sort alongside the rest of the catalog', () => {
 			expect(text).toContain('Page 1 of 3');
 			expect(text).toMatch(/showing\s+1\D10\s+of\s+25/);
 		});
+	});
+});
+
+describe('the page number', () => {
+	it('is taken from the address and kept in it, so Back from a case returns to it', async () => {
+		apiState = { count: 25, results: pageOfCases(10) };
+		page.url = new URL('http://localhost/persons?page=2');
+		const container = await openCatalog({ persons: pageOfCases(10), count: 25, page: 2 });
+		expect(container.querySelector('.page-indicator')?.textContent).toMatch(/Page\s+2/);
+
+		replacedUrls.length = 0;
+		await fireEvent.click(buttonByText(container, 'Next ›'));
+		await waitFor(() => expect(replacedUrls).toEqual(['?page=3']));
+	});
+
+	it('that no longer exists starts the list over instead of failing', async () => {
+		const asked: string[] = [];
+		const fetch = async (url: string) => {
+			asked.push(url);
+			if (url.includes('page=9')) return new Response('{}', { status: 404 });
+			return new Response(JSON.stringify({ count: 1, results: [wirePerson] }));
+		};
+		const data = await load({ url: new URL('http://localhost/persons?country=Syria&page=9'), fetch } as never);
+		expect(data).toMatchObject({ page: 1, personsCount: 1, error: null });
+		expect(asked.at(-1)).toBe('/api/persons/?country=Syria');
+	});
+});
+
+describe('the line above the list', () => {
+	it('does not say that nothing is recorded when a search finds nothing', async () => {
+		apiState = { count: 0, results: [] };
+		const container = await openCatalog();
+		await fireEvent.change(selectByLabel(container, 'Filter by status'), { target: { value: 'found_dead' } });
+		await waitFor(() => expect(container.querySelector('header')?.textContent).toMatch(/0 cases\s+match your search/));
 	});
 });

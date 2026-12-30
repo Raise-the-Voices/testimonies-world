@@ -17,12 +17,12 @@
 	import { page } from '$app/state';
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { getPersons, getCountries, getCategories } from '$lib/api';
-	import { statusLabels } from '$lib/StatusBadge.svelte';
+	import StatusBadge from '$lib/StatusBadge.svelte';
 	import { debounce } from '$lib/debounce';
 	import Banner from '$lib/Banner.svelte';
 	import FilterToolbar from '$lib/FilterToolbar.svelte';
 	import PersonCard from '$lib/PersonCard.svelte';
-	import { formatMonthYear } from '$lib/dateFormat';
+	import DateText from '$lib/DateText.svelte';
 	import { prefersReducedMotion, fade } from '$lib/motion';
 	import Skeleton from '$lib/Skeleton.svelte';
 	import ErrorCard from '$lib/ErrorCard.svelte';
@@ -32,12 +32,9 @@
 	let { data }: { data: PageData } = $props();
 
 	const SEARCH_DEBOUNCE_MS = 300;
-	// Mirror of PersonSearchFilter.MIN_LENGTH on the backend. Below this,
-	// `?search=` would return 0 results regardless — so we suppress the
-	// fetch entirely and surface a "keep typing" hint instead, keeping
-	// the previous results + URL on screen until the user crosses the
-	// threshold or clears the input.
-	const MIN_SEARCH_LENGTH = 3;
+	// PersonSearchFilter.MIN_LENGTH on the backend: a shorter search finds
+	// nothing, so the list stays as it is until there are enough letters.
+	const MIN_SEARCH_LENGTH = 2;
 	// Must match the API's page size (settings.py REST_FRAMEWORK
 	// PAGE_SIZE = 10). This endpoint has no `page_size` parameter, so
 	// the page size is the server's — assuming a different one here
@@ -53,22 +50,6 @@
 	// currentFilterParams().
 	const DEFAULT_SORT = '-created_at';
 
-	const sorts = [
-		{ value: '-created_at', label: 'Newest submitted' },
-		{ value: 'created_at', label: 'Oldest submitted' },
-		{ value: '-updated_at', label: 'Recently updated' },
-		// `last_known_date` is the date the person was last known to be
-		// alive — the field the case page shows as "Oct 2025". Sorting
-		// on it surfaces the most recent disappearances first, for
-		// outreach triage. The cases whose date was never recorded
-		// sort last in both directions (server-side NULLS LAST).
-		{ value: '-last_known_date', label: 'Last known (newest first)' },
-		{ value: 'last_known_date', label: 'Last known (oldest first)' },
-		{ value: 'name', label: 'Name (A–Z)' },
-		{ value: 'country', label: 'Country' },
-		{ value: 'current_status', label: 'Status' },
-	];
-
 	// Seed local state from the SSR load. data.persons / data.countries /
 	// data.categories / data.personsCount come back filled if the load
 	// succeeded; on failure they're empty and the client refetches via
@@ -79,7 +60,7 @@
 	let loading = $state(false);
 	let error: string | null = $state(untrack(() => data.error));
 	let totalCount = $state(untrack(() => data.personsCount ?? 0));
-	let currentPage = $state(1);
+	let currentPage = $state(untrack(() => data.page));
 	// Becomes true after the first loadPersons() settles. The skeleton
 	// only renders on the very first load (when we have nothing to show);
 	// every subsequent search goes straight from "loading" to either
@@ -110,6 +91,7 @@
 		sort = sp.get('ordering') ?? DEFAULT_SORT;
 		stale = sp.get('stale') ?? '';
 	}
+	const pageFromUrl = () => Math.max(1, Number(page.url.searchParams.get('page')) || 1);
 
 	// Filters
 	let search = $state('');
@@ -122,6 +104,23 @@
 	// the URL-default and is what makes the segmented control
 	// "All" the default selection.
 	let stale = $state('');
+
+	const sorts = $derived([
+		// A search without a chosen order is sorted by how well it matches.
+		{ value: '-created_at', label: search ? 'Best match' : 'Newest submitted' },
+		{ value: 'created_at', label: 'Oldest submitted' },
+		{ value: '-updated_at', label: 'Recently updated' },
+		// `last_known_date` is the date the person was last known to be
+		// alive — the field the case page shows as "Oct 2025". Sorting
+		// on it surfaces the most recent disappearances first, for
+		// outreach triage. The cases whose date was never recorded
+		// sort last in both directions (server-side NULLS LAST).
+		{ value: '-last_known_date', label: 'Last known (newest first)' },
+		{ value: 'last_known_date', label: 'Last known (oldest first)' },
+		{ value: 'name', label: 'Name (A–Z)' },
+		{ value: 'country', label: 'Country' },
+		{ value: 'current_status', label: 'Status' },
+	]);
 
 	// Stale quick-filter options — empty string ("All") plus four
 	// commonly-used thresholds. Living as a constant (not a fetch)
@@ -149,6 +148,8 @@
 		if (filterCategory) sp.set('category', filterCategory);
 		if (stale) sp.set('stale', stale);
 		if (sort && sort !== DEFAULT_SORT) sp.set('ordering', sort);
+		// Kept in the address so Back from a case returns to the same page.
+		if (currentPage > 1) sp.set('page', String(currentPage));
 		const qs = sp.toString();
 		const target = qs ? `?${qs}` : page.url.pathname;
 		// Only update if the URL would actually change — avoids
@@ -201,6 +202,8 @@
 	let hasActiveFilters = $derived(
 		Boolean(search || filterCountry || filterStatus || filterCategory || stale || sort !== DEFAULT_SORT),
 	);
+
+	const narrowed = $derived(Boolean(search || filterCountry || filterStatus || filterCategory || stale));
 
 	// Memoized signature for the countries-dropdown query — refetches only
 	// when the *other* filters change, not when `filterCountry` itself does.
@@ -313,6 +316,7 @@
 	async function goToPage(page: number) {
 		if (page < 1 || page > totalPages || page === currentPage) return;
 		await loadPersons(currentFilterParams(), page);
+		await syncUrl();
 	}
 
 	function clearFilters() {
@@ -337,7 +341,7 @@
 		if (!from || !to) return;
 		if (from.url.pathname !== to.url.pathname) return;
 		readFiltersFromUrl();
-		void applyFilters();
+		void loadPersons(currentFilterParams(), pageFromUrl());
 		void loadCountries(currentCountryParams());
 	});
 
@@ -355,7 +359,7 @@
 		if (data.error) {
 			const initial = currentFilterParams();
 			await Promise.all([
-				loadPersons(initial, 1),
+				loadPersons(initial, pageFromUrl()),
 				loadCountries(currentCountryParams()),
 				getCategories()
 					.then((d) => {
@@ -383,7 +387,6 @@
 	<meta name="description" content="Browse and search the full catalog of persons documented by volunteers. Filter by country, status, category." />
 	<meta property="og:description" content="Browse and search the full catalog of persons documented by volunteers. Filter by country, status, category." />
 	<meta property="og:type" content="website" />
-	<meta name="twitter:description" content="Browse and search the full catalog of persons documented by volunteers. Filter by country, status, category." />
 </svelte:head>
 
 <div class="page-surface">
@@ -393,7 +396,8 @@
 			{#if !initialLoadComplete && loading}
 				<Skeleton variant="text" width="8rem" />
 			{:else}
-				{totalCount} case{totalCount !== 1 ? 's' : ''} recorded
+				{totalCount} case{totalCount !== 1 ? 's' : ''}
+				{narrowed ? `match${totalCount === 1 ? 'es' : ''} your search` : 'recorded'}
 			{/if}
 		</p>
 		{#if search.length > 0 && search.length < MIN_SEARCH_LENGTH}
@@ -484,7 +488,7 @@
 			readers announce the transition once the search settles.
 		-->
 		<div class="empty-state" role="status" aria-live="polite" in:fade>
-			<p>No cases found matching your criteria.</p>
+			<p>{narrowed ? 'No case matches your search and filters.' : 'No cases are published yet.'}</p>
 			{#if hasActiveFilters}
 				<button type="button" class="btn" onclick={clearFilters}>
 					Clear filters
@@ -502,23 +506,21 @@
 						<th>Status</th>
 						<th>Last known</th>
 						<th>Reports</th>
-						<th></th>
+						<th><span class="sr-only">Open the case</span></th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each persons as person (person.id)}
 						<tr>
-							<td data-label="Name"><strong><a href="{base}/persons/{person.id}">{person.name}</a></strong></td>
-							<td data-label="Country">{person.country || '—'}</td>
-							<td data-label="Location">{person.rough_location || '—'}</td>
+							<td data-label="Name"><strong><a href="{base}/persons/{person.id}" dir="auto">{person.name}</a></strong></td>
+							<td data-label="Country"><bdi>{person.country || '—'}</bdi></td>
+							<td data-label="Location"><bdi>{person.rough_location || '—'}</bdi></td>
 							<td data-label="Status" class="cell-key">
 								{#if person.current_status}
-									<span class="badge badge-{person.current_status}">
-										{statusLabels[person.current_status] ?? person.current_status}
-									</span>
+									<StatusBadge status={person.current_status} />
 								{/if}
 							</td>
-							<td data-label="Last known" class="cell-labelled">{formatMonthYear(person.last_known_date) || '—'}</td>
+							<td data-label="Last known" class="cell-labelled"><DateText value={person.last_known_date} precision="month" empty="—" /></td>
 							<td data-label="Reports" class="cell-labelled">{person.report_count ?? 0}</td>
 							<td data-label="" class="cell-actions"><a href="{base}/persons/{person.id}">View »</a></td>
 						</tr>

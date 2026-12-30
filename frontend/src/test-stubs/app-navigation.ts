@@ -19,4 +19,8 @@ export async function preloadData(): Promise<void> {}
 export function beforeNavigate(): void {}
 export function afterNavigate(): void {}
 export function pushState(): void {}
-export function replaceState(): void {}
+/** Addresses the app put in the bar without navigating, in order. */
+export const replacedUrls: string[] = [];
+export function replaceState(url?: string | URL): void {
+	if (url) replacedUrls.push(String(url));
+}

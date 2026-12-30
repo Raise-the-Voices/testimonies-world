@@ -33,6 +33,7 @@
 	<input
 		class="input--search"
 		type="search"
+		dir="auto"
 		{name}
 		{placeholder}
 		aria-label={ariaLabel}
