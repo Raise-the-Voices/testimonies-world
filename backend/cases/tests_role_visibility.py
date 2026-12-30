@@ -160,7 +160,7 @@ class RoleVisibilityTests(APITestCase):
                 report = self.get(f'/api/reports/{self.report.id}/').json()
                 self.assertEqual(report.get('sources', []), [])
 
-    def test_testimonial_review_details_are_for_the_team_and_the_author(self):
+    def test_testimonial_review_details_are_for_advocates_staff_and_the_author(self):
         row = Testimonial.objects.create(
             person=self.person, summary='s', narrative='n', status='published',
             review_notes='private-notes', created_by=self.users['advocate'])
@@ -168,10 +168,11 @@ class RoleVisibilityTests(APITestCase):
             with self.subTest(role=role):
                 self.as_role(role)
                 data = self.get(f'/api/testimonials/{row.pk}/').json()
-                self.assertEqual('review_notes' in data, role in self.TEAM_ROLES)
-        Testimonial.objects.filter(pk=row.pk).update(created_by=self.users['member'])
-        self.as_role('member')
-        self.assertIn('review_notes', self.get(f'/api/testimonials/{row.pk}/').json())
+                self.assertEqual('review_notes' in data, role in ('advocate', 'staff'))
+        for author in ('member', 'volunteer'):
+            Testimonial.objects.filter(pk=row.pk).update(created_by=self.users[author])
+            self.as_role(author)
+            self.assertIn('review_notes', self.get(f'/api/testimonials/{row.pk}/').json())
 
     def test_file_download_follows_the_same_rule(self):
         # Rows only: an allowed request gets past the gate to a 404.
