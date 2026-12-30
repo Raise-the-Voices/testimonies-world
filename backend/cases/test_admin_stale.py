@@ -57,3 +57,10 @@ class StalePageTests(BaseTestCase):
         page = client.get(f'/admin/cases/media/{self.media.pk}/change/').content.decode()
         self.assertIn('name="initial-visibility"', page)
         self.assertIn('value="restricted"', page)
+
+
+class VisibilityHelpTests(BaseTestCase):
+    def test_the_form_says_what_is_published_as_it_is(self):
+        text = MediaForm().fields['visibility'].help_text
+        self.assertIn('Only photos are cleaned', text)
+        self.assertIn('Videos and documents are published exactly as uploaded', text)

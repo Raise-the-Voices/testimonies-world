@@ -142,6 +142,13 @@ class MediaForm(StaleSafeForm):
     class Meta:
         model = Media
         fields = '__all__'
+        help_texts = {
+            'visibility':
+                'Public shows the file on the site. Only photos are cleaned: the public '
+                'copy of a photo has no place, device or author data. Videos and '
+                'documents are published exactly as uploaded, and can contain the '
+                'place, the author and the device.',
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
