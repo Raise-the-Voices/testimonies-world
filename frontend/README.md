@@ -124,9 +124,9 @@ File-based; `+page.svelte` is a page, `+page.ts` is its data loader, `+layout.sv
 
 - **Components** (`*.svelte`) — UI primitives and composite widgets: `Modal`, `Toast`, `StatusBadge`, `PersonCard`, `ViewToggle`, `FilterToolbar`, `ReportForm`, `TestimonialForm`, `MediaUploadModal`, `Icon`, etc.
 - **API client** (`api/`) — see [API client](#api-client) below.
-- **Schemas** (`schemas/`) — Zod schemas that parse generated OpenAPI types into richer runtime shapes (branded types, `Date`, `Decimal`).
+- **Schemas** (`schemas/`) — Zod schemas that check the forms before they are sent.
 - **Stores / state** — Svelte 5 runes-based modules: `session.ts`, `toast.ts`, `notification.ts`, `formError.ts`, `formFocus.ts`, `dataLoader.svelte.ts`.
-- **Utilities** — `sanitize.ts` (HTML), `submitDraft.ts` (auto-save drafts), `statusPresentation.ts`, `debounce.ts`, `types.ts`.
+- **Utilities** — `sanitize.ts` (user text), `submitDraft.ts` (auto-save drafts), `statusPresentation.ts`, `debounce.ts`, `types.ts`.
 - **Assets** (`assets/`) — fonts, images, anything bundled.
 
 ### Design system
@@ -153,9 +153,9 @@ The pipeline:
    - Forwarding session cookies (credentials).
    - Forwarding CSRF token on non-GET methods (`X-CSRFToken` from `csrftoken` cookie).
    - Prepending `base` (PUBLIC_BASE_PATH) to every URL — required for the `/testimonies/` sub-path deploy.
-   - Returning the `Response` so orval's own JSON parser handles the simple case and the Zod layer (`parser.ts`) can intercept for typed runtime shapes.
+   - Returning the parsed body, or throwing an `ApiError`. It uses the same `request()` as `src/lib/api.ts`.
 
-Custom error handling lives in `src/lib/api/errors.ts` + `handleError.ts`. Svelte 5 hooks for API calls live in `useApiCall.svelte.ts`.
+Custom error handling lives in `src/lib/api/errors.ts` + `handleError.ts`.
 
 When you change a serializer in the backend:
 
@@ -195,5 +195,6 @@ E2E (Playwright) — see [`playwright.config.ts`](playwright.config.ts) and [`te
 
 - **No hardcoded paths or IDs.** All paths flow through `$app/paths` (or the generated orval client's `base`).
 - **No raw `fetch` in components.** Use the generated API client so CSRF, cookies, and error handling stay consistent.
-- **Sanitize user-supplied HTML** with `src/lib/sanitize.ts` (isomorphic-dompurify). Untrusted narrative goes through `sanitizeNarrative` before render.
+- **User text stays plain text.** Render it with `{value}`, which Svelte escapes, never with `{@html}`. `sanitizeText` in `src/lib/sanitize.ts` turns a missing value into an empty string.
+- **New packages go into `devDependencies`.** The build includes those. A package in `dependencies` stays outside the build, and the server has no `node_modules`. CI starts the build without them.
 - **Status / type enums** are mirrored from `backend/cases/models.py`. When the backend adds a value, update `statusPresentation.ts` + any UI badge map in the consuming component.
