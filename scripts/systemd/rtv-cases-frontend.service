@@ -20,6 +20,9 @@ EnvironmentFile=/opt/rtv-cases/frontend/.env.production
 Environment=PORT=3000
 Environment=HOST=127.0.0.1
 Environment=ORIGIN=https://cases.raisethevoices.org
+# Where pages rendered on the server get their data. Through the public address
+# all visitors would count as one, this server, and share one rate limit.
+Environment=INTERNAL_API_URL=http://127.0.0.1:8040
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node --enable-source-maps build/index.js
 Restart=always
