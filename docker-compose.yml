@@ -1,5 +1,11 @@
 # docker-compose.yml — testimonies.world
 #
+# NOT READY TO USE. The live site does not run on this. The images do not
+# build, because the Dockerfiles call scripts/docker/*.sh, which is outside
+# their build context, and docker/nginx.conf is rejected by nginx. The backend
+# container also migrates the database it is given when it starts, so do not
+# use prod-remote against the live database.
+#
 # Three profiles so the operator can pick the right DB source
 # at `up` time. Default is `dev`.
 #
