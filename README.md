@@ -55,16 +55,15 @@ volunteers and caseworkers who are doing this alongside their day jobs.
   </thead>
   <tbody>
     <tr><td><b>Public</b></td><td>Read published cases, public reports, published testimonials</td></tr>
-    <tr><td><b>Volunteer</b></td><td>Open cases, add reports, attach media, draft testimonials</td></tr>
-    <tr><td><b>Advocate</b></td><td>Casework records, contacts, restricted media, review and publish</td></tr>
-    <tr><td><b>Admin</b></td><td>Sensitive media, audit logs, users, workflow configuration</td></tr>
+    <tr><td><b>Volunteer</b></td><td>Open and edit cases, add reports, attach and see restricted media, draft testimonials. Cannot delete cases</td></tr>
+    <tr><td><b>Advocate</b></td><td>Also casework records, contacts, family links, sensitive media, review and publish testimonials</td></tr>
+    <tr><td><b>Admin</b></td><td>Everything, including deleting cases, audit logs and users</td></tr>
   </tbody>
 </table>
 
-Roles are Django groups (`Volunteer`, `Advocate`) plus `is_staff` for admin.
-They are enforced in three places that must agree: Django views, DRF
-permission classes, and the frontend nav. The backend is the authority: the
-UI hides what the API would refuse anyway.
+Roles are Django groups (`Volunteer`, `Advocate`, `Admin`) plus `is_staff`,
+defined in `backend/cases/roles.py`. Signing in alone grants nothing. The
+backend decides; the pages only hide what the API would refuse anyway.
 
 <h2 style="color:#25646a">How a case moves</h2>
 
@@ -115,17 +114,20 @@ node scripts/capture-readme-banner.mjs         # → docs/assets/banner.png
 
 <div style="background-color:#f4f7f6;border-left:4px solid #25646a;padding:12px 16px">
 
-**Field level**: `medical_notes` and `precise_location` (person);
-`reporter_name`, `reporter_contact` and `precise_location` (report). Stripped
-from the response entirely when the requester lacks the role.
+**What the family decided**: how much of the name, the place and the photo is
+shown, and whether the case is published at all, follows the answers recorded on
+the case. The rules are in one file, `backend/cases/publication.py`.
+
+**Private fields**: medical notes, exact locations and who reported are left out
+of every public answer. The public API sends a fixed list of allowed fields.
 
 **Internal**: `risk_level`, `risk_concerns`, `internal_notes`. Advocate and
 staff only, because risk metadata can expose a source to retaliation.
 
 **Media**: three tiers. `public` is anyone. `restricted` needs the Volunteer role.
-`sensitive` needs Advocate or staff, and the file is served through Django
-behind an auth check, never off disk at a guessable URL. Public media is the
-only tree nginx serves directly.
+`sensitive` needs Advocate or staff. A file marked public is only public while its
+case and report are. Public images are copies without hidden data such as the
+place a photo was taken.
 
 **Testimonials**: `source` and `precise_location` are Fernet-encrypted in the
 database. They are read through separate endpoints
@@ -158,8 +160,8 @@ npm ci
 PUBLIC_BASE_PATH=/testimonies npm run dev -- --host 127.0.0.1 --port 3040
 ```
 
-Open <http://localhost:3040/testimonies/>. The addresses in `.env.example` are
-those of the live site: never migrate or test against the live database.
+Open <http://localhost:3040/testimonies/>. Never use the live database for
+development.
 
 The Vite dev server passes `/testimonies/api/*` on to the backend on
 `127.0.0.1:8040`, so start the backend first. `VITE_API_PROXY_TARGET` chooses
@@ -235,7 +237,7 @@ Everything below is for people working on the code. The sections collapse.
 | Vitest | 5.1.2 | Unit tests |
 | Playwright | 1.63.0 | E2E tests, not part of CI |
 | orval | 7.21.0 | OpenAPI → TypeScript client + Zod schemas |
-| PostgreSQL | 16 | `testimonies_world` on the shared VM, `10.0.0.100:5432` |
+| PostgreSQL | 16 | `testimonies_world`, on its own server |
 
 Ports: Django `8040`, SvelteKit dev `3040`, SvelteKit prod `3000`, Postgres
 `5432` (remote), Redis `6379`.
@@ -333,7 +335,7 @@ regenerated into a typed client with `npm run gen:api`.
 | Testimonial tags | `GET/POST /api/testimonial-tags/`, `/{id}/` |
 | Session | `GET /api/session/` returns groups, `is_staff`, email |
 | Schema | `GET /api/schema/`, `/schema/swagger-ui/`, `/schema/redoc/` |
-| Other | `GET /api/healthz/`, `/api/debug/recent-persons/` (staff), `/accounts/` (allauth), `/admin/` |
+| Other | `GET /api/healthz/`, `/accounts/` (allauth), `/admin/` |
 
 Auth is Django session cookie (`sessionid`). Pagination is
 `PageNumberPagination` with `PAGE_SIZE = 10`; list endpoints accept
@@ -365,26 +367,26 @@ dashboards of other apps. It needs no sign-in (read access is open, as for
 <details>
 <summary><b>Privacy model</b></summary>
 
-Three layers, enforced at every level.
+**What the public sees of a case**: `backend/cases/publication.py`. The answers on
+the case decide: `public_identity_level`, `public_location_level`,
+`photograph_public`, `consent_public_publication` and
+`information_restricted_from_publication`. A blank answer is no decision and
+shows what a published case always showed. The API, the card, search, sorting,
+the attention list and the folder of a file all follow the same rules.
 
-**Field level**: `PRIVATE_PERSON_FIELDS = ['medical_notes',
-'precise_location']` and `PRIVATE_REPORT_FIELDS = ['reporter_name',
-'reporter_contact', 'precise_location']` are removed from the response
-entirely when the requester lacks the role. `INTERNAL_REPORT_FIELDS =
-['risk_level', 'risk_concerns', 'risk_concerns_other', 'internal_notes']` are
-Advocate and staff only. Volunteers handle cases but should not see metadata
-that could expose a source to retaliation.
+**Fields**: visitors get the fields in `PUBLIC_PERSON_FIELDS`,
+`PUBLIC_REPORT_FIELDS` and `PUBLIC_MEDIA_FIELDS`, so a new field stays private
+until someone adds it. Risk notes and internal notes of a report are for
+Advocates and staff only: they could expose a source to retaliation.
 
-**Record level**: `Report.is_private` hides the whole report;
-`Person.is_published` hides the whole person from public listings;
-`Source.is_private` hides one source.
+**Rows**: `backend/cases/visibility.py`. An unpublished case, a private report, and
+a report whose review says *internal only* or *do not publish* are for the team.
 
-**Media tier**: `public` / `restricted` / `sensitive`. Three separate trees on
-disk (`backend/public_media/`, `backend/media/`, `backend/sensitive_media/`)
-routed by `MediaStorageRouter`, so a file cannot leak through a misconfigured
-alias. Only the public tree is served by nginx directly; everything else goes
-through `MediaDownloadView`, which checks the visibility tier and writes an
-audit row on sensitive downloads.
+**Files**: `public`, `restricted` and `sensitive`, in three folders. nginx serves
+only `public_media` itself. `backend/cases/files.py` puts a file there only while
+its case, its report and the family's answers allow it, and images only as copies
+without hidden data. Everything else goes through `MediaDownloadView`, which
+checks the row and records sensitive downloads.
 
 **Testimonial encryption**: `source` and `precise_location` are Fernet
 (AES-128-CBC + HMAC) at the field level. The key lives in

@@ -5,13 +5,15 @@ Person-centered casework platform for people facing oppression — enforced disa
 ## Stack
 - **Backend**: Django 6.0 + DRF, gunicorn on :8040
 - **Frontend**: SvelteKit (adapter-node) on :3000, dev server on :3040
-- **Database**: PostgreSQL `testimonies_world` on VM 100 (10.0.0.100:5432)
+- **Database**: PostgreSQL `testimonies_world` on its own server (`PG_HOST` in `backend/.env`)
 - **Deployment**: merge to `main` → CI green → `.github/workflows/deploy.yml` runs `scripts/deploy.sh` on the server
 
 ## Operations
 Deploy, rollback, backup, restore, secrets and CI are in `docs/operations.md`.
 - `scripts/deploy.sh` returns to the previous version when a step fails, but does not undo migrations. A migration must work with the previous code.
 - Files changed by hand on the server stop the deploy. Host settings go in `backend/.env`.
+- `PG_HOST` has no default outside `DEBUG`: a command without it stops instead of reaching some database.
+- After the first deploy with migration 0026 `manage.py repair_data` must be run once, see the runbook.
 - `SCRIPT_NAME` stays empty in every environment: gunicorn reads it too and answers 500 to every request.
 - A new top-level backend file or folder must be added to `PATHS` in `scripts/deploy.sh`, and a new Django route to `scripts/nginx/rtv-cases`.
 
@@ -68,16 +70,18 @@ npm run gen:api            # after an API change; commit the result
 - **Testimonial** + **TestimonialTag**: publication-facing wrappers around cases (separate from raw casework). See "Testimonials" below.
 
 ## Permissions
+Roles are groups, defined in `cases/roles.py`. Signing in alone grants nothing.
 - Public: browse published persons, public reports/media
-- Volunteer: enter/edit reports, upload media, **submit testimonial drafts**
-- Advocate: casework, contacts, restricted media, **review / publish testimonials, decrypt source identities**
-- Admin: everything including sensitive media and audit logs
+- Volunteer: enter/edit cases and reports, upload media, restricted media, **submit testimonial drafts**
+- Advocate: also casework, contacts, family links, sensitive media, **review / publish testimonials, decrypt source identities**
+- Admin (staff): everything including deleting cases and audit logs
 
 ## Privacy model
-- Fields marked PRIVATE in models are excluded from public API responses
-- `is_private` on Report hides entire report from unauthenticated users
-- Media.visibility controls access tier
-- Sensitive files served through Django, never direct URL
+- `cases/publication.py` decides what of a case the public sees. It follows the family's answers (identity and location level, photograph, consent, restrictions). Every public surface asks it; each rule exists for a loaded row and as a query, and `cases/test_publication.py` checks that both agree
+- The public API answers with lists of allowed fields (`PUBLIC_*_FIELDS`). A new field stays private until it is added there
+- `cases/visibility.py` decides which rows a request may see. Reports that are private, or whose review says internal or do not publish, are for the team only
+- Media.visibility is the most a file may be shown. `cases/files.py` keeps each file in the folder its case, report and visibility allow, and publishes only cleaned copies of images
+- nginx serves `public_media` without asking Django. Everything else goes through `MediaDownloadView`
 
 ## Testimonials
 

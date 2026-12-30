@@ -573,7 +573,7 @@ For each operational task:
 - How to rotate `SECRET_KEY` (and what breaks — sessions, password reset tokens)
 - How to rotate the Fernet key (and the re-encrypt migration)
 - How to restore from backup (and how long it takes)
-- How to fail over if the DB host (10.0.0.100) goes down
+- How to fail over if the DB host goes down
 - How to revoke an Advocate's access immediately (without DB access)
 
 **Tip:** a runbook that hasn't been drilled is a fiction. Quarterly fire drills: rotate a key, restore from backup, revoke access. Time each one. Update the runbook with what surprised you.

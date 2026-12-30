@@ -13,7 +13,7 @@
 #                   (set in .env). For local work.
 #   prod-pg       — `db` + `redis` in compose, full Postgres-backed
 #                   stack. Use case: a fresh VM with no external PG.
-#   prod-remote   — `db` is omitted; PG_HOST=10.0.0.100 in .env.
+#   prod-remote   — `db` is omitted; PG_HOST in .env is an external server.
 #                   `redis` still in compose (we need it for the
 #                   cache backend). Use case: same as current
 #                   production — VM-managed PG, containerized app+redis.

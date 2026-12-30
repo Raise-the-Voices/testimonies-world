@@ -24,7 +24,7 @@ import { defineConfig, devices } from '@playwright/test';
  *   - This config does NOT define a backend auth bypass or a
  *     "test-mode" cookie. The auth JSON is expected to be produced
  *     by an out-of-band bootstrap that the team approves (see
- *     TESTIMONIAL_E2E_AUTH.md).
+ *     tests/auth.setup.ts).
  */
 export default defineConfig({
   testDir: './tests',
