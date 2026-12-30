@@ -176,13 +176,8 @@ Then continue with the next section on the same day.
 
 ## After the first deploy: repair_data
 
-Older versions left files where they do not belong. Until this command has run,
-**these stay open to anyone who has or guesses their address**, as they were
-before the deploy:
-
-- photos of unpublished cases, and of families who said no to a photo
-- public photos with the hidden data of the camera or phone, which can include
-  the place where they were taken
+Run this right after the first deploy works. Files saved by older versions follow
+the family's answers only once it has run.
 
 The command moves each file to the folder its case, report and visibility allow,
 replaces public photos with cleaned copies, writes each country in one way, and
