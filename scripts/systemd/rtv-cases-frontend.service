@@ -1,19 +1,5 @@
-# /etc/systemd/system/rtv-cases-frontend.service
-#
-# Canonical content for the rtv-cases-frontend systemd unit (SvelteKit
-# Node adapter). Deployed automatically by scripts/deploy.sh.
-#
-# IMPORTANT: --bind is not used here because SvelteKit's Node adapter
-# binds via env vars PORT and HOST. PORT must be 3000 and HOST must
-# be 127.0.0.1 — nginx proxies everything that isn't /api/, /admin/,
-# /accounts/, /events/, /media/, /static/, or /_app/ to that socket
-# (see scripts/nginx/rtv-cases `upstream rtv_cases_frontend`).
-#
-# NOTE: The ExecStart below is a best-guess reconstruction based on the
-# deploy.sh fallback and deploy.yml env section, since the on-host
-# unit wasn't shared. Verify against the actual unit on prod before
-# merging the PR — if the real ExecStart differs, update this file
-# and re-deploy.
+# Installed by scripts/deploy.sh. HOST and PORT must stay 127.0.0.1:3000,
+# the address nginx passes requests to (scripts/nginx/rtv-cases).
 
 [Unit]
 Description=RTV Cases SvelteKit frontend (Node adapter)
@@ -46,8 +32,6 @@ RestartSec=5
 KillSignal=SIGTERM
 TimeoutStopSec=30
 
-# Same restart-storm cap as the backend; declared in [Unit] above so
-# systemd actually honors it.
 StandardOutput=journal
 StandardError=journal
 # MemoryHigh gives the kernel a soft pressure threshold below the
