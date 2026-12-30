@@ -125,7 +125,7 @@ sudo grep -c '^TESTIMONIALS_FERNET_KEY=.' backend/.env
 sudo grep -cE '^ *PG_HOST *= *[^ ]' backend/.env
 sudo ss -tnp | grep ':5432'
 
-# 5. The number of proxies: see "Proxies in front of the site". Do this now.
+# 5. The number of proxies: see "Proxies in front of the site".
 
 # 6. Settings that exist only in these files on the server are lost: compare.
 sudo diff /etc/nginx/sites-available/rtv-cases scripts/nginx/rtv-cases
@@ -241,7 +241,7 @@ knows which entry is the visitor. Rate limits and the audit log use it.
 
 | In front of the site | `TRUSTED_PROXY_COUNT` |
 |---|---|
-| Caddy, then nginx | 2, the default |
+| Caddy, then nginx | 2 |
 | Cloudflare, Caddy, then nginx | 3, see below |
 
 | Number | What happens |
@@ -251,8 +251,10 @@ knows which entry is the visitor. Rate limits and the audit log use it.
 
 A forged header does not help when the number is right.
 
-To find it, look at the real header. This works with the old version too, so do
-it before the merge.
+**While the setting is missing**, nobody shares a limit, but a forged header can
+avoid it, and the audit log assumes 2. Set the number once it is checked.
+
+To find it, look at the real header. This works at any time.
 
 1. Take a phone, switch Wi-Fi off, and find its address with a search for *what
    is my IP*.
@@ -274,8 +276,7 @@ it before the merge.
 
    The number is the place of the phone's address, counted from the right.
 
-4. If it is not 2, write it in `backend/.env` before the merge:
-   `TRUSTED_PROXY_COUNT=3`. After the deploy, restart with
+4. Write it in `backend/.env`, for example `TRUSTED_PROXY_COUNT=2`, and restart with
    `sudo systemctl restart rtv-cases-backend` whenever you change it.
 
 **If the phone's address is not in the line at all**, a proxy threw it away, and no

@@ -224,6 +224,18 @@ class AddressTests(BaseTestCase):
         client.get(f'/api/persons/{person.pk}/')
         self.assertEqual(AuditLog.objects.latest('pk').ip_address, '127.0.0.1')
 
+    @override_settings(PROXY_COUNT_CONFIRMED=False)
+    def test_visitors_do_not_share_a_limit_while_the_proxies_are_unknown(self):
+        # Two visitors behind one more proxy than the default expects.
+        with mock.patch.object(throttles.VisitorThrottle, 'get_rate', return_value='1/min'):
+            with mock.patch.object(PersonViewSet, 'throttle_classes', [throttles.VisitorThrottle]):
+                codes = [APIClient().get(
+                    '/api/persons/',
+                    HTTP_X_FORWARDED_FOR=f'203.0.113.{n}, 198.51.100.9, 10.0.0.2').status_code
+                    for n in (7, 8, 7)]
+        self.assertEqual(codes, [200, 200, 429])
+
+    @override_settings(PROXY_COUNT_CONFIRMED=True)
     def test_a_forged_header_does_not_reset_the_limit(self):
         with mock.patch.object(throttles.VisitorThrottle, 'get_rate', return_value='2/min'):
             throttle = [throttles.VisitorThrottle, throttles.ActionScopedThrottle]

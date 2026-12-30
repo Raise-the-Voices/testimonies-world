@@ -368,13 +368,16 @@ SITE_URL = config('SITE_URL', default='https://cases.raisethevoices.org/testimon
 # this key cannot be read again without it, so keep a copy off the server.
 TESTIMONIALS_FERNET_KEY = config('TESTIMONIALS_FERNET_KEY', default='')
 
-# DRF
 # Proxies in front of gunicorn that append to X-Forwarded-For: Caddy, then
 # nginx. The visitor's address is the entry this many places from the right.
 # Too high a number would let visitors choose their own address, too low a
 # number would count everybody as one. Used by `cases.audit.client_ip`.
-TRUSTED_PROXY_COUNT = config('TRUSTED_PROXY_COUNT', default=2, cast=int)
+# While backend/.env does not name the number, the rate limits do not rely on it.
+_proxy_count = config('TRUSTED_PROXY_COUNT', default='')
+TRUSTED_PROXY_COUNT = int(_proxy_count or 2)
+PROXY_COUNT_CONFIRMED = bool(_proxy_count)
 
+# DRF
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.SessionAuthentication',

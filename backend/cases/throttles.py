@@ -28,6 +28,7 @@ works correctly — without this, the throttle always uses the
 production rate and tests can't shrink the cap.
 """
 
+from django.conf import settings
 from rest_framework.settings import api_settings
 from rest_framework.throttling import (
     AnonRateThrottle, ScopedRateThrottle, SimpleRateThrottle, UserRateThrottle,
@@ -37,9 +38,16 @@ from .audit import client_ip
 
 
 class _ByOurAddress:
-    """Count visitors by the address our proxies saw, not one they sent."""
+    """Count visitors by the address our proxies saw, not one they sent.
+
+    Until the number of proxies is confirmed the whole header counts. That can
+    be evaded, but a wrong guess would make all visitors share one limit.
+    """
 
     def get_ident(self, request):
+        forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
+        if forwarded and not settings.PROXY_COUNT_CONFIRMED:
+            return ''.join(forwarded.split())
         return client_ip(request) or 'unknown'
 
 
