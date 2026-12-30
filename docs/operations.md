@@ -65,6 +65,10 @@ run in GitHub turns red. Migrations are not undone. That is why a migration
 must also work with the previous code: remove a column only in a later
 deploy than the one that stops using it.
 
+Only one deploy runs at a time. When several wait, GitHub keeps the last one
+and shows the others as cancelled. If the newest commit is the cancelled one,
+start **Deploy to production** by hand (*Run workflow*, commit left empty).
+
 Changes made by hand on the server do not last. nginx and systemd files are
 replaced on every deploy, and changed code stops the deploy. Settings belong in
 `backend/.env`; extra systemd settings in a drop-in
@@ -74,9 +78,11 @@ replaced on every deploy, and changed code stops the deploy. Settings belong in
 
 | Message | What to do |
 |---|---|
-| `DEPLOY STOPPED, nothing was changed` | The line after it says what is wrong and how to fix it. Then use *Re-run jobs* in GitHub |
+| `DEPLOY STOPPED before this script changed anything` | The line says what is wrong and how to fix it. Then use *Re-run jobs* in GitHub |
 | `The previous version is back and answering` | The site works with the old version. Fix the step named after `DEPLOY FAILED while` |
 | `THE SITE NEEDS A PERSON` | Use the commands printed with it. The saved version is in `/opt/rtv-cases/.deploy/previous` |
+| `DEPLOY STOPPED: DEPLOY_SHA is not set` | Somebody started a Deploy run from before the first deploy with this script again. The message says whether the code was put back or how to do it. Do it soon: a restart would mix two versions |
+| `the code in /opt/rtv-cases was replaced without a deploy` | The same, noticed by the next deploy. Put the code back with the command in the message, then use *Re-run jobs* |
 | `an earlier deploy was cut off` | The server stopped during a deploy. Run `bash /opt/rtv-cases/.deploy/deploy.sh --rollback` as the account in `DEPLOY_USER`, then deploy again |
 
 ## Go back to an earlier version
@@ -104,7 +110,12 @@ None of these undoes a migration. For that, see [Restore](#restore).
 
 ## Before and after the first deploy with this script
 
-Before merging, on the server. These commands only read:
+Before merging, in GitHub (Actions > Deploy to production): wait until no run
+is active or waiting, and note the commit of the last green one. **Never start
+a run from before the merge again**, also not later. Those runs use the old
+workflow, which replaces the code on the server without a deploy.
+
+Then on the server. These commands only read:
 
 ```bash
 cd /opt/rtv-cases
@@ -121,9 +132,10 @@ sudo grep -nE '^ *SCRIPT_NAME *= *[^ ]' backend/.env
 sudo grep -c '^TESTIMONIALS_FERNET_KEY=.' backend/.env
 
 # 4. Must print 1. If it prints 0, add the line. The second command shows the
-#    address the running site uses.
+#    address the running site uses. It works only before the merge.
 sudo grep -cE '^ *PG_HOST *= *[^ ]' backend/.env
-sudo ss -tnp | grep ':5432'
+(cd backend && sudo -u deploy .venv/bin/python manage.py shell -v 0 -c \
+  "from django.conf import settings; print(settings.DATABASES['default']['HOST'])")
 
 # 5. The number of proxies: see "Proxies in front of the site".
 
@@ -136,6 +148,10 @@ command -v git curl rsync flock ss nginx node pg_dump gpg
 
 # 8. The site and its previous frontend build.
 sudo nginx -t; ls frontend/build/index.js; df -h /opt /var
+
+# 9. Memory: "available" must be 700 or more. The backend may now use 1 GB, it
+#    was 512 MB. With less, add memory to the server first.
+free -m
 ```
 
 Make one backup of your own before the merge, and check that it is there:
@@ -148,6 +164,8 @@ After the deploy:
 
 ```bash
 systemctl is-active rtv-cases-backend rtv-cases-frontend
+systemctl is-enabled rtv-cases-backend rtv-cases-frontend
+systemctl show rtv-cases-backend -p MemoryMax -p MemoryHigh -p OOMPolicy
 systemctl list-timers 'rtv-cases-*'                  # three timers
 sudo systemctl start rtv-cases-db-backup.service     # the first one with uploads, can take a while
 sudo journalctl -u rtv-cases-db-backup -n 20 --no-pager
@@ -449,8 +467,11 @@ for an existing key first (`systemctl cat rtv-cases-backend`,
 `/etc/testimonies-world/`). Only if there is none, make one:
 
 ```bash
-cd /opt/rtv-cases && ./scripts/gen-dev-key.sh
+/opt/rtv-cases/backend/.venv/bin/python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
+
+Add it as `TESTIMONIALS_FERNET_KEY=<key>` and keep a copy outside the server:
+the database backups do not contain it.
 
 `ENABLE_E2E_TEST_AUTH` must be `False` on the server.
 
