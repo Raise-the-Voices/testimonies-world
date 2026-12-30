@@ -75,6 +75,11 @@ class AuditedAdminMixin:
         audit.record(request, action, self.audit_target, obj.pk, f'admin: {details}')
 
 
+def _lines_as_stored(value):
+    """A browser sends every line break as CR LF; the API stores LF."""
+    return value.replace('\r\n', '\n') if isinstance(value, str) else value
+
+
 class StaleSafeForm(forms.ModelForm):
     """Refuses a save made from a page that is out of date.
 
@@ -105,7 +110,7 @@ class StaleSafeForm(forms.ModelForm):
             if key not in self.data:
                 continue  # a page from before this check
             shown = field.hidden_widget().value_from_datadict(self.data, self.files, key)
-            if field.has_changed(bound.initial, shown):
+            if field.has_changed(_lines_as_stored(bound.initial), _lines_as_stored(shown)):
                 self.add_error(name, 'Somebody else changed this while the page was open. '
                                      'Open the page again and make your change again.')
         return data

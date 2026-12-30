@@ -50,6 +50,21 @@ class StalePageTests(BaseTestCase):
         form.is_valid()
         self.assertIn('consent_public_publication', form.errors)
 
+    def test_line_breaks_that_a_browser_changes_are_not_a_difference(self):
+        self.person.information_restricted_from_publication = 'his work\nlocation'
+        self.person.save()
+        page = PersonForm(instance=self.person)
+        data = {name: page[name].value() if page[name].value() is not None else ''
+                for name in page.fields}
+        data['name'] = 'Test Case'
+        # A browser sends every line break as CR LF, also in hidden fields.
+        shown = 'his work\r\nlocation'
+        data['information_restricted_from_publication'] = shown
+        data['initial-information_restricted_from_publication'] = shown
+        form = PersonForm(data, instance=self.person)
+        form.is_valid()
+        self.assertNotIn('information_restricted_from_publication', form.errors)
+
     def test_the_change_page_carries_the_value_it_shows(self):
         User.objects.create_superuser('boss', 'boss@example.org', 'x')
         client = Client()
