@@ -24,7 +24,28 @@ process.on('sveltekit:shutdown', (reason) => {
     console.info(`sveltekit:shutdown reason=${reason ?? 'unknown'}`);
 });
 
-export const handle: Handle = ({ event, resolve }) => resolve(event);
+/** Sent with every response, so they do not depend on the proxy in front. */
+const SECURITY_HEADERS: Record<string, string> = {
+	'X-Content-Type-Options': 'nosniff',
+	'X-Frame-Options': 'DENY',
+	'Referrer-Policy': 'strict-origin-when-cross-origin',
+	'Permissions-Policy': 'geolocation=(), microphone=(), camera=()',
+};
+
+export const handle: Handle = async ({ event, resolve }) => {
+	const response = await resolve(event);
+	for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
+	if (response.headers.get('content-type')?.startsWith('text/html')) {
+		// A page made for someone signed in is kept nowhere, so Back after
+		// signing out asks the server again. Other pages are only revalidated.
+		const signedIn = Boolean(event.cookies.get('sessionid'));
+		response.headers.set(
+			'Cache-Control',
+			signedIn ? 'private, no-store' : 'private, no-cache, must-revalidate',
+		);
+	}
+	return response;
+};
 
 export const handleError: HandleServerError = ({ error }) => {
 	console.error(error);
