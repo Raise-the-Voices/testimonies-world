@@ -6,9 +6,6 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block head_title %}{% endblock head_title %} — Raise the Voices</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'auth/auth.css' %}">
     <link rel="icon" href="data:,">
     {% block extra_head %}{% endblock extra_head %}
@@ -26,6 +23,7 @@
 
     <main class="auth-stage">
         <section class="auth-card">
+            {% block messages %}
             {% if messages %}
                 <ul class="auth-messages">
                     {% for message in messages %}
@@ -33,6 +31,7 @@
                     {% endfor %}
                 </ul>
             {% endif %}
+            {% endblock messages %}
 
             {% block content %}{% endblock content %}
         </section>

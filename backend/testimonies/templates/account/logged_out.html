@@ -3,6 +3,9 @@
 
 {% block head_title %}{% trans "Signed out" %}{% endblock head_title %}
 
+{# Older messages are used up here, so no later page shows them either. #}
+{% block messages %}{% for message in messages %}{% endfor %}{% endblock messages %}
+
 {% block content %}
     {# Status icon — large success checkmark in the primary teal. #}
     <div class="status-icon status-success" aria-hidden="true">✓</div>

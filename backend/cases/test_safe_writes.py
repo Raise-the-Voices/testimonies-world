@@ -2,12 +2,15 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
 from datetime import date
+from pathlib import Path
 from unittest import mock, skipUnless
 
+from django.conf import settings
 from django.contrib.auth.models import Group, User
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -300,6 +303,24 @@ class PageTests(BaseTestCase):
             response = Client().get('/logout/done/', {'next': target})
             self.assertEqual(response.status_code, 200)
             self.assertEqual(f'href="{target}"' in response.content.decode(), shown, target)
+
+    def test_no_old_message_after_signing_out(self):
+        user('ann')
+        client = Client()
+        client.post('/accounts/login/', {'login': 'ann', 'password': 'x'})
+        self.assertIn('_auth_user_id', client.session)
+        client.post('/accounts/logout/')
+        for page in ('/logout/done/', '/accounts/login/'):
+            self.assertNotContains(client.get(page), 'igned in as')
+            self.assertNotContains(client.get(page), 'auth-messages')
+
+    def test_account_pages_ask_no_other_server(self):
+        for page in ('login', 'signup', 'password/reset', 'logout'):
+            text = Client().get(f'/accounts/{page}/', follow=True).content.decode()
+            self.assertNotRegex(text, r'<(link|script|img)[^>]+(href|src)="(https?:)?//')
+        sheet = Path(settings.BASE_DIR, 'testimonies/static/auth/auth.css')
+        for name in re.findall(r"url\('([^']+)'\)", sheet.read_text()):
+            self.assertTrue((sheet.parent / name).is_file(), name)
 
     def test_health_check_keeps_the_reason_to_itself(self):
         with mock.patch('testimonies.healthz.connection') as broken, \
