@@ -175,7 +175,7 @@
 {/snippet}
 
 {#if !isVolunteer(currentUser)}
-	<LoginRequired message="The dashboard is for the team." next="/dashboard" />
+	<LoginRequired message="The dashboard is for the team." />
 {:else}
 <div class="dashboard-page">
 	<header class="page-header">
@@ -266,12 +266,15 @@
 									href="{base}/casework"
 								/>
 							{/if}
-							<StatisticsCard
-								variant="kpi"
-								label="Unread notifications"
-								value={data.data.summary.unread_notifications}
-								hint="Under the bell at the top of the page."
-							/>
+							<!-- Only advocates have the bell. -->
+							{#if isAdvocate(currentUser)}
+								<StatisticsCard
+									variant="kpi"
+									label="Unread notifications"
+									value={data.data.summary.unread_notifications}
+									hint="Under the bell at the top of the page."
+								/>
+							{/if}
 						</section>
 					</div>
 				{/if}

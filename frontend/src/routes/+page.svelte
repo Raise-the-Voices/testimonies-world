@@ -32,8 +32,10 @@
 			value: () => stats?.by_status?.detained ?? 0,
 		},
 		{
-			label: 'Disappeared',
-			value: () => stats?.by_status?.disappeared ?? 0,
+			label: 'Disappeared, incl. alleged',
+			value: () =>
+				(stats?.by_status?.disappeared ?? 0) +
+				(stats?.by_status?.ongoing_enforced_disappearance ?? 0),
 		},
 	];
 

@@ -43,6 +43,14 @@ describe('the dashboard', () => {
 		expect(screen.queryByRole('link', { name: 'case 3' })).toBeNull();
 	});
 
+	it('counts unread notifications only for those who have the bell', () => {
+		open(Dashboard, volunteer, { data: payload });
+		expect(screen.queryByText('Unread notifications')).toBeNull();
+		cleanup();
+		open(Dashboard, { ...volunteer, groups: ['Advocate'] }, { data: payload });
+		expect(screen.getByText('Unread notifications')).toBeTruthy();
+	});
+
 	it('offers visitors a way to log in and never calls an account without a role a volunteer', () => {
 		open(Dashboard, { authenticated: false }, { data: null, error: 'x' });
 		expect(screen.getByRole('link', { name: 'Log in' })).toBeTruthy();
