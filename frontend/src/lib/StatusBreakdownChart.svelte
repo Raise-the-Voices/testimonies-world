@@ -9,7 +9,7 @@
   a single label describing what's shown.
 -->
 <script lang="ts">
-	import { STATUS_VALUES, type StatusValue } from './StatusBadge.svelte';
+	import { STATUS_VALUES, statusLabels, type StatusValue } from './StatusBadge.svelte';
 
 	interface Props {
 		/** Map of status -> count. Missing keys are treated as 0. */
@@ -18,28 +18,20 @@
 
 	let { counts }: Props = $props();
 
-	// Order and labels. The order is locked so the bar reads the same across
-	// reloads, with `unknown` last: it is the catch-all, not the story. The
-	// colours are the same --status-* tokens the status labels use, so a
-	// status has one colour everywhere.
-	const SEGMENTS: Array<{
-		key: StatusValue;
-		label: string;
-		color: string;
-	}> = [
-		{ key: 'detained',           label: 'Detained',           color: 'var(--status-detained)' },
-		{ key: 'disappeared',        label: 'Disappeared',        color: 'var(--status-disappeared)' },
-		{ key: 'restricted_movement', label: 'Restricted movement', color: 'var(--status-restricted_movement)' },
-		{ key: 'rights_restricted',   label: 'Rights restricted',   color: 'var(--status-rights_restricted)' },
-		{ key: 'stateless',          label: 'Stateless',          color: 'var(--status-stateless)' },
-		{ key: 'released',           label: 'Released',           color: 'var(--status-released)' },
-		{ key: 'deceased',           label: 'Deceased',           color: 'var(--status-deceased)' },
-		{ key: 'unknown',            label: 'Unknown',            color: 'var(--status-unknown)' },
-	];
-	// Silence the "unused import" lint for STATUS_VALUES - we use it as
-	// a type-source via StatusValue, but the explicit reference keeps
-	// the dependency honest if anyone reorders the segments list.
-	void STATUS_VALUES;
+	// The colours of the status labels. Statuses that share one keep their own
+	// row in the legend.
+	const COLORS: Partial<Record<StatusValue, StatusValue>> = {
+		ongoing_enforced_disappearance: 'disappeared',
+		found_alive: 'released',
+		found_dead: 'deceased',
+		case_closed: 'unknown',
+		other: 'unknown',
+	};
+	const SEGMENTS = STATUS_VALUES.map((key) => ({
+		key,
+		label: statusLabels[key],
+		color: `var(--status-${COLORS[key] ?? key})`,
+	}));
 
 	const total = $derived(
 		Object.values(counts).reduce<number>((sum, n) => sum + (n ?? 0), 0),

@@ -1,41 +1,40 @@
 <script lang="ts" module>
 	/**
-	 * Module-level exports — the canonical 8 statuses and their display
-	 * labels. Consumers (e.g. /persons filter dropdown, /statistics page)
-	 * should import these rather than redeclaring them, so adding a new
-	 * status only needs to be done in one place.
+	 * Every status a case can have (Person.Status on the backend), in the order
+	 * lists and charts use: ongoing situations, then how cases ended.
 	 */
 	export const STATUS_VALUES = [
 		'detained',
 		'disappeared',
+		'ongoing_enforced_disappearance',
 		'restricted_movement',
-		'released',
-		'deceased',
-		'unknown',
-		'stateless',
 		'rights_restricted',
+		'stateless',
+		'released',
+		'found_alive',
+		'deceased',
+		'found_dead',
+		'case_closed',
+		'other',
+		'unknown',
 	] as const;
 	export type StatusValue = (typeof STATUS_VALUES)[number];
 
 	export const statusLabels: Record<string, string> = {
 		detained: 'Detained',
 		disappeared: 'Disappeared',
-		restricted_movement: 'Restricted Movement',
-		released: 'Released',
-		deceased: 'Deceased',
-		unknown: 'Unknown',
+		// "Alleged" is part of the wording of the documentation form.
+		ongoing_enforced_disappearance: 'Ongoing alleged enforced disappearance',
+		restricted_movement: 'Restricted movement',
+		rights_restricted: 'Rights restricted',
 		stateless: 'Stateless',
-		rights_restricted: 'Rights Restricted',
-		// Documentation Form Section D added these to the backend enum
-		// (Person.Status). They are absent from STATUS_VALUES — the
-		// /persons filter dropdown still offers only the original 8 —
-		// but a case can carry one, so the label map covers all 13
-		// the backend accepts (see schemas/personForm.ts).
-		ongoing_enforced_disappearance: 'Ongoing enforced disappearance',
+		released: 'Released',
 		found_alive: 'Found alive',
+		deceased: 'Deceased',
 		found_dead: 'Found dead',
 		case_closed: 'Case closed',
 		other: 'Other',
+		unknown: 'Unknown',
 	};
 </script>
 
@@ -55,6 +54,10 @@
 		status: string;
 		label?: string;
 	} = $props();
+
+	/** For a value outside the list, such as a medical status in the history. */
+	const readable = (value: string) =>
+		value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, ' ');
 </script>
 
-<span class="badge badge-{status}">{label || statusLabels[status] || status}</span>
+<span class="badge badge-{status}">{label || statusLabels[status] || readable(status)}</span>

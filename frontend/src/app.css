@@ -368,8 +368,6 @@ h3 { font-size: 1.15rem; }
 	cursor: pointer;
 }
 .link-btn:hover { color: var(--color-primary-deep); }
-.link-btn-danger { color: var(--color-danger); }
-.link-btn-danger:hover { color: var(--color-danger-text); }
 
 /* === Design system: card animations + transitions === */
 @keyframes fadeSlideUp {
@@ -403,14 +401,6 @@ h3 { font-size: 1.15rem; }
 	0% { background-position: 200% 0; }
 	100% { background-position: -200% 0; }
 }
-
-/* Entrance animation for all major card sections.
-
-   REMOVED — the person-detail page now reveals on scroll (the `reveal`
-   action in $lib/motion.ts). A global load-time entrance fought the
-   reveal: the card animated in, then hid again, then animated in a
-   second time when it scrolled into view. It also double-animated
-   `.media-item-card`, which is already a child of `.fade-in-stagger`. */
 
 /* Staggered cascade for the media list (only repeated item list on the page).
    .fade-in-stagger applied via class on the wrapper.
@@ -1095,18 +1085,13 @@ legend.form-section-title:has(+ .form-section-desc) { margin-bottom: 0.3rem; }
 .notice,
 .notice-warning,
 .notice-error,
-.notice-success,
-.notice-dark {
+.notice-success {
 	padding: 1rem 1.25rem;
 	border-radius: var(--radius-card);
 	background: var(--color-surface);
 }
 .notice-error { background: var(--color-danger-bg); color: var(--color-danger-text); }
 .notice-success { background: var(--color-success-bg); color: var(--color-success-text); }
-.notice-dark { background: var(--color-primary-deep); color: var(--color-text-light); }
-.notice-dark h2 { margin: 0 0 0.3rem; font-size: 1.25rem; }
-.notice-dark p { margin: 0; }
-.notice-dark p + h2 { margin-top: 1rem; }
 .notice-warning {
 	margin-bottom: 1.25rem;
 	background: var(--color-warn-bg);

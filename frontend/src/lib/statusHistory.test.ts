@@ -84,6 +84,24 @@ describe('the status history reaches the page', () => {
 		expect(container.querySelector('time')?.getAttribute('datetime')).toBe('2026-10-05');
 	});
 
+	it('names nobody, not even "system", when the reader may not know', () => {
+		const events = parsedEvents().map(({ created_by_username, ...rest }) => rest as StatusHistoryEntry);
+		const { container } = render(StatusHistoryTimeline, { props: { events } });
+		expect(container.textContent).not.toMatch(/system|\bby\b|undefined/);
+	});
+
+	it('shows the day of the change in every time zone', () => {
+		const zone = process.env.TZ;
+		process.env.TZ = 'America/New_York';
+		try {
+			const { container } = render(StatusTransitionBanner, { props: { events: parsedEvents() } });
+			expect(container.querySelector('time')?.textContent).toBe('5 Oct 2026');
+		} finally {
+			if (zone === undefined) delete process.env.TZ;
+			else process.env.TZ = zone;
+		}
+	});
+
 	it('never hides a row of case history', () => {
 		const { container } = render(StatusHistoryTimeline, { props: { events: parsedEvents() } });
 		const rows = container.querySelectorAll('li.status-history-row');

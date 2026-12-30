@@ -1,118 +1,29 @@
 <!--
-  StatusHistoryTimeline — newest-first list of auto-captured status
-  changes for a Person.
-
-  Drives the "Status history" feed on /persons/{id}. Each row is one
-  `CaseEvent` row written by `PersonViewSet.perform_update`
-  (backend/cases/views.py) when one of the status-ish fields
-  (`current_status`, `medical_status`, `current_status_date`,
-  `current_status_source`, `current_status_verification`) changes.
-
-  Data shape (from CaseEventSerializer, backend/cases/serializers.py:581):
-  {
-    id: number,
-    event_date: string (ISO date),
-    event_kind: 'status_change' | ...,
-    description: string (e.g. "current_status: detained → released"),
-    source: string,
-    verification: string,
-    created_by: { username: string } | null,
-    created_at: string (ISO datetime),
-  }
-
-  Status labels come from `StatusBadge.statusLabels` — the canonical
-  Person-status label map, reused for the old → new display so the
-  timeline stays in sync with the badge on the same page.
-
-  Each row arrives by scrolling into view (the `reveal` action in
-  $lib/motion.ts), staggered by its position — the same way the report
-  list below it behaves, so the page reads as one surface. A rule links
-  one event to the next and draws down as the list arrives. The hidden
-  state is applied by JavaScript, never by CSS default: nothing is
-  hidden until the action says so, so a reader whose JavaScript never
-  runs sees the whole history at once.
+  StatusHistoryTimeline: every recorded status change of a case, newest first.
+  Each row arrives by scrolling into view, like the report list beside it.
+  Who made a change and its source are sent to the team only.
 -->
 <script lang="ts">
-	import StatusBadge, { statusLabels } from '$lib/StatusBadge.svelte';
-	import { reveal } from '$lib/motion';
+	import DateText from './DateText.svelte';
+	import StatusBadge from './StatusBadge.svelte';
+	import { reveal } from './motion';
+	import { newestFirst, parseChange } from './statusHistory';
+	import type { StatusHistoryEntry } from './types';
 
-	export interface StatusHistoryEntry {
-		id: number;
-		event_date: string | null;
-		event_kind: string;
-		description: string;
-		source: string;
-		verification?: string;
-		created_by: number | null;
-		created_by_username: string | null;
-		created_at?: string;
-	}
+	let { events }: { events: StatusHistoryEntry[] } = $props();
 
-	interface Props {
-		events: StatusHistoryEntry[];
-	}
-	let { events }: Props = $props();
+	const sortedEvents = $derived(newestFirst(events));
 
-	// The backend's default CaseEvent ordering is `event_date asc,
-	// created_at asc` (models.py Meta.ordering on CaseEvent). For a
-	// "history" feed the user expects newest-first, so reverse the
-	// list defensively — covers the case where the queryset returns
-	// a different order in a future migration.
-	const sortedEvents = $derived(
-		[...events].sort((a, b) => {
-			const aTime = a.created_at ?? a.event_date ?? '';
-			const bTime = b.created_at ?? b.event_date ?? '';
-			return bTime.localeCompare(aTime);
-		}),
-	);
-
-	/** Parse a row description ("current_status: detained → released")
-	 *  into a typed { field, prev, current } tuple when the shape
-	 *  matches the backend's auto-format. Falls back to a flat
-	 *  description for any row that doesn't match (legacy or hand-
-	 *  written rows). */
-	interface ParsedChange {
-		field: string;
-		prev: string;
-		current: string;
-	}
-	function parseChange(description: unknown): ParsedChange | null {
-		// Defensive: backend types this as a non-null string, but legacy
-		// or hand-imported rows may carry null. `.match` on null throws,
-		// and truthy non-string values (e.g. a stray number) crash too.
-		if (typeof description !== 'string' || !description) return null;
-		// Match "<field>: <prev> → <current>" — em-dash U+2192 with
-		// optional surrounding whitespace.
-		const m = description.match(/^([^:]+):\s*(.+?)\s*→\s*(.+)$/);
-		if (!m) return null;
-		return { field: m[1].trim(), prev: m[2].trim(), current: m[3].trim() };
-	}
-
-	/** Display label for the actor. Falls back to "system" when the
-	 *  creating user is NULL (e.g. an automated import or a deleted
-	 *  user account) — never render the raw null. */
-	function actorLabel(entry: StatusHistoryEntry): string {
-		return entry.created_by_username ?? 'system';
-	}
-
-	/** Format the event date for display. The backend sends
-	 *  `event_date` as an ISO date (YYYY-MM-DD). */
-	function formatEventDate(iso: string | null): string {
-		if (!iso) return '—';
-		const d = new Date(iso);
-		if (Number.isNaN(d.getTime())) return iso;
-		return d.toLocaleDateString(undefined, {
-			year: 'numeric',
-			month: 'short',
-			day: 'numeric',
-		});
-	}
+	const FIELD_LABELS: Record<string, string> = {
+		current_status_date: 'Status date',
+		current_status_source: 'Status source',
+		current_status_verification: 'Status verification',
+	};
+	const readable = (value: string) => value.replace(/_/g, ' ');
 </script>
 
 <section class="status-history" aria-labelledby="status-history-heading">
-	<h3 id="status-history-heading" class="status-history-heading">
-		Status history
-	</h3>
+	<h2 id="status-history-heading" class="status-history-heading">Status history</h2>
 
 	{#if sortedEvents.length === 0}
 		<p class="status-history-empty">
@@ -125,37 +36,27 @@
 				{@const parsed = parseChange(event.description)}
 				<li class="status-history-row" use:reveal={{ index }}>
 					<div class="status-history-row-meta">
-						<time class="status-history-date" datetime={event.event_date ?? ''}>
-							{formatEventDate(event.event_date)}
-						</time>
-						<span class="status-history-actor">by {actorLabel(event)}</span>
+						<span class="status-history-date"><DateText value={event.event_date} /></span>
+						{#if event.created_by_username}
+							<span class="status-history-actor">by {event.created_by_username}</span>
+						{/if}
 					</div>
 
 					{#if parsed && (parsed.field === 'current_status' || parsed.field === 'medical_status')}
-						<!-- Status flip → render as old → new badges so the
-						     row reads like a status badge pair. -->
 						<div class="status-history-change">
 							<StatusBadge status={parsed.prev} />
 							<span class="status-history-arrow" aria-hidden="true">→</span>
 							<StatusBadge status={parsed.current} />
 						</div>
 					{:else if parsed}
-						<!-- Other status-ish fields (current_status_date,
-						     current_status_source, current_status_verification):
-						     show the raw "field: prev → current" text so the
-						     volunteer sees what specifically changed. -->
 						<div class="status-history-text">
-							<span class="status-history-field">{parsed.field}</span>:
-							<code class="status-history-value">{parsed.prev}</code>
+							<span class="status-history-field">{FIELD_LABELS[parsed.field] ?? readable(parsed.field)}</span>:
+							<bdi>{readable(parsed.prev)}</bdi>
 							<span class="status-history-arrow" aria-hidden="true">→</span>
-							<code class="status-history-value">{parsed.current}</code>
+							<bdi>{readable(parsed.current)}</bdi>
 						</div>
 					{:else}
-						<!-- Unparseable description (legacy / hand-written row) —
-						     fall back to the raw description verbatim. -->
-						<div class="status-history-text">
-							{event.description}
-						</div>
+						<div class="status-history-text" dir="auto">{event.description}</div>
 					{/if}
 				</li>
 			{/each}
@@ -257,15 +158,6 @@
 	}
 	.status-history-field {
 		font-weight: 600;
-		color: var(--color-text);
-	}
-	.status-history-value {
-		font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
-		font-size: 0.94rem;
-		background: var(--color-surface);
-		padding: 0.05rem 0.35rem;
-		border-radius: 4px;
-		border: 1px solid var(--color-border-subtle);
 		color: var(--color-text);
 	}
 	.status-history-arrow {

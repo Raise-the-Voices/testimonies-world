@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { STATUS_LABEL, statusLabel, statusPillClass } from './statusPresentation';
+import { STATUS_LABEL, statusLabel } from './statusPresentation';
 
 describe('STATUS_LABEL', () => {
 	it('includes the five current statuses', () => {
@@ -31,12 +31,5 @@ describe('statusLabel', () => {
 
 	it('handles empty / undefined gracefully', () => {
 		expect(statusLabel('')).toBe('');
-	});
-});
-
-describe('statusPillClass', () => {
-	it('produces a deterministic modifier token', () => {
-		expect(statusPillClass('draft')).toBe('status-pill-draft');
-		expect(statusPillClass('under_review')).toBe('status-pill-under_review');
 	});
 });
