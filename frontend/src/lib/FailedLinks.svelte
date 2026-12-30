@@ -24,7 +24,7 @@
 
 	async function retry() {
 		trying = true;
-		failed = await addLinks(failed.map((row) => row.link), saved);
+		failed = await addLinks(failed.map((row) => row.link), saved, { lookFirst: true });
 		trying = false;
 		if (failed.length === 0) onContinue();
 	}

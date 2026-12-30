@@ -269,13 +269,31 @@ export interface FailedLink {
 /**
  * Add the links to a saved report, one request each. Returns the ones that
  * failed, so they can be tried again without repeating the others.
+ *
+ * `lookFirst` is for a second try: a link whose answer was lost may be saved
+ * already, so the saved links are read first and those are not sent again. When
+ * they cannot be read, nothing is sent.
  */
 export async function addLinks(
 	links: LinkEntry[],
 	to: { person: number; report: number },
+	{ lookFirst = false }: { lookFirst?: boolean } = {},
 ): Promise<FailedLink[]> {
 	const failed: FailedLink[] = [];
+	let saved = new Set<string>();
+	if (lookFirst && links.length > 0) {
+		try {
+			const rows = await allPages((page) =>
+				request<Paginated<Media>>(`/media/?report=${to.report}&page=${page}`),
+			);
+			saved = new Set(rows.filter((m) => m.media_type === 'link').map((m) => (m.url ?? '').trim()));
+		} catch (e) {
+			const failure = await describeFailure(e);
+			return links.map((link) => ({ link, message: failure.message }));
+		}
+	}
 	for (const link of links) {
+		if (saved.has(link.url.trim())) continue;
 		try {
 			await request<Media>('/media/', {
 				method: 'POST',
