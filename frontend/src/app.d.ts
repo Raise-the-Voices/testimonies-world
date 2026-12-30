@@ -12,11 +12,10 @@ declare global {
 			message?: string;
 		}
 
-		// Per-request locals populated in hooks.server.ts. Sentry init
-		// there adds no `event.locals.*` fields today; declare
-		// additions here only if a future handle() populates them
-		// (e.g. a request ID for log correlation).
-		interface Locals {}
+		interface Locals {
+			/** Set-Cookie lines of the API, by cookie name, for the page's answer. */
+			apiCookies?: Map<string, string>;
+		}
 
 		// Root +layout.ts return shape. Child +page.ts loads extend
 		// this in their own `$types`; do NOT re-declare per-page

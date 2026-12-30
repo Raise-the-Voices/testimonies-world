@@ -24,6 +24,6 @@ export const load: PageLoad = async ({ params, fetch }) => {
 	} catch (e) {
 		if (!(e instanceof ApiError)) throw e;
 		if ([401, 403, 404].includes(e.status)) error(404, MISSING);
-		error(e.status || 503, e.message);
+		error(e.status >= 400 ? e.status : 503, e.message);
 	}
 };

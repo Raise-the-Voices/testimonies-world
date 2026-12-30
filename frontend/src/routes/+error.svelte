@@ -8,12 +8,9 @@
 	import { invalidateAll } from '$app/navigation';
 	import ErrorCard from '$lib/ErrorCard.svelte';
 
-	// SvelteKit attaches a `status` to the page store on error.
-	// 5xx → likely transient (retry makes sense). 4xx → unlikely to
-	// resolve on retry; show back-link + skip retry button so the
-	// user doesn't bang their head against a permanent failure.
+	// A server failure or a request limit passes; a missing page does not.
 	const status = $derived(($page.status as number) ?? 500);
-	const isTransient = $derived(status >= 500);
+	const isTransient = $derived(status >= 500 || status === 429);
 
 	const title = $derived(
 		status === 404
@@ -22,13 +19,15 @@
 				? "You don't have access to this page"
 				: status === 401
 					? 'Please sign in to continue'
-					: 'Something went wrong loading this page'
+					: status === 429
+						? 'Too many visits at once'
+						: 'Something went wrong loading this page'
 	);
 
 	const kind = $derived(
 		status === 401 || status === 403
 			? 'auth'
-			: status >= 500
+			: isTransient
 				? 'server'
 				: 'generic'
 	);
@@ -41,6 +40,7 @@
 				? given
 				: 'The address may be wrong, or the page may have moved.';
 		}
+		if (status === 429) return 'Please wait a minute and try again.';
 		return given ?? 'The page hit an unexpected error.';
 	});
 

@@ -83,6 +83,9 @@ describe('loading a case', () => {
 
 	it('keeps the status of a server failure', async () => {
 		await expect(open('5', () => json({ detail: 'down' }, 502))).rejects.toMatchObject({ status: 502 });
+		// Too many requests is not "case not found" either.
+		await expect(open('5', () => json({ detail: 'slow down' }, 429))).rejects.toMatchObject({ status: 429 });
+		await expect(open('5', () => new Response(null, { status: 301 }))).rejects.toMatchObject({ status: 503 });
 	});
 });
 
