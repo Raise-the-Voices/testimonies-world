@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import { user, ready, loadSession, isVolunteer, isAdvocate } from '$lib/session';
-	import { clearDraft } from '$lib/submitDraft';
+	import { user, ready, isVolunteer, isAdvocate } from '$lib/session';
+	import { watchSession } from '$lib/signOut';
+	import { clearAllDrafts } from '$lib/submitDraft';
 	import { fade } from '$lib/motion';
+	import AccountMenu from '$lib/AccountMenu.svelte';
 	import Bell from '$lib/Bell.svelte';
+	import SignOutForm from '$lib/SignOutForm.svelte';
 	import Toast from '$lib/Toast.svelte';
 	import '../app.css';
 	import '@fontsource/pt-sans/400.css';
@@ -11,95 +14,59 @@
 	import '@fontsource/pt-serif/400.css';
 	import '@fontsource/pt-serif/700.css';
 	import { navigating, page } from '$app/stores';
-	import { goto } from '$app/navigation';
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
 
 	let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
-	// SSR-hydrated auth state. `data.user` is populated by the root
-	// +layout.ts on every navigation (server and client), so the
-	// SSR HTML and post-hydration HTML render against the SAME auth
-	// state — no flicker on hard refresh of /dashboard, /casework,
-	// /submit, etc.
-	//
-	// Why not just `$user`? Because `$user` is a module-level writable
-	// that defaults to `{ authenticated: false }` during SSR. Reading
-	// from it on the server would render the unauthenticated chrome
-	// ("you must be logged in", no Dashboard nav link, ...) and the
-	// client hydration would then snap to the authenticated state —
-	// the exact flicker we're trying to eliminate.
-	//
-	// `?? $user` is the fallback for client-side reactivity (logout,
-	// cross-tab session expiry, etc.) where the store changes without
-	// a fresh +layout.ts run.
+	// `data.user` comes from +layout.ts on the server and on every navigation,
+	// so the server's HTML and the hydrated page agree about who is signed in.
+	// The store is a copy for components that have no access to page data.
 	let currentUser = $derived(data.user ?? $user);
-
-	// Seed the global session store from the SSR data on the client.
-	// `$effect.pre` is client-only — it runs before child `$effect`s
-	// fire on hydration, so any child that subscribes to `$user`
-	// (e.g. the Bell's reactive isAdvocate check) sees the hydrated
-	// value on first render. The store itself is not the SSR source
-	// of truth — `data.user` is — this just keeps the global store
-	// in sync for client-side mutations.
 	$effect.pre(() => {
 		if (data.user) user.set(data.user);
 		ready.set(true);
 	});
-	let prevAuthenticated = $state<boolean | null>(null);
 
-	// --- Logout cleanup -------------------------------------------------
-	// When the user transitions from authenticated → unauthenticated
-	// (e.g. clicks Logout, session expires, or another tab logs them
-	// out), wipe any submit-form drafts they had on this browser.
-	// This protects sensitive human-rights data on shared/public
-	// browsers — the same reason the rest of the platform
-	// audit-logs sensitive access. Drafts are keyed by userId, so
-	// account A logging out doesn't touch account B's draft.
+	// Drafts name people in danger, so none stay on a device without a session.
+	// A failed session request (`data.error`) is not a sign-out.
 	$effect(() => {
-		const authed = currentUser.authenticated;
-		if (prevAuthenticated === null) {
-			prevAuthenticated = authed;
-			return;
-		}
-		if (prevAuthenticated && !authed && currentUser.username) {
-			clearDraft(currentUser.username);
-		}
-		prevAuthenticated = authed;
+		if (!data.error && !currentUser.authenticated) clearAllDrafts();
 	});
+	onMount(() => watchSession(() => currentUser, () => location.reload()));
 
-	// Cross-tab logout: when another tab logs the user out, the
-	// 'storage' event fires here. The session cookie is shared — a
-	// logout in tab A invalidates the session in tab B too. We
-	// re-read /api/session/ via the client-side path, which doesn't
-	// need cookie forwarding (cookies travel with every fetch via
-	// `credentials: 'include'`).
-	if (typeof window !== 'undefined') {
-		window.addEventListener('storage', (e) => {
-			if (e.key === null || e.key === 'sessionid') {
-				loadSession();
-			}
-		});
-	}
-
-	// --- Mobile nav drawer ---------------------------------------------
-	// Hamburger button is visible <768px; tapping it opens a slide-in
-	// drawer with the same nav items as the desktop nav. The drawer
-	// auto-closes on route change (any nav click inside the drawer
-	// triggers $page.url update → reactive `closeDrawer()`).
+	// --- Mobile nav drawer (below 768px) ----------------------------------
 	let drawerOpen = $state(false);
+	let drawer = $state<HTMLElement | null>(null);
+	let toggle = $state<HTMLButtonElement | null>(null);
 
+	async function openDrawer() {
+		drawerOpen = true;
+		await tick();
+		drawer?.querySelector<HTMLElement>('button, a')?.focus();
+	}
 	function closeDrawer() {
+		if (!drawerOpen) return;
 		drawerOpen = false;
+		toggle?.focus();
+	}
+	// Escape closes the drawer; Tab stays inside it while it covers the page.
+	function onDrawerKeydown(e: KeyboardEvent) {
+		if (!drawerOpen || !drawer) return;
+		if (e.key === 'Escape') closeDrawer();
+		if (e.key !== 'Tab') return;
+		const stops = [...drawer.querySelectorAll<HTMLElement>('a[href], button')];
+		const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+		if (document.activeElement === edge || !drawer.contains(document.activeElement)) {
+			e.preventDefault();
+			(e.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+		}
 	}
 
-	// Auto-close on route change — clicking a nav link should land
-	// the user on the new page with the drawer collapsed, not still
-	// hanging open over the destination.
+	// Following a link closes the drawer.
 	$effect(() => {
-		// Touch $page.url so this effect re-runs on every navigation.
 		void $page.url;
-		closeDrawer();
+		untrack(closeDrawer);
 	});
 
 	// Lock body scroll while the drawer is open (mobile only — desktop
@@ -144,24 +111,16 @@
 	// going, so a click answers at once however slow the connection is.
 	let pathname = $derived($navigating?.to?.url.pathname ?? $page.url.pathname);
 	const isCurrent = (href: string) => pathname.startsWith(href);
-
-	// Close drawer on Escape.
-	onMount(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape' && drawerOpen) closeDrawer();
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
+	// Logging in brings people back to the page they were reading.
+	let loginHref = $derived(
+		`${base}/accounts/google/login/?next=${encodeURIComponent($page.url.pathname + $page.url.search)}`,
+	);
 </script>
 
-<!-- Site-wide SEO defaults. Per-page <svelte:head> blocks emit
-     <title>, og:description, og:type — those override or extend
-     these. canonical + og:title are derived from the current URL
-     so each page gets a unique shareable link. -->
+<!-- Pages set their own <title> and description. A shared link shows the
+     title, unless the page gives an og:title of its own. -->
 <svelte:head>
 	<link rel="canonical" href="{$page.url.origin}{$page.url.pathname}" />
-	<meta property="og:title" content={`${$page.url.pathname === '/' ? 'Testimonies.world' : $page.url.pathname.replace(/^\//, '').replace(/\/$/, '').replace(/^./, (c) => c.toUpperCase())} — Testimonies.world`} />
 	<meta property="og:url" content="{$page.url.origin}{$page.url.pathname}" />
 </svelte:head>
 
@@ -197,7 +156,8 @@
 			aria-label={drawerOpen ? 'Close navigation' : 'Open navigation'}
 			aria-expanded={drawerOpen}
 			aria-controls="primary-nav-drawer"
-			onclick={() => (drawerOpen = !drawerOpen)}
+			bind:this={toggle}
+			onclick={() => (drawerOpen ? closeDrawer() : openDrawer())}
 		>
 			<span class="nav-toggle-bar" aria-hidden="true"></span>
 			<span class="nav-toggle-bar" aria-hidden="true"></span>
@@ -215,9 +175,9 @@
 		<div class="nav-actions">
 			{#if currentUser.authenticated}
 				<span class="nav-bell-slot"><Bell /></span>
-				<span class="nav-avatar" title={currentUser.username}>{currentUser.username?.charAt(0).toUpperCase()}</span>
+				<AccountMenu username={currentUser.username ?? ''} />
 			{:else}
-				<a href="{base}/accounts/google/login/?next={base}/" class="nav-login">Login</a>
+				<a href={loginHref} class="nav-login">Login</a>
 			{/if}
 		</div>
 	</div>
@@ -234,20 +194,30 @@
 		transition:fade
 	></button>
 {/if}
+<svelte:window onkeydown={onDrawerKeydown} />
 <nav
 	id="primary-nav-drawer"
+	bind:this={drawer}
 	class="nav-drawer"
 	class:nav-drawer-open={drawerOpen}
 	aria-label="Primary"
 	aria-hidden={!drawerOpen}
 	inert={!drawerOpen}
 >
+	<button type="button" class="nav-close" onclick={closeDrawer}>Close menu</button>
 	<ul>
 		{#each navItems as item (item.href)}{@render navLink(item, closeDrawer)}{/each}
 		{#if !currentUser.authenticated}
-			<li><a href="{base}/accounts/google/login/?next={base}/" onclick={closeDrawer}>Login</a></li>
+			<li><a href={loginHref} onclick={closeDrawer}>Login</a></li>
 		{/if}
 	</ul>
+	{#if currentUser.authenticated}
+		<p class="nav-user">Signed in as <strong dir="auto">{currentUser.username}</strong></p>
+		<ul>
+			<li><a href="{base}/settings" onclick={closeDrawer}>Settings</a></li>
+			<li class="nav-sign-out"><SignOutForm /></li>
+		</ul>
+	{/if}
 </nav>
 
 <Toast />
@@ -289,6 +259,7 @@
 		.nav-progress { width: 100%; animation: none; }
 	}
 	.main-header {
+		position: relative;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -371,19 +342,6 @@
 		background: var(--color-primary-deep);
 		color: var(--color-text-light);
 	}
-	.nav-avatar {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 44px;
-		height: 44px;
-		border-radius: 50%;
-		background: var(--color-primary-deep);
-		font-size: 1rem;
-		font-weight: 700;
-		color: var(--color-text-light);
-		cursor: default;
-	}
 	.nav-toggle {
 		display: none;
 		flex: 0 0 auto;
@@ -426,6 +384,30 @@
 		transform: translateX(0);
 		visibility: visible;
 		transition: transform var(--motion-duration-drawer) var(--motion-ease-editorial);
+	}
+	.nav-close {
+		display: block;
+		min-height: 44px;
+		margin-left: auto;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--color-text-light);
+		font: inherit;
+		font-weight: 700;
+		text-decoration: underline;
+		text-underline-offset: 6px;
+		cursor: pointer;
+	}
+	.nav-user {
+		margin: 1.75rem 0 0.5rem;
+		overflow-wrap: anywhere;
+	}
+	.nav-sign-out {
+		min-height: 52px;
+		padding: 4px 0;
+		border-top: 1px solid #3d6266;
+		font-size: 1.19rem;
 	}
 	.nav-drawer li a {
 		display: flex;
