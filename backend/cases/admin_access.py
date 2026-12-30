@@ -3,7 +3,7 @@
 from django import forms
 
 from . import audit
-from .files import check_item, check_portrait
+from .files import _lock_person, check_item, check_portrait, lock_case_of
 from .models import AuditLog, Media, Person, Report
 from .publication import FAMILY_ANSWERS
 from .roles import admin_is_volunteer
@@ -75,8 +75,69 @@ class AuditedAdminMixin:
         audit.record(request, action, self.audit_target, obj.pk, f'admin: {details}')
 
 
-class MediaForm(forms.ModelForm):
+class StaleSafeForm(forms.ModelForm):
+    """Refuses a save made from a page that is out of date.
+
+    A form sends every field back. After somebody else changed one of the
+    `guarded` answers, saving would put the old answer back, and files that were
+    taken off the site would be published again. The page carries the answer it
+    showed; when that is no longer the stored one, nothing is saved.
+    """
+
+    guarded: tuple = ()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in self.guarded:
+            if name in self.fields:
+                self.fields[name].show_hidden_initial = True
+
+    def clean(self):
+        data = super().clean()
+        if not self.instance.pk:
+            return data
+        for name in self.guarded:
+            field = self.fields.get(name)
+            if field is None or field.disabled:
+                continue
+            bound = self[name]
+            key = bound.html_initial_name
+            if key not in self.data:
+                continue  # a page from before this check
+            shown = field.hidden_widget().value_from_datadict(self.data, self.files, key)
+            if field.has_changed(bound.initial, shown):
+                self.add_error(name, 'Somebody else changed this while the page was open. '
+                                     'Open the page again and make your change again.')
+        return data
+
+
+class LockedWhileSaving:
+    """The case, then the row, are locked while a change is saved, in the order
+    the API uses. The record is read again once nobody else can change it."""
+
+    def get_object(self, request, object_id, from_field=None):
+        found = super().get_object(request, object_id, from_field)
+        if found is None or request.method != 'POST':
+            return found
+        if isinstance(found, Media):
+            lock_case_of(found)
+        else:
+            _lock_person(getattr(found, 'person_id', None) or found.pk)
+        return super().get_object(request, object_id, from_field)
+
+
+class ReportAdminForm(StaleSafeForm):
+    guarded = ('is_private', 'qc_review_decision')
+
+    class Meta:
+        model = Report
+        fields = '__all__'
+
+
+class MediaForm(StaleSafeForm):
     """Stored evidence stays as it is; a new file is a new item."""
+
+    guarded = ('visibility',)
 
     class Meta:
         model = Media
@@ -96,7 +157,9 @@ class MediaForm(forms.ModelForm):
         return data
 
 
-class PersonForm(forms.ModelForm):
+class PersonForm(StaleSafeForm):
+    guarded = (*FAMILY_ANSWERS, 'is_published')
+
     class Meta:
         model = Person
         fields = '__all__'

@@ -1,6 +1,8 @@
 from django.contrib import admin
 
-from .admin_access import AuditedAdminMixin, MediaForm, PersonForm, TierMixin
+from .admin_access import (
+    AuditedAdminMixin, LockedWhileSaving, MediaForm, PersonForm, ReportAdminForm, TierMixin,
+)
 from .models import (
     AuditLog,
     CaseCategory,
@@ -15,6 +17,7 @@ from .models import (
 
 class ReportInline(TierMixin, admin.TabularInline):
     model = Report
+    form = ReportAdminForm
     extra = 0
     fields = ['source_type', 'source_attribution', 'date_start', 'narrative', 'is_private']
     show_change_link = True
@@ -30,7 +33,7 @@ class MediaInline(TierMixin, admin.TabularInline):
 
 
 @admin.register(Person)
-class PersonAdmin(TierMixin, AuditedAdminMixin, admin.ModelAdmin):
+class PersonAdmin(LockedWhileSaving, TierMixin, AuditedAdminMixin, admin.ModelAdmin):
     audit_target = 'person'
     form = PersonForm
     list_display = ['name', 'country', 'current_status', 'medical_status',
@@ -95,8 +98,9 @@ class PersonAdmin(TierMixin, AuditedAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(Report)
-class ReportAdmin(TierMixin, AuditedAdminMixin, admin.ModelAdmin):
+class ReportAdmin(LockedWhileSaving, TierMixin, AuditedAdminMixin, admin.ModelAdmin):
     audit_target = 'report'
+    form = ReportAdminForm
     list_display = ['person', 'source_type', 'date_start', 'is_private', 'created_at']
     list_filter = ['source_type', 'is_private', 'date_start']
     search_fields = ['person__name', 'narrative', 'source_attribution']
@@ -110,7 +114,7 @@ class ReportAdmin(TierMixin, AuditedAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(Media)
-class MediaAdmin(TierMixin, AuditedAdminMixin, admin.ModelAdmin):
+class MediaAdmin(LockedWhileSaving, TierMixin, AuditedAdminMixin, admin.ModelAdmin):
     audit_target = 'media'
     form = MediaForm
     volunteers_see = {'visibility__in': ('public', 'restricted')}
