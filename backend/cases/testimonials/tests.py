@@ -24,6 +24,7 @@ from pathlib import Path
 
 from cryptography.fernet import InvalidToken
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from cases.models import AuditLog, Testimonial, TestimonialTag
@@ -1416,3 +1417,42 @@ class InternalSerializerCiphertextExclusionTests(BaseTestCase):
                          'plaintext source leaked into internal serializer')
         self.assertNotIn('Erbil precise', body,
                          'plaintext location leaked into internal serializer')
+
+
+class ReviewNotesVisibilityTests(BaseTestCase):
+    """Only the author, advocates and staff read a testimonial's review notes."""
+
+    def setUp(self):
+        super().setUp()
+        self.author = make_user('writer', in_group='Volunteer')
+        self.other_volunteer = make_user('other', in_group='Volunteer')
+        self.advocate = make_user('adv', in_group='Advocate')
+        self.staff = make_user('boss', is_staff=True)
+        self.member = make_user('member')
+        self.testimonial = Testimonial.objects.create(
+            title='Published', slug='published', status=Testimonial.Status.PUBLISHED,
+            published_at=timezone.now(), created_by=self.author,
+            review_notes='Checked with the family on the phone',
+        )
+
+    def notes_seen_by(self, user):
+        client = APIClient()
+        if user is not None:
+            client.force_login(user)
+        body = client.get(f'/api/testimonials/{self.testimonial.pk}/').json()
+        return body.get('review_notes')
+
+    def test_the_author_advocates_and_staff_read_them(self):
+        for user in (self.author, self.advocate, self.staff):
+            self.assertEqual(self.notes_seen_by(user), 'Checked with the family on the phone')
+
+    def test_nobody_else_receives_them(self):
+        for user in (self.other_volunteer, self.member, None):
+            self.assertIsNone(self.notes_seen_by(user), user)
+
+    def test_the_list_follows_the_same_rule(self):
+        client = APIClient()
+        client.force_login(self.other_volunteer)
+        rows = client.get('/api/testimonials/').json()['results']
+        self.assertEqual(len(rows), 1)
+        self.assertNotIn('review_notes', rows[0])

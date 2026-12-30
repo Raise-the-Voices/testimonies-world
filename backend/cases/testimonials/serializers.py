@@ -155,6 +155,15 @@ class TestimonialInternalSerializer(TestimonialPublicSerializer):
         ]
         read_only_fields = fields
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        author = bool(user and user.is_authenticated and instance.created_by_id == user.pk)
+        if not (author or request_is_advocate(request)):
+            data.pop('review_notes', None)
+        return data
+
 
 class TestimonialWriteSerializer(serializers.ModelSerializer):
     """Create / update shape for any role (Volunteer can create drafts).
