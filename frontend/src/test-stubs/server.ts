@@ -3,6 +3,7 @@
  * what was sent. Also fills in the browser parts that jsdom lacks.
  */
 import { vi } from 'vitest';
+import { lookAgain } from '../lib/createOnce';
 
 export interface Sent {
 	method: string;
@@ -26,6 +27,8 @@ export function stubServer(handlers: Record<string, Handler | Answer>): Sent[] {
 		},
 	})) as unknown as Element['animate'];
 
+	lookAgain.afterMs = 0;
+	handlers = { 'GET /session/': { authenticated: true }, ...handlers };
 	const calls: Sent[] = [];
 	vi.stubGlobal(
 		'fetch',
