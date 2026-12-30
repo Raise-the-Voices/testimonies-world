@@ -365,7 +365,7 @@
 										targetType={a.target_type}
 										targetId={a.target_id}
 										targetLabel={(a as { target_label?: string }).target_label}
-										targetHref={a.target_type === 'person' && a.action !== 'deleted' ? personHref(a.target_id) : null}
+										targetHref={a.target_type === 'person' && a.target_id > 0 && a.action !== 'deleted' ? personHref(a.target_id) : null}
 										when={relativeTime(a.timestamp)}
 									/>
 								{/each}

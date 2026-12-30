@@ -14,7 +14,7 @@
 		action: string;
 		/** Audit target type, e.g. "person", "report", "media". */
 		targetType: string;
-		/** Audit target id (numeric). */
+		/** Audit target id; 0 stands for a whole list. */
 		targetId: number;
 		/** Name of the person the record is about, when the server sends it. */
 		targetLabel?: string | null;
@@ -69,7 +69,7 @@
 </li>
 
 {#snippet record()}
-	{target} {#if targetLabel}<bdi>{targetLabel}</bdi>{:else}{targetId}{/if}
+	{#if targetId === 0}{target} list{:else}{target} {#if targetLabel}<bdi>{targetLabel}</bdi>{:else}{targetId}{/if}{/if}
 {/snippet}
 
 <style>

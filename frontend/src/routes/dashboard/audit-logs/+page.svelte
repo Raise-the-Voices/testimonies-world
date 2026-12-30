@@ -123,7 +123,7 @@
 	 *  detail page yet, so the cell stays a static span instead of a
 	 *  dead link. */
 	function targetHref(targetType: string, targetId: number): string | null {
-		if (targetType === 'person') return `${base}/persons/${targetId}`;
+		if (targetType === 'person' && targetId > 0) return `${base}/persons/${targetId}`;
 		return null;
 	}
 
@@ -228,7 +228,7 @@
 				<ul class="activity-feed" aria-label="Audit log entries">
 					{#each data.logs.results as row (row.id)}
 						<ActivityItem
-							user={row.user_name || (row.user === null ? 'Unknown' : `User ${row.user}`)}
+							user={row.user_name || (row.user === null ? 'Visitor or deleted account' : `User ${row.user}`)}
 							action={row.action}
 							targetType={row.target_type}
 							targetId={row.target_id}

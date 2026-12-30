@@ -10,6 +10,7 @@ import { page } from '../../test-stubs/app-state';
 const activity = [
 	{ id: 1, timestamp: '2026-02-01T10:00:00Z', user: 'vera', action: 'viewed', target_type: 'person', target_id: 2, target_label: 'Ahmad', details: '' },
 	{ id: 2, timestamp: '2026-02-01T10:00:00Z', user: 'vera', action: 'deleted', target_type: 'person', target_id: 3, details: '' },
+	{ id: 3, timestamp: '2026-02-01T10:00:00Z', user: 'vera', action: 'viewed', target_type: 'person', target_id: 0, target_label: '', details: 'list: 1, 2' },
 ];
 const payload = {
 	scope: 'volunteer',
@@ -36,6 +37,8 @@ describe('the dashboard', () => {
 		const { container } = open(Dashboard, volunteer, { data: payload });
 		expect(screen.getByRole('link', { name: 'case Ahmad' }).getAttribute('href')).toBe('/persons/2');
 		expect(container.textContent).not.toContain('#');
+		expect(container.textContent).toContain('case list');
+		expect(container.querySelector('a[href="/persons/0"]')).toBeNull();
 		// A deleted case has no page to open.
 		expect(screen.queryByRole('link', { name: 'case 3' })).toBeNull();
 	});
