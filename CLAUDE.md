@@ -4,20 +4,20 @@ Person-centered casework platform for people facing oppression — enforced disa
 
 ## Stack
 - **Backend**: Django 6.0 + DRF, gunicorn on :8040
-- **Frontend**: SvelteKit (adapter-node) on :3040
+- **Frontend**: SvelteKit (adapter-node) on :3000, dev server on :3040
 - **Database**: PostgreSQL `testimonies_world` on VM 100 (10.0.0.100:5432)
-- **Deployment**: `scripts/deploy.sh` via GitHub Actions (`.github/workflows/deploy.yml`) to dedicated VM
+- **Deployment**: merge to `main` → CI green → `.github/workflows/deploy.yml` runs `scripts/deploy.sh` on the server
 
-## Backup policy
-- **RPO (Recovery Point Objective)**: 24 hours — `rtv-cases-db-backup.timer` runs `pg_dump` daily at 03:00 UTC; `Persistent=true` on the timer catches up missed runs after VM downtime.
-- **RTO (Recovery Time Objective)**: ~30 minutes — restore is `pg_restore -d testimonies_world db-<timestamp>.sql.zst`. Custom-format dumps support parallel restore if the dataset grows.
-- **Retention**: 30 days, in `/var/backups/rtv-cases/db-*.sql.zst` (pruned by `mtime +30` on every run).
-- **Verify**: every successful backup is sanity-checked with `pg_restore -l` (TOC validation) — silent corruption would otherwise pass the size check.
-- **Audit**: the script logs every run to journald via `StandardOutput=journal` on the unit. Check `journalctl -u rtv-cases-db-backup.service --since='-7 days'`.
+## Operations
+Deploy, rollback, backup, restore, secrets and CI are in `docs/operations.md`.
+- `scripts/deploy.sh` returns to the previous version when a step fails, but does not undo migrations. A migration must work with the previous code.
+- Files changed by hand on the server stop the deploy. Host settings go in `backend/.env`.
+- `SCRIPT_NAME` stays empty in every environment: gunicorn reads it too and answers 500 to every request.
+- A new top-level backend file or folder must be added to `PATHS` in `scripts/deploy.sh`, and a new Django route to `scripts/nginx/rtv-cases`.
 
-## Dev access
+## Live site
 - URL: `cases.raisethevoices.org/testimonies/`
-- Django admin: `cases.raisethevoices.org/testimonies/admin/` — credentials in the operator onboarding doc (1Password / sealed gist). Do not commit credentials to this repo.
+- Django admin: `cases.raisethevoices.org/testimonies/admin/` (ask an administrator for an account; never write credentials in this repository)
 - API root: `cases.raisethevoices.org/testimonies/api/`
 
 ## Project structure
@@ -36,22 +36,25 @@ backend/               Django project
 frontend/              SvelteKit project
   src/routes/          Pages
   src/lib/             Components, stores, API client
+scripts/               Deploy, backup, nginx, systemd
+docs/operations.md     Server runbook
 ```
 
 ## Key commands
 ```bash
-# Backend
-cd /opt/shared/repos/testimonies-world
+# Backend, with a local database (never the live one)
 backend/.venv/bin/python backend/manage.py runserver 127.0.0.1:8040
 backend/.venv/bin/python backend/manage.py makemigrations
 backend/.venv/bin/python backend/manage.py migrate
 
 # Frontend
-cd /opt/shared/repos/testimonies-world/frontend
-PUBLIC_BASE_PATH=/testimonies npm run dev -- --host 0.0.0.0 --port 3040
+cd frontend
+PUBLIC_BASE_PATH=/testimonies npm run dev -- --host 127.0.0.1 --port 3040
 
-# Both via systemd
-sudo systemctl start rtv-cases-backend rtv-cases-frontend
+# Tests
+cd backend && .venv/bin/python manage.py test
+cd frontend && npm run check && npm test
+npm run gen:api            # after an API change; commit the result
 ```
 
 ## Data model
@@ -88,31 +91,19 @@ The `source` and `precise_location` columns are field-level-encrypted
 via Fernet (AES-128-CBC + HMAC). Key in `settings.TESTIMONIALS_FERNET_KEY`
 as urlsafe-base64(32 bytes).
 
-```bash
-# Generate a production key:
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-# Place in /etc/testimonies-world/testimonials.key (mode 0600)
-# Reference from the gunicorn systemd unit's EnvironmentFile=
-```
-
-Local dev sets the key via `./scripts/gen-dev-key.sh` → add the printed
-line to `backend/.env` (`TESTIMONIALS_FERNET_KEY=...`). **No development
-fallback** (audit H-6, 2026-09-30): a missing key raises
-`ImproperlyConfigured` at first encrypt/decrypt regardless of `DEBUG`.
-The previous `TESTIMONIALS_DEV_FALLBACK_KEY` module was removed — every
-environment is now required to set the key explicitly, and the dev key
-no longer exists anywhere in the repository.
+The key is `TESTIMONIALS_FERNET_KEY` in `backend/.env`, made with
+`./scripts/gen-dev-key.sh`. There is no fallback: without it, encrypting or
+decrypting raises `ImproperlyConfigured`. Text encrypted with a lost key cannot
+be read again, and backups do not contain the key (see `docs/operations.md`).
 
 ### Workflow
 
 ```
-DRAFT ──submit──> UNDER_REVIEW ──approve──> APPROVED ──publish──> PUBLISHED
-                     │                                               
-                     └──reject──> REJECTED ──edit──> DRAFT           
-PUBLISHED ──archive──> ARCHIVED
+DRAFT ──submit──> UNDER_REVIEW ──approve──> PUBLISHED ──archive──> ARCHIVED
+                     └──reject──> REJECTED ──edit──> DRAFT
 ```
 
-Only Advocate / Admin can approve, reject, publish, or archive —
+Only Advocate / Admin can approve (which publishes), reject or archive —
 volunteers submit drafts and wait. Every transition writes an
 `AuditLog` row with `target_type='testimonial'`.
 
@@ -146,9 +137,8 @@ GET    /api/testimonials/{id}/           — public detail
 POST   /api/testimonials/                — create draft (auth required)
 PATCH  /api/testimonials/{id}/           — update own draft (auth)
 POST   /api/testimonials/{id}/submit/    — draft → under_review
-POST   /api/testimonials/{id}/approve/   — under_review → approved (Advocate+)
+POST   /api/testimonials/{id}/approve/   — under_review → published (Advocate+)
 POST   /api/testimonials/{id}/reject/    — under_review → rejected (Advocate+)
-POST   /api/testimonials/{id}/publish/   — approved → published (Advocate+)
 POST   /api/testimonials/{id}/archive/   — published → archived (Advocate+)
 GET    /api/testimonials/{id}/source/         — decrypted source (Advocate+)
 GET    /api/testimonials/{id}/precise_location/  — decrypted precise location (Advocate+)

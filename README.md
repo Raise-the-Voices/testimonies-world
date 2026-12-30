@@ -8,12 +8,12 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Raise-the-Voices/testimonies-world/ci.yml?branch=main&label=CI&color=25646a)](https://github.com/Raise-the-Voices/testimonies-world/actions/workflows/ci.yml)
 [![Django](https://img.shields.io/badge/Django-6.0-25646a?style=flat-square)](backend/requirements.txt)
-[![SvelteKit](https://img.shields.io/badge/SvelteKit-2.50-25646a?style=flat-square)](frontend/package.json)
+[![SvelteKit](https://img.shields.io/badge/SvelteKit-2.70-25646a?style=flat-square)](frontend/package.json)
 [![Python](https://img.shields.io/badge/Python-3.12-25646a?style=flat-square)](backend/requirements.txt)
-[![DRF](https://img.shields.io/badge/DRF-3.15-25646a?style=flat-square)](backend/requirements.txt)
+[![DRF](https://img.shields.io/badge/DRF-3.18-25646a?style=flat-square)](backend/requirements.txt)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-25646a?style=flat-square)](backend/testimonies/settings.py)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-25646a?style=flat-square)](frontend/package.json)
-[![OpenAPI](https://img.shields.io/badge/OpenAPI-42_paths-25646a?style=flat-square)](openapi.yml)
+[![OpenAPI](https://img.shields.io/badge/OpenAPI-schema-25646a?style=flat-square)](openapi.yml)
 
 </div>
 
@@ -146,21 +146,26 @@ Two processes: Django on `:8040`, SvelteKit on `:3040`.
 # Backend
 cd backend
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp .env.example .env      # then fill in PG_* and SECRET_KEY
+cp .env.example .env      # then set SECRET_KEY, DEBUG=True and your own
+                          # database: PG_*, or USE_SQLITE=True
+../scripts/gen-dev-key.sh # prints TESTIMONIALS_FERNET_KEY for .env
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py runserver 127.0.0.1:8040
 
 # Frontend (second shell)
 cd frontend
-npm install
-PUBLIC_BASE_PATH=/testimonies npm run dev -- --host 0.0.0.0 --port 3040
+npm ci
+PUBLIC_BASE_PATH=/testimonies npm run dev -- --host 127.0.0.1 --port 3040
 ```
 
-The Vite dev server proxies `/testimonies/api/*` to the backend, so the
-backend has to be up first. `VITE_API_PROXY_TARGET` points the proxy somewhere
-else. It defaults to the live backend, which is the normal day-to-day setup.
+Open <http://localhost:3040/testimonies/>. The addresses in `.env.example` are
+those of the live site: never migrate or test against the live database.
 
-On a VM with systemd:
+The Vite dev server passes `/testimonies/api/*` on to the backend on
+`127.0.0.1:8040`, so start the backend first. `VITE_API_PROXY_TARGET` chooses
+another one. Do not point it at the live site: what you enter would be real.
+
+On the server:
 
 ```bash
 sudo systemctl start rtv-cases-backend rtv-cases-frontend
@@ -188,19 +193,18 @@ testimonies-world/
 ├── docs/assets/             README screenshots and banner
 ├── .github/workflows/       ci.yml, audit.yml, deploy.yml
 ├── openapi.yml              Generated from drf-spectacular, checked in
-├── CLAUDE.md                Project facts for Claude Code
-└── SYSTEM_RULES.md          Working agreement: diffs, branches, deploys
+├── docs/operations.md       Deploy, rollback, backup, restore, secrets
+└── CLAUDE.md                Project facts for contributors and tools
 ```
 
 <h2 style="color:#25646a">Contributing</h2>
 
-Read [`CLAUDE.md`](CLAUDE.md) and [`SYSTEM_RULES.md`](SYSTEM_RULES.md) first.
-They are the project's working agreement and they are short.
+Read [`CLAUDE.md`](CLAUDE.md) first. It is short.
 
 - Work on a branch (`feat/`, `fix/`, `docs/`, `chore/`), never on `main`.
 - Conventional commits, one logical change per commit.
-- A PR to `main` needs green CI. Branch protection requires four checks:
-  `backend`, `backend-pg`, `frontend-tests` and `frontend`.
+- A PR to `main` needs green CI. The four required checks are
+  listed in [`docs/operations.md`](docs/operations.md#github-settings).
 - Run `npm run check` and `npm run test` before pushing; run the Django suite
   if you touched the backend.
 - No credentials in the repo, in a diff, or in chat.
@@ -216,20 +220,20 @@ Everything below is for people working on the code. The sections collapse.
 
 | Layer | Version | Notes |
 |---|---|---|
-| Python | 3.12.3 | Virtualenv at `backend/.venv` |
+| Python | 3.12 | Virtualenv at `backend/.venv` |
 | Django | 6.0 | `testimonies.settings`, fail-closed `SECRET_KEY` / `ALLOWED_HOSTS` |
-| DRF | 3.15.2 | `SessionAuthentication`, `IsAuthenticatedOrReadOnly` default |
+| DRF | 3.18.3 | `SessionAuthentication`, `IsAuthenticatedOrReadOnly` default |
 | django-filter | 25.1 | `DjangoFilterBackend` + `SearchFilter` + `OrderingFilter` |
-| django-allauth | 0.63.2 | Google OAuth in production |
+| django-allauth | 65.23.3 | Google OAuth in production |
 | drf-spectacular | 0.28.0 | Generates `openapi.yml`; Swagger/Redoc are dev-only |
 | cryptography | 50.0.1 | Fernet for testimonial source + precise location |
 | gunicorn | 23.0.0 | 2 workers, journald via `StandardOutput=journal` |
-| SvelteKit | 2.50.2 | `adapter-node` 5.5.4 |
+| SvelteKit | 2.70.4 | `adapter-node` 5.5.8 |
 | Svelte | 5.57.1 | Runes |
-| Vite | 7.3.1 | Dev proxy `/testimonies/api` → backend |
+| Vite | 7.3.8 | Dev proxy `/testimonies/api` → backend |
 | TypeScript | 5.9.3 | `strict` |
-| Vitest | 5.0.0 | 116 unit tests across 7 files |
-| Playwright | 1.63.0 | 30 E2E specs across 4 files |
+| Vitest | 5.1.2 | Unit tests |
+| Playwright | 1.63.0 | E2E tests, not part of CI |
 | orval | 7.21.0 | OpenAPI → TypeScript client + Zod schemas |
 | PostgreSQL | 16 | `testimonies_world` on the shared VM, `10.0.0.100:5432` |
 
@@ -308,7 +312,7 @@ and status change), `AuditLog` (`user`, `action`, `target_type`,
 <details>
 <summary><b>API surface</b></summary>
 
-42 paths, generated by drf-spectacular into [`openapi.yml`](openapi.yml) and
+Generated by drf-spectacular into [`openapi.yml`](openapi.yml) and
 regenerated into a typed client with `npm run gen:api`.
 
 | Resource | Endpoints |
@@ -478,8 +482,8 @@ receivers silently file notifications as spam.
 
 ```bash
 # Frontend
-npm install
-npm run dev -- --host 0.0.0.0 --port 3040
+npm ci
+npm run dev -- --host 127.0.0.1 --port 3040
 npm run check          # svelte-check
 npm run test           # vitest
 npm run build          # production build
@@ -502,92 +506,52 @@ Gotchas worth knowing before you touch a deploy:
 - `PUBLIC_BASE_PATH` is set at **both** build time and runtime. The build-time
   value is baked into asset URLs; the runtime value is SvelteKit's URL
   rewrite. Change one without the other and you get 404s on assets.
-- The Node server caches rendered HTML in memory. Restart it after a build
-  (`sudo systemctl restart rtv-cases-frontend`) or it keeps serving the old
-  asset hashes.
-- `adapter-node` 5.5.x needs a symlink workaround for its server-asset layout;
-  `scripts/deploy.sh` and the Docker frontend image both apply it.
+- The running Node server keeps the asset names of the build it started with.
+  Restart it after a build, or pages ask for files that are gone.
+- `SCRIPT_NAME` stays empty on the backend. gunicorn reads it too and would
+  answer 500 to every request.
 
 </details>
 
 <details>
-<summary><b>Deployment</b></summary>
+<summary><b>Deployment and backups</b></summary>
 
-Single host, systemd + nginx. TLS is terminated by Caddy on the Proxmox host;
-this VM's nginx is plain HTTP only and hardcodes
-`proxy_set_header X-Forwarded-Proto https;` in every proxy block. Using
-`$scheme` there causes redirect loops.
+One server with nginx and systemd. TLS ends at the proxy in front of it; nginx
+speaks plain HTTP and sends `X-Forwarded-Proto: https`. Using `$scheme` there
+causes redirect loops.
 
-`scripts/deploy.sh` does the whole thing: tag the commit for rollback,
-autostash local-only files, `git fetch` + `reset --hard origin/main`,
-`pip install -r requirements.txt`, `migrate`, `collectstatic`,
-`npm ci --omit=dev && npm run build`, apply the symlink workaround, `rsync`
-the build to `/var/www/cases/`, restart `rtv-cases-backend` and
-`rtv-cases-frontend`, `nginx -t && nginx -s reload`, then smoke-test: fetch
-the homepage, pull the entry-script hash out of the rendered HTML, and confirm
-that exact asset returns 200 alongside the API. Ten retries, three seconds
-apart.
+When CI has passed on `main`, `.github/workflows/deploy.yml` builds the frontend
+from that commit and runs `scripts/deploy.sh` on the server. The script checks
+the server first, saves the current version, installs the new one and checks the
+site. If a step fails, it puts the previous version back.
 
-CI (`.github/workflows/deploy.yml`) triggers on push to `main` and after CI
-completes on `main`; both paths re-verify that CI was green.
+The database and the uploaded files are backed up every night on the same
+server. A copy on another machine and encryption need settings that only the
+owners can choose.
 
-Logs are in journald:
-
-```bash
-sudo journalctl -u rtv-cases-backend -f
-sudo journalctl -u rtv-cases-frontend -n 200 --no-pager
-```
-
-The backend unit is capped at 10 restarts in 5 minutes. `Start request
-repeated too quickly` means it is crash-looping and needs a human, not another
-restart.
-
-**Backups**: `rtv-cases-db-backup.timer` runs `pg_dump` daily at 03:00 UTC
-(`Persistent=true` catches up after downtime). RPO 24h, RTO ~30 minutes,
-30-day retention in `/var/backups/rtv-cases/db-*.sql.zst`. Every dump is
-checked with `pg_restore -l` so silent corruption does not pass the size
-check. `journalctl -u rtv-cases-db-backup.service --since='-7 days'` shows the
-log.
+[`docs/operations.md`](docs/operations.md) has the commands for deploying,
+going back, backup, restore, secrets and logs.
 
 </details>
 
 <details>
-<summary><b>Containerized deploy (Docker)</b></summary>
+<summary><b>Docker files (not ready to use)</b></summary>
 
-A parallel container path ships alongside the native one. The live deploy is
-unchanged. This is for fresh VMs, a future cutover, or local parity.
-
-`docker compose` runs five services (`db`, `redis`, `backend`, `frontend`,
-`nginx`) under three profiles: `dev` (in-compose Postgres or SQLite),
-`prod-pg` (in-compose Postgres), `prod-remote` (external Postgres at
-`PG_HOST=10.0.0.100`, same topology as production).
-
-```bash
-cp .env.example .env && $EDITOR .env
-docker compose --profile prod-remote up -d --build
-docker compose ps
-curl -fsS http://localhost/healthz
-```
-
-The backend image logs JSON to stdout (12-factor). Sentry is wired but inert
-unless `SENTRY_DSN` is set, with `send_default_pii=False`: the platform
-holds sensitive human-rights data, so PII is opt-in per project policy.
+`docker-compose.yml`, the two Dockerfiles, `docker/` and `scripts/docker/` are
+the start of a container setup. The live site does not use them, the images do
+not build and the nginx file is not valid yet. Do not run the `prod-remote`
+profile: its backend migrates the live database when it starts.
 
 </details>
 
 <details>
 <summary><b>Tests</b></summary>
 
-| Suite | Count | Command |
-|---|---|---|
-| Backend (Django) | 272 test methods | `cd backend && .venv/bin/python manage.py test` |
-| Frontend (Vitest) | 116 across 7 files | `cd frontend && npm run test` |
-| E2E (Playwright) | 30 across 4 specs | `cd frontend && npx playwright test` |
-
-The backend count is `def test_` methods across `backend/cases/tests.py`,
-`test_adapters.py`, `tests_security.py`, `tests_perf.py`,
-`cases/testimonials/tests.py`, `casework/tests.py` and `contacts/tests.py`.
-The frontend and E2E counts are what the runners report.
+| Suite | Command |
+|---|---|
+| Backend (Django) | `cd backend && .venv/bin/python manage.py test` |
+| Frontend (Vitest) | `cd frontend && npm test` |
+| E2E (Playwright) | `cd frontend && npx playwright test`, only against a local site: the tests submit forms |
 
 `tests_security.py` covers the privacy guarantees: that private fields are
 absent from responses, that media tiers hold, that a volunteer cannot reach
@@ -602,14 +566,11 @@ row.
 | Document | What it holds |
 |---|---|
 | [`CLAUDE.md`](CLAUDE.md) | Project facts: stack, commands, data model, permissions, privacy |
-| [`SYSTEM_RULES.md`](SYSTEM_RULES.md) | Working agreement: diffs, branches, deploy safety, scope |
+| [`docs/operations.md`](docs/operations.md) | Deploy, rollback, backup, restore, secrets, CI and server checks |
 | [`frontend/README.md`](frontend/README.md) | Frontend design system and per-component notes |
 | [`AUDIT_REPORT.md`](AUDIT_REPORT.md) | Security audit and its findings |
-| [`OPERATIONS_HARDENING.md`](OPERATIONS_HARDENING.md) | Production hardening work |
-| [`CI_CD_TROUBLESHOOTING.md`](CI_CD_TROUBLESHOOTING.md) | When the pipeline is red |
-| [`CI_GATE_RUNBOOK.md`](CI_GATE_RUNBOOK.md) | The drift gate and branch protection |
-| [`UPGRADE_PLAN.md`](UPGRADE_PLAN.md) | Dependency upgrade plan |
-| [`scripts/deploy.sh`](scripts/deploy.sh) | The production deploy, commented |
+| [`UPGRADE_PLAN.md`](UPGRADE_PLAN.md) | Plan that followed the audit |
+| [`docs/case-info-card-architecture.md`](docs/case-info-card-architecture.md) | Design of the case information card |
 | [Live app](https://cases.raisethevoices.org/testimonies/) | The running platform |
 | [Raise the Voices](https://raisethevoices.org/) | The organization behind it |
 

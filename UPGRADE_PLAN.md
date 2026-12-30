@@ -198,17 +198,9 @@ on:
       - 'frontend/**'
 ```
 
-### 1.7 Fix `SCRIPT_NAME` routing break (`backend/.env:9`, `scripts/nginx/rtv-cases:197-213`)
+### 1.7 `SCRIPT_NAME`: withdrawn
 
-Set `SCRIPT_NAME=/testimonies` in deployed `.env`. Extend `scripts/deploy.sh:430-475` smoke test:
-
-```bash
-for path in /testimonies/ /testimonies/api/v1/persons/ /testimonies/static/admin/css/base.css; do
-  curl -fsS -o /dev/null -w "%{http_code} $path\n" "https://${HOST}${path}"
-done
-```
-
-**Tip:** `SCRIPT_NAME` is read at import time on Django (when `STATIC_URL` and other URLs are computed). A server restart is required after changing it — `manage.py` won't pick it up live.
+**Correction: do not set it.** `SCRIPT_NAME` must stay empty. nginx removes `/testimonies` before it passes a request to Django, and gunicorn reads the variable too: with `/testimonies` it answers 500 to every request.
 
 ### 1.8 Add `--radius-control` to `app.css:91`
 

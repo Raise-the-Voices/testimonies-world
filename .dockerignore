@@ -38,5 +38,3 @@ scripts/backup_db.sh  # host-only
 scripts/systemd  # host-only
 scripts/nginx  # host-only
 scripts/deploy.sh  # host-only
-CI_CD_TROUBLESHOOTING.md
-SYSTEM_RULES.md

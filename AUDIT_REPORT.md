@@ -140,7 +140,7 @@ If any deployment runs with `DEBUG=True` (or `ALLOW_DEV_FALLBACK_KEY=True`), eve
 
 `backend/.env:9` sets `SCRIPT_NAME=` (empty). With `SCRIPT_NAME` empty, Django serves `/static/`, `/media/`, `/api/`. nginx (`scripts/nginx/rtv-cases:197-213`) matches only `/testimonies/api/`, `/testimonies/admin/`, etc. — **not** the bare paths. The smoke test in `deploy.sh:430-475` does not exercise `/testimonies/static/` or `/testimonies/api/`, so this can ship silently.
 
-**Fix:** set `SCRIPT_NAME=/testimonies` in the deployed `.env`; extend the smoke test to hit `/testimonies/api/v1/...` and `/testimonies/static/...`.
+**Correction: do not do this.** `SCRIPT_NAME` must stay empty. nginx removes `/testimonies` before it passes a request to Django, and gunicorn reads the variable too: with `/testimonies` it answers 500 to every request. Static files are served under `/static/`, which nginx routes.
 
 ### H-9. `frontend/Dockerfile` runtime runs as root
 
@@ -310,7 +310,7 @@ Added every render with no cleanup.
 2. **C-2** Verify whether `backend/.env` is the live prod `.env`. If yes: rotate `SECRET_KEY`, `GOOGLE_CLIENT_SECRET`, `TESTIMONIAL_E2E_AUTH_TOKEN`; set `ENABLE_E2E_TEST_AUTH=False`. If no: ensure prod uses a vault/sops-managed `.env`.
 3. **C-3** Rotate the `admin` Django user password. Remove `admin / <redacted>` from CLAUDE.md and README.md. Move demo creds to a sealed onboarding doc.
 4. **H-1** Add `--radius-control` to `frontend/src/app.css:91`. Eyeball the affected pages to confirm corners return.
-5. **H-8** Set `SCRIPT_NAME=/testimonies` in deployed `.env`. Extend `deploy.sh` smoke test to hit `/testimonies/api/...` and `/testimonies/static/...`.
+5. **H-8** Withdrawn: `SCRIPT_NAME` must stay empty, see H-8 above.
 
 ### Phase 1 — Audit completeness (next sprint)
 
@@ -357,7 +357,7 @@ Added every render with no cleanup.
 2. **C-2** `ENABLE_E2E_TEST_AUTH=True` + a real token in `backend/.env:19-20` — anyone with file read can become admin via `/__test__/login/`.
 3. **C-3** Production admin credentials committed in `CLAUDE.md:20` and `README.md:53` (`admin / <redacted>`).
 4. **H-7** `audit.yml` Lighthouse CI does nothing despite its name — branch-protection perf gate is silent.
-5. **H-8** `SCRIPT_NAME` empty in `.env` — nginx routing for static/media/api silently broken in prod; smoke test doesn't catch it.
+5. **H-8** Withdrawn: `SCRIPT_NAME` empty is correct, see H-8 above.
 
 ---
 
