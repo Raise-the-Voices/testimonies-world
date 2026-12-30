@@ -138,6 +138,8 @@ class Command(BaseCommand):
             try:
                 with storage.open(original or name) as source:
                     images.clean_copy(source)
+            except images.Busy:
+                what += ' (not checked, the server is preparing other photos)'
             except (images.CannotClean, OSError):
                 what = 'cannot be cleaned, so it is taken out of public view'
         self.change(f'{label}: {name}, {what}', action)

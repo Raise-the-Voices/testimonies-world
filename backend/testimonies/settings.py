@@ -198,6 +198,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'allauth.account.middleware.AccountMiddleware',
     'cases.middleware.NoStoreMiddleware',
+    'cases.middleware.BusyMiddleware',
 ]
 
 ROOT_URLCONF = 'testimonies.urls'

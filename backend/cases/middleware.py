@@ -20,6 +20,10 @@ from __future__ import annotations
 
 import uuid
 
+from django.http import HttpResponse, JsonResponse
+
+from .images import BUSY, Busy
+
 
 class RequestIdMiddleware:
     """Attach a short UUID to every request as ``request.request_id``.
@@ -56,4 +60,28 @@ class NoStoreMiddleware:
             path.startswith(('/api/', '/media/')) and request.user.is_authenticated
         ):
             response['Cache-Control'] = 'no-store'
+        return response
+
+
+class BusyMiddleware:
+    """A clear answer when photos could not be prepared in time.
+
+    The transaction is already undone here. 409 and not 503, because clients
+    show the text of a 409 and know that nothing was saved.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_exception(self, request, exception):
+        if not isinstance(exception, Busy):
+            return None
+        if request.path_info.startswith('/api/'):
+            response = JsonResponse({'detail': BUSY}, status=409)
+        else:
+            response = HttpResponse(BUSY, status=409, content_type='text/plain')
+        response['Retry-After'] = '30'
         return response

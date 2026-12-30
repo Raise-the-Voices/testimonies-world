@@ -2,11 +2,14 @@
 
 import io
 import os
+import subprocess
+import sys
 import tempfile
 from io import StringIO
 from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth.models import Group, Permission, User
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -82,6 +85,81 @@ class CleanCopyTests(SimpleTestCase):
         for data in (b'not a picture', picture()[:200], big.getvalue()):
             with self.assertRaises(images.CannotClean):
                 images.clean_copy(io.BytesIO(data))
+
+
+class LargePictureTests(SimpleTestCase):
+    """Phones send 48 megapixels; the server has little memory."""
+
+    def clean(self, data):
+        content, _ = images.clean_copy(io.BytesIO(data))
+        return Image.open(io.BytesIO(content.read()))
+
+    def test_the_public_copy_has_a_sensible_size(self):
+        for size, expected in (((4032, 3024), (1920, 2560)), ((2560, 100), (100, 2560)),
+                               ((900, 7000), (7000, 900)), ((9000, 1080), (916, 7638))):
+            result = self.clean(picture(size=size, rotated=True))
+            for side, wanted in zip(result.size, expected):
+                self.assertAlmostEqual(side, wanted, delta=80)
+        self.assertEqual(self.clean(picture('PNG', 'RGBA', (3000, 2000))).size, (2560, 1707))
+        self.assertEqual(self.clean(picture('PNG', 'I;16', (3000, 2000))).size, (2560, 1707))
+
+    def test_colours_and_corners_stay_where_they_are(self):
+        image = Image.new('RGB', (6000, 4000), 'blue')
+        image.paste('red', (0, 0, 3000, 2000))
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        for form in ('JPEG', 'PNG'):
+            out = io.BytesIO()
+            image.save(out, form, exif=exif)
+            result = self.clean(out.getvalue())
+            self.assertEqual(result.size, (1707, 2560))
+            for place, colour in (((1650, 50), (255, 0, 0)), ((50, 50), (0, 0, 255)),
+                                  ((1650, 2500), (0, 0, 255))):
+                for got, wanted in zip(result.getpixel(place), colour):
+                    self.assertAlmostEqual(got, wanted, delta=4)
+        clear = Image.new('RGBA', (3000, 3000), (255, 0, 0, 0))
+        clear.paste((0, 255, 0, 255), (0, 0, 1500, 3000))
+        out = io.BytesIO()
+        clear.save(out, 'PNG')
+        result = self.clean(out.getvalue())
+        self.assertEqual(result.getpixel((10, 10)), (0, 255, 0, 255))
+        self.assertEqual(result.getpixel((2000, 10))[3], 0)
+
+    def test_the_limit_depends_on_the_format(self):
+        """A size is refused before anything is decoded."""
+        def refused(form, size, **save):
+            data = picture(form, 'L', size, **save)
+            with mock.patch('PIL.ImageFile.ImageFile.load', side_effect=MemoryError):
+                with self.assertRaises(images.CannotClean) as caught:
+                    images.clean_copy(io.BytesIO(data))
+            return isinstance(caught.exception, images.TooLarge)
+
+        self.assertFalse(refused('JPEG', (12000, 9000)))
+        self.assertTrue(refused('JPEG', (12100, 10000)))
+        self.assertFalse(refused('PNG', (5000, 5000)))
+        self.assertTrue(refused('PNG', (5010, 5000)))
+        self.assertTrue(refused('WEBP', (4000, 3200)))
+        self.assertFalse(refused('JPEG', (8000, 6000), progressive=True))
+        self.assertTrue(refused('JPEG', (12000, 9000), progressive=True))
+
+    def test_memory_for_a_phone_photo(self):
+        """Measured in its own process, so nothing else is counted."""
+        code = (
+            'import io, resource, sys\n'
+            'from django.conf import settings\n'
+            'settings.configure(SENSITIVE_MEDIA_ROOT=sys.argv[1])\n'
+            'from cases import images\n'
+            'peak = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024\n'
+            'before = peak()\n'
+            'images.clean_copy(open(sys.argv[2], "rb"))\n'
+            'print(peak() - before)\n')
+        with tempfile.TemporaryDirectory() as folder:
+            photo = Path(folder, 'photo.jpg')
+            photo.write_bytes(picture(size=(8064, 6048), rotated=True))
+            result = subprocess.run(
+                [sys.executable, '-c', code, folder, str(photo)],
+                capture_output=True, text=True, timeout=60, cwd=settings.BASE_DIR)
+        self.assertLess(int(result.stdout or 9999), 200, result.stderr)
 
 
 class FileTestCase(BaseTestCase):
@@ -240,6 +318,98 @@ class PublicFolderTests(FileTestCase):
         self.change(first, visibility='restricted')
         second.refresh_from_db()
         self.assertTrue(second.file.storage.exists(second.file.name))
+
+
+class BusyTests(FileTestCase):
+    """One picture at a time, whichever process works on it."""
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch('cases.images.LOCK_SECONDS', 0.2)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def other_process(self):
+        """Holds the lock until it is killed, like a server that crashes."""
+        folder = self.root / 'sensitive_media'
+        folder.mkdir(parents=True, exist_ok=True)
+        process = subprocess.Popen(
+            [sys.executable, '-c',
+             'import sys, time\n'
+             'from django.conf import settings\n'
+             'settings.configure(SENSITIVE_MEDIA_ROOT=sys.argv[1])\n'
+             'from cases import images\n'
+             'with images._one_at_a_time():\n'
+             '    print("held", flush=True)\n'
+             '    time.sleep(60)\n', str(folder)],
+            stdout=subprocess.PIPE, cwd=settings.BASE_DIR)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        self.assertEqual(process.stdout.readline(), b'held\n')
+        return process
+
+    def test_wait_give_up_and_go_on(self):
+        process = self.other_process()
+        with self.assertRaises(images.Busy):
+            images.clean_copy(io.BytesIO(picture()))
+        process.kill()
+        images.clean_copy(io.BytesIO(picture()))
+        with self.assertRaises(images.CannotClean):
+            images.clean_copy(io.BytesIO(b'broken'))
+        images.clean_copy(io.BytesIO(picture()))  # free again after a failure
+
+    def test_answers_while_busy(self):
+        self.change(self.person, is_published=False)
+        self.upload()
+        self.client.force_login(self.staff)
+        self.other_process()
+        response = self.client.post('/api/media/', {
+            'person': self.person.pk, 'media_type': 'photo', 'visibility': 'public',
+            'file': SimpleUploadedFile('a.jpg', picture())})
+        self.assertEqual((response.status_code, response.json()), (400, {'file': [images.BUSY]}))
+        # Publishing prepares the photos of the case: all of it or nothing.
+        url = f'/api/persons/{self.person.pk}/'
+        response = self.client.patch(url, {'is_published': True}, format='json')
+        self.assertEqual((response.status_code, response.json()), (409, {'detail': images.BUSY}))
+        self.person.refresh_from_db()
+        self.assertFalse(self.person.is_published)
+        self.assertEqual(self.on_disk('public_media'), [])
+
+    def test_an_item_is_not_restricted_because_the_server_was_busy(self):
+        self.change(self.person, is_published=False)
+        media = self.upload()
+        process = self.other_process()
+        self.client.force_login(self.staff)
+        url = f'/api/persons/{self.person.pk}/'
+        self.assertEqual(
+            self.client.patch(url, {'is_published': True}, format='json').status_code, 409)
+        media.refresh_from_db()
+        self.assertEqual(media.visibility, 'public')
+        process.kill()
+        process.wait()
+        self.assertEqual(
+            self.client.patch(url, {'is_published': True}, format='json').status_code, 200)
+        self.assertEqual(len(self.on_disk('public_media')), 1)
+
+    def test_repair_goes_on_and_can_be_repeated(self):
+        path = self.root / 'public_media' / 'old.jpg'
+        path.parent.mkdir(parents=True)
+        path.write_bytes(picture())
+        media = Media.objects.create(person=self.person, media_type='photo')
+        Media.objects.filter(pk=media.pk).update(file='public/old.jpg', visibility='public')
+        process = self.other_process()
+        out = StringIO()
+        call_command('repair_data', stdout=out, stderr=out)
+        self.assertIn('not checked', out.getvalue())
+        call_command('repair_data', '--apply', stdout=out, stderr=out)
+        self.assertIn('Failed: 1', out.getvalue())
+        process.kill()
+        out = StringIO()
+        call_command('repair_data', '--apply', stdout=out, stderr=out)
+        self.assertIn('Failed: 0', out.getvalue())
+        media.refresh_from_db()
+        self.assertEqual(media.visibility, 'public')
 
 
 class EvidenceTests(FileTestCase):
