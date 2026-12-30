@@ -1,35 +1,4 @@
-<!--
-  /dashboard/audit-logs — staff-only audit log page.
-
-  Layout (desktop):
-    ┌─────────────────────────────────────────────────┐
-    │ Header: title + subtitle                         │
-    ├─────────────────────────────────────────────────┤
-    │ Filters card (DashboardCard)                     │
-    ├─────────────────────────────────────────────────┤
-    │ Results card (DashboardCard)                     │
-    │   - "Showing N entries"                          │
-    │   - <ul.activity-feed> via ActivityItem          │
-    │   - pagination controls                          │
-    └─────────────────────────────────────────────────┘
-
-  Visual alignment with the dashboard
-  -----------------------------------
-  The activity list reuses ActivityItem — the same component the
-  dashboard's "Recent activity" widget uses — so the two surfaces
-  read as one product. The audit log adds two fields the widget
-  doesn't have room for (target link, secondary details/IP line)
-  via ActivityItem's optional props.
-
-  Filter syncs to the URL via SvelteKit `goto(...)`. Each input's
-  oncommit (blur / change / Enter) rebuilds the URLSearchParams,
-  strips empty values, and navigates — +page.ts re-runs and the
-  list re-renders. Pagination preserves the current filter params
-  (otherwise going to page 2 would clear filters).
-
-  PAGE_SIZE matches the backend default (settings.py REST_FRAMEWORK).
-  Bump both together if the global default ever changes.
--->
+<!-- The audit log, for staff. The filters live in the address. -->
 <script lang="ts" module>
 	/** Default page size — matches AuditLogPagination.page_size in the
 	 *  backend. The dropdown options below are the values the user
@@ -44,10 +13,12 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { base } from '$app/paths';
 	import { user as userStore, isAdmin } from '$lib/session';
 	import type { PageData } from './$types';
+	import LoginRequired from '$lib/LoginRequired.svelte';
+	import { relativeTime } from '$lib/relativeTime';
 	import DashboardCard from '$lib/DashboardCard.svelte';
 	import ActivityItem from '$lib/ActivityItem.svelte';
 	import AuditLogsFilters from '$lib/AuditLogsFilters.svelte';
@@ -55,21 +26,15 @@
 
 	let { data }: { data: PageData } = $props();
 
-	// SSR-hydrated auth (see +layout.svelte for the full rationale).
 	const currentUser = $derived(data.user ?? $userStore);
-	// Defensive: `isAdmin` reads `u.authenticated`, so guard against a
-	// null/undefined currentUser (initial SSR render before session
-	// resolves).
-	const showAdminLink = $derived(
-		currentUser !== null && currentUser !== undefined && isAdmin(currentUser)
-	);
 
-	function convertIsoToLocal(iso: string): string {
-		// Backend returns ISO 8601 (often with Z or +00:00).
-		// <input type="datetime-local"> expects `YYYY-MM-DDTHH:mm`.
-		if (!iso) return '';
-		return iso.slice(0, 16);
+	// The inputs show the reader's own time, as the list does; the server gets UTC.
+	function toLocalInput(iso: string): string {
+		const d = new Date(iso);
+		if (!iso || Number.isNaN(d.getTime())) return '';
+		return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 	}
+	const toUtc = (local: string) => new Date(local).toISOString();
 
 	function parsePageSize(raw: string | undefined): number {
 		const n = raw ? Number(raw) : NaN;
@@ -81,51 +46,50 @@
 	let action = $state(untrack(() => data.requestParams.action ?? ''));
 	let targetType = $state(untrack(() => data.requestParams.target_type ?? ''));
 	let search = $state(untrack(() => data.requestParams.search ?? ''));
-	let timestampAfter = $state(untrack(() => convertIsoToLocal(data.requestParams.timestamp_after ?? '')));
-	let timestampBefore = $state(untrack(() => convertIsoToLocal(data.requestParams.timestamp_before ?? '')));
+	let timestampAfter = $state(untrack(() => toLocalInput(data.requestParams.timestamp_after ?? '')));
+	let timestampBefore = $state(untrack(() => toLocalInput(data.requestParams.timestamp_before ?? '')));
 	// pageSize mirrors ?page_size= in the URL so deep-links survive a
 	// reload. Falls back to PAGE_SIZE when the param is absent or invalid.
 	let pageSize = $state(untrack(() => parsePageSize(data.requestParams.page_size)));
 	let jumpTo = $state<number>(untrack(() => currentPageFromUrl()));
 
 	function currentPageFromUrl(): number {
-		const p = $page.url.searchParams.get('page');
+		const p = page.url.searchParams.get('page');
 		const n = p ? Number(p) : 1;
 		return Number.isFinite(n) && n >= 1 ? n : 1;
 	}
 
-	function buildParams(nextPage: number | null = null): URLSearchParams {
+	function buildParams(nextPage = 1): URLSearchParams {
 		const params = new URLSearchParams();
 		if (username.trim()) params.set('user__username', username.trim());
 		if (action) params.set('action', action);
 		if (targetType) params.set('target_type', targetType);
 		if (search.trim()) params.set('search', search.trim());
-		if (timestampAfter) params.set('timestamp_after', timestampAfter);
-		if (timestampBefore) params.set('timestamp_before', timestampBefore);
+		if (timestampAfter) params.set('timestamp_after', toUtc(timestampAfter));
+		if (timestampBefore) params.set('timestamp_before', toUtc(timestampBefore));
 		// Omit page_size when it's the default — keeps the URL clean
 		// and matches the case where the backend itself omits it.
 		if (pageSize !== PAGE_SIZE) params.set('page_size', String(pageSize));
-		if (nextPage && nextPage > 1) {
+		if (nextPage > 1) {
 			params.set('page', String(nextPage));
-		} else if (nextPage === null) {
-			// Preserve the current page when applying filters — let the
-			// user stay on page 2 even if they tweak a filter.
-			const cur = currentPageFromUrl();
-			if (cur > 1) params.set('page', String(cur));
 		}
 		return params;
 	}
 
 	function applyFilters() {
-		const params = buildParams(null); // changing filters keeps current page
+		const params = buildParams();
+		// Leaving a field unchanged also lands here: stay on the current page.
+		const shown = new URLSearchParams(page.url.searchParams);
+		shown.delete('page');
+		if (params.toString() === shown.toString()) return;
 		const qs = params.toString();
-		goto(qs ? `?${qs}` : $page.url.pathname, { replaceState: true, noScroll: true });
+		goto(qs ? `?${qs}` : page.url.pathname, { replaceState: true, noScroll: true });
 	}
 
 	function goToPage(pageNum: number) {
 		const params = buildParams(pageNum);
 		const qs = params.toString();
-		goto(qs ? `?${qs}` : $page.url.pathname, { replaceState: true, noScroll: true });
+		goto(qs ? `?${qs}` : page.url.pathname, { replaceState: true, noScroll: true });
 	}
 
 	/** Changing page size resets to page 1 — keeping the old page
@@ -133,7 +97,7 @@
 	function changePageSize() {
 		const params = buildParams(1);
 		const qs = params.toString();
-		goto(qs ? `?${qs}` : $page.url.pathname, { replaceState: true, noScroll: true });
+		goto(qs ? `?${qs}` : page.url.pathname, { replaceState: true, noScroll: true });
 	}
 
 	/** Clamp the jump-to input to [1, totalPages] and navigate. No-op
@@ -151,27 +115,7 @@
 		search = '';
 		timestampAfter = '';
 		timestampBefore = '';
-		goto($page.url.pathname, { replaceState: true, noScroll: true });
-	}
-
-	function formatWhen(iso: string): string {
-		const then = new Date(iso).getTime();
-		if (Number.isNaN(then)) return iso;
-		const diffMs = Date.now() - then;
-		const mins = Math.floor(diffMs / 60000);
-		if (mins < 1) return 'just now';
-		if (mins < 60) return `${mins}m ago`;
-		const hours = Math.floor(mins / 60);
-		if (hours < 24) return `${hours}h ago`;
-		const days = Math.floor(hours / 24);
-		if (days < 30) return `${days}d ago`;
-		return new Date(iso).toLocaleString('en-US', {
-			year: 'numeric',
-			month: 'short',
-			day: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit',
-		});
+		goto(page.url.pathname, { replaceState: true, noScroll: true });
 	}
 
 	/** Only `person` has a known URL pattern today. Other target_types
@@ -230,48 +174,29 @@
 
 <svelte:head>
 	<title>Audit log — Testimonies.world</title>
-	<meta name="description" content="Staff-only record of every CRUD action on sensitive viewsets. Filter by user, action, target type, or time range." />
-	<meta property="og:description" content="Staff-only record of every CRUD action on sensitive viewsets. Filter by user, action, target type, or time range." />
-	<meta property="og:type" content="website" />
-	<meta name="twitter:description" content="Staff-only record of every CRUD action on sensitive viewsets. Filter by user, action, target type, or time range." />
 </svelte:head>
 
+{#if !isAdmin(currentUser)}
+	<LoginRequired message="The audit log is open to administrators." next="/dashboard/audit-logs" />
+{:else}
 <div class="audit-page">
 	<header class="page-header">
 		<div>
 			<h1>Audit log</h1>
-			<p class="page-subtitle">
-				Staff-only record of every CRUD action on sensitive viewsets. Filter by user, action,
-				target type, or time range.
-			</p>
+			<p class="page-subtitle">Who opened, changed, downloaded or deleted private records, and when.</p>
 		</div>
-		{#if showAdminLink}
-			<!-- The old link targeted /admin/cases/auditlog/, which 404'd —
-			     this app has no Django admin route. Point it at the only
-			     valid audit-log target: the page the user is already on.
-			     The "Django admin" label is now misleading and should be
-			     reworked in a follow-up if a real admin shortcut is wanted. -->
-			<a
-				href="{base}/dashboard/audit-logs"
-				class="section-link"
-				rel="noopener"
-				title="Open the audit log page"
-			>
-				Django admin →
-			</a>
-		{/if}
 	</header>
 
 	{#if data.error}
 		<ErrorCard
 			title="Couldn't load the audit log"
 			message={data.error}
-			kind={data.errorKind === 'auth' ? 'auth' : 'network'}
+			kind="network"
 		/>
 	{:else if data.logs && Array.isArray(data.logs.results)}
 		<DashboardCard
 			title="Filters"
-			subtitle="URL syncs as you change filters — shareable, refresh-safe."
+			subtitle="The address of this page keeps your filters, so you can share it."
 		>
 			<AuditLogsFilters
 				bind:username
@@ -295,7 +220,7 @@
 			     staying parked at the bottom of the previous one. -->
 			<div id="audit-results-top"></div>
 			{#if data.logs.results.length === 0}
-				<p class="empty">No audit log entries match your filters. <span class="empty-total">({data.logs.count ?? 0} total entries)</span></p>
+				<p class="empty">No entries match your filters.</p>
 			{:else}
 				<!-- activity-feed + ActivityItem — same shape as the
 				     dashboard's Recent activity widget, so this page
@@ -303,12 +228,13 @@
 				<ul class="activity-feed" aria-label="Audit log entries">
 					{#each data.logs.results as row (row.id)}
 						<ActivityItem
-							user={row.user}
+							user={row.user_name || (row.user === null ? 'Unknown' : `User ${row.user}`)}
 							action={row.action}
 							targetType={row.target_type}
 							targetId={row.target_id}
+							targetLabel={row.target_label}
 							targetHref={targetHref(row.target_type, row.target_id)}
-							when={formatWhen(row.timestamp)}
+							when={relativeTime(row.timestamp)}
 							secondary={buildSecondary(row.details, row.ip_address)}
 						/>
 					{/each}
@@ -383,6 +309,7 @@
 		</DashboardCard>
 	{/if}
 </div>
+{/if}
 
 <style>
 	.audit-page {

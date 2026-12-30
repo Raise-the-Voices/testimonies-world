@@ -68,16 +68,16 @@
 			<select bind:value={action} onchange={oncommit}>
 				<option value="">Any</option>
 				{#each ACTIONS as a (a)}
-					<option value={a}>{a}</option>
+					<option value={a}>{a.charAt(0).toUpperCase() + a.slice(1)}</option>
 				{/each}
 			</select>
 		</label>
 		<label class="field">
-			<span class="form-label">Target type</span>
+			<span class="form-label">Record</span>
 			<select bind:value={targetType} onchange={oncommit}>
 				<option value="">Any</option>
 				{#each TARGET_TYPES as t (t)}
-					<option value={t}>{t}</option>
+					<option value={t}>{t === 'person' ? 'Case' : t.charAt(0).toUpperCase() + t.slice(1)}</option>
 				{/each}
 			</select>
 		</label>
