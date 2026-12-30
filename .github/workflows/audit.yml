@@ -1,12 +1,9 @@
 name: Audit (Lighthouse CI on PR preview)
 
-# Dedicated Lighthouse CI workflow for PRs targeting main. Kept separate
-# from ci.yml so a perf-score regression fails the PR on its own merit
-# (with branch protection wiring) instead of being silently green.
-#
-# The Lighthouse-CI thresholds here MUST match scripts/audit-lighthouse.sh
-# so local and CI runs are equivalent. Source of truth for the numbers:
-# frontend/.lighthouserc.json.
+# Lighthouse scores for pull requests that touch the frontend. Advisory: the
+# audit step never fails the run, so do not make this a required check.
+# The thresholds are in frontend/.lighthouserc.json, which
+# scripts/audit-lighthouse.sh uses as well.
 
 on:
   pull_request:
@@ -16,17 +13,16 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write        # treosh/lighthouse-ci-action posts PR comments
 
 jobs:
   lighthouse:
     name: Lighthouse CI
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -69,9 +65,6 @@ jobs:
 
       - name: Run Lighthouse CI
         working-directory: frontend
-        # First PR after this wiring: continue-on-error so we observe
-        # the actual numbers without failing the pipeline. Per project
-        # direction (H-7), we'll drop this once we have a baseline.
         continue-on-error: true
         run: npx --yes @lhci/cli@0.14.x autorun --config=./.lighthouserc.json
 
