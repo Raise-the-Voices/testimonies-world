@@ -4428,6 +4428,17 @@ components:
       required:
       - id
       - name
+    CasePerson:
+      type: object
+      description: 'One case of a record: enough for a link.'
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     CaseworkRecord:
       type: object
       properties:
@@ -4436,6 +4447,11 @@ components:
           readOnly: true
         performed_by_name:
           type: string
+          readOnly: true
+        person_names:
+          type: array
+          items:
+            $ref: '#/components/schemas/CasePerson'
           readOnly: true
         seen_by:
           type: array
@@ -4480,6 +4496,7 @@ components:
       - id
       - performed_by
       - performed_by_name
+      - person_names
       - seen_by
       - updated_at
     CaseworkRecordRequest:
@@ -5186,6 +5203,7 @@ components:
           description: The user whose action caused this notification (often ≠ recipient).
         actor_name:
           type: string
+          nullable: true
           readOnly: true
         casework_action_type:
           type: string
@@ -7777,6 +7795,9 @@ components:
         id:
           type: integer
           readOnly: true
+        person_name:
+          type: string
+          readOnly: true
         media_files:
           type: array
           items:
@@ -8141,6 +8162,7 @@ components:
       - media_files
       - narrative
       - person
+      - person_name
       - risk_concerns
       - risk_concerns_other
       - risk_level
@@ -9163,6 +9185,9 @@ components:
         id:
           type: integer
           readOnly: true
+        person_name:
+          type: string
+          readOnly: true
         media_files:
           type: array
           items:
@@ -9524,6 +9549,7 @@ components:
       - internal_notes
       - media_files
       - narrative
+      - person_name
       - risk_concerns
       - risk_concerns_other
       - risk_level

@@ -181,7 +181,8 @@ PUBLIC_PERSON_FIELDS = frozenset({
 })
 
 PUBLIC_REPORT_FIELDS = frozenset({
-    'id', 'person', 'source_type', 'source_attribution', 'date_start', 'date_end',
+    'id', 'person', 'person_name', 'source_type', 'source_attribution', 'date_start',
+    'date_end',
     'rough_location', 'narrative', 'suspected_reason', 'official_reason',
     'is_private', 'created_at', 'updated_at', 'case_types', 'case_type_other',
     'incident_date', 'incident_date_precision', 'incident_district',

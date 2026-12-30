@@ -583,6 +583,48 @@ class DeliveryTests(BaseTestCase):
         self.client.get(f'/api/casework/{self.record.pk}/')
         self.assertFalse(Notification.objects.filter(recipient=self.author).exists())
 
+    def test_records_name_their_cases_in_one_query(self):
+        def cost():
+            with CaptureQueriesContext(connection) as queries:
+                rows = self.client.get('/api/casework/').json()['results']
+            return len(queries), rows
+
+        def add(name):
+            person = Person.objects.create(
+                name=name, country='C', public_identity_level='anonymous')
+            self.record.persons.add(person)
+            return {'id': person.pk, 'name': name}
+
+        expected = [add('A')]
+        cost()
+        few, rows = cost()
+        self.assertEqual(rows[0]['person_names'], expected)
+        expected += [add('B'), add('C')]
+        CaseworkRecord.objects.create(
+            action_type='legal', description='d', date=date(2026, 1, 1)).persons.set(
+                Person.objects.all())
+        many, rows = cost()
+        self.assertEqual(many, few)
+        names = next(r for r in rows if r['id'] == self.record.pk)['person_names']
+        self.assertEqual(sorted(names, key=lambda n: n['id']), expected)
+        self.assertEqual(rows[0]['performed_by_name'] or rows[1]['performed_by_name'], 'author')
+
+    def test_who_did_it_and_for_whom(self):
+        """The username stands in for a missing name, for people with a role."""
+        for name, values in (('Open', {}), ('Draft', {'is_published': False}),
+                             ('Hidden', {'public_identity_level': 'anonymous'})):
+            self.record.persons.add(Person.objects.create(name=name, country='C', **values))
+        self.emit()
+
+        def row():
+            return self.client.get('/api/notifications/').json()['results'][0]
+
+        self.assertEqual(row()['actor_name'], 'author')
+        self.assertCountEqual(row()['casework_persons'], ['Open', 'Draft', 'Hidden'])
+        self.reader.groups.clear()
+        self.assertEqual(row()['actor_name'], '')
+        self.assertCountEqual(row()['casework_persons'], ['Open', 'Identity withheld'])
+
     def test_names_in_the_email_are_safe(self):
         person = Person.objects.create(name='A & <b>B</b>\nX', country='C')
         self.record.persons.add(person)

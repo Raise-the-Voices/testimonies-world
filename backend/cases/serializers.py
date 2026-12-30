@@ -20,7 +20,7 @@ from .models import (
 from .roles import request_is_advocate
 from .sanitizers import sanitize_url
 from .storage import PROFILE_PREFIX, PUBLIC_PREFIX
-from .visibility import can_view_private, media_tiers
+from .visibility import can_view_private, media_tiers, person_name
 
 # Section M, internal risk and security notes: Advocates and staff only.
 INTERNAL_REPORT_FIELDS = [
@@ -284,6 +284,7 @@ class _NestedSourceSerializer(SourceSerializer):
 
 
 class ReportSerializer(serializers.ModelSerializer):
+    person_name = serializers.SerializerMethodField()
     media_files = MediaSerializer(many=True, read_only=True)
     # Writable nested: volunteers can submit N sources alongside the
     # report in one POST. Standalone /sources/ endpoint also works for
@@ -329,6 +330,10 @@ class ReportSerializer(serializers.ModelSerializer):
             for source_data in sources_data:
                 Source.objects.create(report=report, **source_data)
         return report
+
+    @extend_schema_field(serializers.CharField())
+    def get_person_name(self, obj):
+        return person_name(self.context.get('request'), obj.person)
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

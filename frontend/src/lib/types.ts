@@ -67,6 +67,7 @@ export type SourceType = 'firsthand' | 'secondhand' | 'news' | 'document';
 export interface Report {
 	id: number;
 	person: number;
+	person_name?: string;
 	source_type: SourceType;
 	source_attribution?: string;
 	reporter_name?: string;
@@ -335,6 +336,7 @@ export interface CaseworkRecord {
 	notes?: string;
 	performed_by_name?: string;
 	persons?: number[];
+	person_names?: Array<{ id: number; name: string }>;
 	seen_by?: Array<{ name: string; at: string | null }>;
 }
 

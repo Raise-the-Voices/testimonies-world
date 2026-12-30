@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import WorkflowActions from '$lib/WorkflowActions.svelte';
 import Casework from './casework/+page.svelte';
 import Notifications from './notifications/+page.svelte';
 import Reports from './reports/+page.svelte';
@@ -33,11 +34,13 @@ const report = (id: number, created_by: number) => ({
 });
 
 it('reports name their case and offer changes only on own reports', async () => {
-	stubServer({ 'GET /persons/101/': { id: 101, name: 'Layla' }, 'GET /persons/102/': { id: 102, name: 'Omar' } });
-	open(Reports, { user: volunteer, reports: [report(1, 5), report(2, 99)], count: 2, error: null });
+	const calls = stubServer({});
+	const reports = [{ ...report(1, 5), person_name: 'Layla' }, report(2, 99)];
+	open(Reports, { user: volunteer, reports, count: 2, error: null });
 	expect(await screen.findByRole('link', { name: 'Layla' })).toBeTruthy();
 	const edits = screen.getAllByRole('link', { name: 'Edit' });
 	expect(edits.map((a) => a.getAttribute('href'))).toEqual(['/persons/101/report?id=1']);
+	expect(calls).toEqual([]);
 });
 
 it('reports keep their filters in the address', async () => {
@@ -53,10 +56,22 @@ it('reports keep their filters in the address', async () => {
 });
 
 it('casework names the people it is about', async () => {
-	stubServer({ 'GET /persons/201/': { id: 201, name: 'Sara' } });
-	const record = { id: 1, action_type: 'advocacy', status: 'open', description: 'Call', date: '2026-10-05', persons: [201] };
+	const record = { id: 1, action_type: 'advocacy', status: 'open', description: 'Call', date: '2026-10-05', persons: [201], person_names: [{ id: 201, name: 'Sara' }] };
 	open(Casework, { user: advocate, records: [record], error: null });
 	expect((await screen.findByRole('link', { name: 'Sara' })).getAttribute('href')).toBe('/persons/201');
+});
+
+it('tells the reviewer what nobody checked yet', () => {
+	stubServer({});
+	const row = { id: 1, status: 'under_review', title: 'T', family_protected: true, contact_protected: false };
+	const show = (testimonial: object, currentUser: object) =>
+		render(WorkflowActions as never, { props: { testimonial, currentUser, onUpdated: () => {} } as never });
+	show(row, advocate);
+	expect(screen.getByText(/Nothing is removed automatically/).textContent).toMatch(/only by their role/);
+	expect(screen.queryByText(/phone number/)).toBeNull();
+	cleanup();
+	show({ ...row, status: 'published' }, advocate);
+	expect(screen.queryByText(/Nothing is removed automatically/)).toBeNull();
 });
 
 const notification = { id: 1, kind: 'record_created', casework: 12, is_read: false, created_at: '2026-10-05T16:16:59Z' };

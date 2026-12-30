@@ -14,7 +14,6 @@
 	import LoginRequired from '$lib/LoginRequired.svelte';
 	import Modal from '$lib/Modal.svelte';
 	import { canChange } from '$lib/ownership';
-	import { needNames, personNames } from '$lib/personNames.svelte';
 	import ReportForm from '$lib/ReportForm.svelte';
 	import { isAdvocate, isVolunteer, user } from '$lib/session';
 	import { showToast } from '$lib/toast';
@@ -53,10 +52,7 @@
 		applied = search = inAddress;
 	});
 
-	$effect(() => {
-		if (allowed) needNames(data.reports.map((report) => report.person));
-	});
-	const caseName = (id: number) => personNames.get(id)?.name ?? `Case ${id}`;
+	const caseName = (report: Report) => report.person_name || `Case ${report.person}`;
 
 	let adding = $state(false);
 	let dirty = $state(false);
@@ -82,7 +78,7 @@
 		const report = deleting;
 		if (!report) return null;
 		return {
-			text: `The report on ${caseName(report.person)} will be removed, with its sources and media. This cannot be undone.`,
+			text: `The report on ${caseName(report)} will be removed, with its sources and media. This cannot be undone.`,
 			remove: async () => {
 				await deleteReport(report.id);
 				await invalidateAll();
@@ -190,7 +186,7 @@
 							</div>
 						{/if}
 						<h2 class="report-title">
-							<a href="{base}/persons/{r.person}"><bdi>{caseName(r.person)}</bdi></a>
+							<a href="{base}/persons/{r.person}"><bdi>{caseName(r)}</bdi></a>
 						</h2>
 						<p class="snippet" dir="auto">{snippet(r)}</p>
 						<p class="report-facts">

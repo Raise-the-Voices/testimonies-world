@@ -267,6 +267,26 @@ class PartialAnswerTests(BaseTestCase):
         row = self.client.get('/api/persons/').json()['results'][0]
         self.assertEqual((row['report_count'], row['days_since_last_report']), (0, None))
 
+    def test_a_report_names_its_case(self):
+        named, partial, anonymous = (
+            make_case(public_identity_level=level) for level in ('', 'partial', 'anonymous'))
+        for person in (named, partial, anonymous):
+            Report.objects.create(person=person, narrative='n')
+
+        def names():
+            with CaptureQueriesContext(connection) as queries:
+                rows = self.client.get('/api/reports/').json()['results']
+            return {r['person']: r['person_name'] for r in rows}, len(queries)
+
+        found, few = names()
+        self.assertEqual(found, {named.pk: 'Samir Zahrawi', partial.pk: 'Samir Z.',
+                                 anonymous.pk: 'Identity withheld'})
+        for _ in range(3):
+            Report.objects.create(person=make_case(), narrative='n')
+        self.assertEqual(names()[1], few)
+        self.client.force_login(user('vol', 'Volunteer'))
+        self.assertEqual(set(names()[0].values()), {'Samir Zahrawi'})
+
     def test_status_history_without_names_and_sources(self):
         person = make_case()
         worker = user('secret_worker')

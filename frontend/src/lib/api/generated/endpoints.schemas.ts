@@ -1019,11 +1019,20 @@ export interface CaseCategory {
   description?: string;
 }
 
+/**
+ * One case of a record: enough for a link.
+ */
+export interface CasePerson {
+  id: number;
+  name: string;
+}
+
 export type CaseworkRecordSeenByItem = {[key: string]: string};
 
 export interface CaseworkRecord {
   readonly id: number;
   readonly performed_by_name: string;
+  readonly person_names: readonly CasePerson[];
   readonly seen_by: readonly CaseworkRecordSeenByItem[];
   action_type?: ActionTypeEnum;
   description: string;
@@ -1478,7 +1487,8 @@ export interface Notification {
    * @nullable
    */
   readonly actor: number | null;
-  readonly actor_name: string;
+  /** @nullable */
+  readonly actor_name: string | null;
   readonly casework_action_type: string;
   readonly casework_persons: readonly string[];
   readonly is_read: boolean;
@@ -3421,6 +3431,7 @@ export type RelationshipTypeEnum = typeof RelationshipTypeEnum[keyof typeof Rela
 
 export interface Report {
   readonly id: number;
+  readonly person_name: string;
   readonly media_files: readonly Media[];
   sources?: _NestedSource[];
   source_type?: SourceTypeEnum;
@@ -4434,6 +4445,7 @@ export type YesNoUnknownEnum = typeof YesNoUnknownEnum[keyof typeof YesNoUnknown
  */
 export interface _FirstReport {
   readonly id: number;
+  readonly person_name: string;
   readonly media_files: readonly Media[];
   sources?: _NestedSource[];
   source_type?: SourceTypeEnum;

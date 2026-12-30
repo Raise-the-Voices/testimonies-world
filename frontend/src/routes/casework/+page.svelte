@@ -9,7 +9,6 @@
 	import ErrorCard from '$lib/ErrorCard.svelte';
 	import { caseworkActionLabels, caseworkStatusLabels } from '$lib/labels';
 	import LoginRequired from '$lib/LoginRequired.svelte';
-	import { needNames, personNames } from '$lib/personNames.svelte';
 	import { isAdvocate, user } from '$lib/session';
 	import type { CaseworkRecord } from '$lib/types';
 	import { setFilters } from '$lib/urlFilters';
@@ -23,10 +22,6 @@
 	let action = $derived(page.url.searchParams.get('action_type') ?? '');
 	let filtered = $derived(!!status || !!action);
 	const clearFilters = () => setFilters({ status: '', action_type: '' });
-
-	$effect(() => {
-		if (allowed) needNames(data.records.flatMap((record) => record.persons ?? []));
-	});
 
 	let deleting = $state<CaseworkRecord | null>(null);
 	let target = $derived.by(() => {
@@ -103,10 +98,10 @@
 								>Delete</button
 							>
 						</div>
-						{#if record.persons?.length}
+						{#if record.person_names?.length}
 							<p class="linked">
-								{#each record.persons as id (id)}
-									<a href="{base}/persons/{id}"><bdi>{personNames.get(id)?.name ?? `Case ${id}`}</bdi></a>
+								{#each record.person_names as { id, name } (id)}
+									<a href="{base}/persons/{id}"><bdi>{name}</bdi></a>
 								{/each}
 							</p>
 						{/if}

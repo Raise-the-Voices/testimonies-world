@@ -38,6 +38,13 @@ def visible_persons(request):
     return Person.objects.all() if can_view_private(request) else public_persons()
 
 
+def person_name(request, person):
+    """The name of a case as this request may read it."""
+    if can_view_private(request):
+        return person.name
+    return publication.Publication(person).display_name
+
+
 def visible_reports(request):
     qs = Report.objects.all()
     if can_view_private(request):

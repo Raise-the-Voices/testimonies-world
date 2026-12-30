@@ -112,7 +112,6 @@ def add_target_labels(request, rows):
     """Set `target_label` on audit rows: the name of the person each one is
     about, as this request may read it, or ''. One query per kind of target."""
     from . import visibility
-    from .publication import Publication
 
     rows = list(rows)
     wanted = {}
@@ -129,11 +128,7 @@ def add_target_labels(request, rows):
                   .filter(pk__in=wanted.get('media', ()))):
         named['media', media.pk] = media.person or (media.report and media.report.person)
 
-    team = visibility.can_view_private(request)
     for row in rows:
         person = named.get((row.target_type, row.target_id))
-        if person is None:
-            row.target_label = ''
-        else:
-            row.target_label = person.name if team else Publication(person).display_name
+        row.target_label = visibility.person_name(request, person) if person else ''
     return rows

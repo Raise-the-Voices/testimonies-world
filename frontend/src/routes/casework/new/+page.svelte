@@ -14,6 +14,7 @@
 	import { caseworkActionLabels, caseworkStatusLabels } from '$lib/labels';
 	import LoginRequired from '$lib/LoginRequired.svelte';
 	import PersonMultiPicker from '$lib/PersonMultiPicker.svelte';
+	import { rememberName } from '$lib/personNames.svelte';
 	import { isAdvocate, user } from '$lib/session';
 	import Skeleton from '$lib/Skeleton.svelte';
 	import { showToast } from '$lib/toast';
@@ -66,6 +67,7 @@
 			stage = 'loading';
 			try {
 				const r = await getCaseworkRecord(id);
+				r.person_names?.forEach(rememberName);
 				values = {
 					action_type: r.action_type,
 					date: r.date,
