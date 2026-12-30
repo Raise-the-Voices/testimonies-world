@@ -15,12 +15,36 @@ import { hasUnsavedChanges } from './unsavedChanges';
  */
 export const sessionChanged = writable<User | null>(null);
 
+/** Written when a sign-out starts. The page Django shows afterwards (`account/logged_out.html`) clears the drafts too. */
+const SIGNING_OUT = 'sign_out_started';
+
 /** `submit` handler of the sign-out form: Django needs its CSRF token. */
 export function prepareSignOut(event: Event): void {
 	const form = event.currentTarget as HTMLFormElement;
 	const field = form.elements.namedItem('csrfmiddlewaretoken') as HTMLInputElement;
 	field.value = decodeURIComponent(/(?:^|;\s*)csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? '');
-	clearAllDrafts();
+	// Nothing is deleted yet: the request may fail, or the person may cancel the
+	// prompt about unsaved text. The drafts go once the sign-out has happened.
+	try {
+		window.localStorage.setItem(SIGNING_OUT, '1');
+	} catch {
+		// Storage is blocked, so there is nothing saved either.
+	}
+}
+
+/**
+ * A page of the app opens. If a sign-out was started here: when it happened,
+ * every draft on this device goes; when the person is still signed in, it did
+ * not happen and nothing is deleted. Call it only when the session is known.
+ */
+export function finishSignOut(user: User): void {
+	try {
+		if (window.localStorage.getItem(SIGNING_OUT) === null) return;
+		if (!user.authenticated) clearAllDrafts();
+		window.localStorage.removeItem(SIGNING_OUT);
+	} catch {
+		// Storage is blocked, so there is nothing saved either.
+	}
 }
 
 /**

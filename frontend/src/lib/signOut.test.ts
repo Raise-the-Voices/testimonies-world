@@ -7,7 +7,7 @@ vi.mock('$lib/api', () => ({ getSession: vi.fn() }));
 
 import { getSession } from '$lib/api';
 import AccountMenu from './AccountMenu.svelte';
-import { sessionChanged, watchSession } from './signOut';
+import { finishSignOut, sessionChanged, watchSession } from './signOut';
 import UnsavedText from '../test-stubs/UnsavedText.svelte';
 import type { User } from './types';
 
@@ -42,7 +42,7 @@ async function tabShownAgain() {
 }
 
 describe('the account menu', () => {
-	it('names the user and offers settings and a sign-out that clears the drafts', async () => {
+	it('names the user and offers settings and a sign-out that keeps the drafts until it happened', async () => {
 		render(AccountMenu, { props: { username: 'ada' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Account: ada' }));
 		expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings');
@@ -52,7 +52,7 @@ describe('the account menu', () => {
 		form.addEventListener('submit', (e) => e.preventDefault());
 		await fireEvent.submit(form);
 		expect(new FormData(form).get('csrfmiddlewaretoken')).toBe('tok=1');
-		expect(localStorage.getItem(DRAFT)).toBeNull();
+		expect(localStorage.getItem(DRAFT)).toBe('{}');
 	});
 
 	it('closes on Escape and gives the focus back', async () => {
@@ -123,5 +123,35 @@ describe('watchSession', () => {
 		await tabShownAgain();
 		expect(reload).not.toHaveBeenCalled();
 		expect(localStorage.getItem(DRAFT)).not.toBeNull();
+	});
+});
+
+
+describe('the drafts of a sign-out', () => {
+	const startSignOut = async () => {
+		render(AccountMenu, { props: { username: 'ada' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Account: ada' }));
+		const form = screen.getByRole('button', { name: 'Sign out' }).closest('form')!;
+		form.addEventListener('submit', (e) => e.preventDefault());
+		await fireEvent.submit(form);
+	};
+
+	it('go once the person is signed out', async () => {
+		await startSignOut();
+		finishSignOut({ authenticated: false });
+		expect(localStorage.getItem(DRAFT)).toBeNull();
+	});
+
+	it('stay when the sign-out did not happen, and the next page does not delete them', async () => {
+		await startSignOut();
+		finishSignOut(ada);
+		expect(localStorage.getItem(DRAFT)).toBe('{}');
+		finishSignOut({ authenticated: false });
+		expect(localStorage.getItem(DRAFT)).toBe('{}');
+	});
+
+	it('stay when a session only expired', () => {
+		finishSignOut({ authenticated: false });
+		expect(localStorage.getItem(DRAFT)).toBe('{}');
 	});
 });

@@ -2,7 +2,7 @@
 	import { base } from '$app/paths';
 	import { user, ready, isVolunteer, isAdvocate } from '$lib/session';
 	import { loginHref } from '$lib/login';
-	import { sessionChanged, watchSession } from '$lib/signOut';
+	import { finishSignOut, sessionChanged, watchSession } from '$lib/signOut';
 	import { keepDraftsOf } from '$lib/submitDraft';
 	import { fade } from '$lib/motion';
 	import AccountMenu from '$lib/AccountMenu.svelte';
@@ -33,7 +33,11 @@
 	$effect(() => {
 		if (currentUser.authenticated) keepDraftsOf(currentUser.id);
 	});
-	onMount(() => watchSession(() => currentUser, () => location.reload()));
+	onMount(() => {
+		// A failed session check says nothing about a sign-out.
+		if (!data.error) finishSignOut(currentUser);
+		return watchSession(() => currentUser, () => location.reload());
+	});
 
 	// --- Mobile nav drawer (below 768px) ----------------------------------
 	let drawerOpen = $state(false);
