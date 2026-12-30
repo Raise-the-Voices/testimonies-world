@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { createPerson, getPerson, getPersons, updatePerson, updateReport } from '$lib/api';
 	import { CATEGORIES_FAILED, loadCategories } from '$lib/categories';
-	import { createOnce } from '$lib/createOnce';
+	import { createOnce, sameBody } from '$lib/createOnce';
 	import FailedLinks from '$lib/FailedLinks.svelte';
 	import { describeFailure, invalidForm, type FormFailure } from '$lib/formError';
 	import FormErrorBanner from '$lib/FormErrorBanner.svelte';
@@ -30,12 +30,15 @@
 		reportProblems,
 		restoreReport,
 		rowFieldKeys,
+		saveSources,
+		storedSources,
 		type FailedLink,
 	} from '$lib/reportForm';
 	import { isAdvocate, isVolunteer, user } from '$lib/session';
 	import { clearDraft, draftPayload, formatDraftAge, loadDraft, saveDraft } from '$lib/submitDraft';
+	import { sessionChanged } from '$lib/signOut';
 	import { showToast } from '$lib/toast';
-	import type { Person, PersonCategory } from '$lib/types';
+	import type { Person, PersonCategory, Report } from '$lib/types';
 	import { warnBeforeLeaving } from '$lib/unsavedChanges';
 	import type { PageData } from './$types';
 
@@ -44,7 +47,7 @@
 	let currentUser = $derived(data.user ?? $user);
 	let allowed = $derived(isVolunteer(currentUser));
 	let advocate = $derived(isAdvocate(currentUser));
-	let draftKey = $derived(allowed ? (currentUser.username ?? '') : '');
+	let draftKey = $derived(allowed ? currentUser.id : undefined);
 
 	let person = $state(emptyPerson());
 	let portrait = $state<Portrait>({ file: null, removed: false });
@@ -73,7 +76,7 @@
 	let draftSavedAt = $state<string | null>(null);
 	let draftBlocked = $state(false);
 	let restored = $state(false);
-	let restoredFor = '';
+	let restoredFor: number | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const current = () => JSON.stringify([person, report]);
@@ -98,7 +101,7 @@
 		const now = current();
 		const payload = draftPayload($state.snapshot(person), $state.snapshot(report));
 		clearTimeout(timer);
-		if (!draftKey || saved || now === blank || now === start) return;
+		if (!draftKey || $sessionChanged || saved || now === blank || now === start) return;
 		restored = false;
 		timer = setTimeout(() => {
 			draftBlocked = !saveDraft(draftKey, payload);
@@ -131,7 +134,7 @@
 
 	// --- Submit ----------------------------------------------------------
 
-	type SavedCase = Person & { report_id?: number | null };
+	type SavedCase = Person & { report_id?: number | null; report?: Report };
 	type CaseBody = { fields: Record<string, unknown>; report: Record<string, unknown>; photo: File | null };
 
 	function sendCase({ fields, report, photo }: CaseBody): Promise<SavedCase> {
@@ -150,15 +153,23 @@
 		for (const row of results.filter((r) => r.name === fields.name)) {
 			const found = await getPerson(row.id);
 			const same = found.reports?.find((r) => r.narrative === report.narrative);
-			if (same) return { ...found, report_id: same.id };
+			if (same) return { ...found, report_id: same.id, report: same };
 		}
 		return undefined;
 	}
 
-	const caseOnce = createOnce(sendCase, findCase, async (found, { fields, report }) => {
-		await updatePerson(found.id, fields);
-		const { sources: _sources, ...values } = report;
-		if (found.report_id) await updateReport(found.report_id, values);
+	const caseOnce = createOnce(sendCase, findCase, async (found, { fields, report: text, photo }, sent) => {
+		const newPhoto = !sent || !sameBody(photo, sent.photo);
+		await updatePerson(found.id, newPhoto && !photo ? { ...fields, profile_image: null } : fields);
+		if (newPhoto && photo) {
+			const body = new FormData();
+			body.append('profile_image', photo);
+			await updatePerson(found.id, body);
+		}
+		if (!found.report) return;
+		const { sources: _sources, ...values } = text;
+		await updateReport(found.report.id, values);
+		await saveSources(found.report.id, report.sources, storedSources(found.report));
 	});
 
 	async function submit() {
@@ -213,7 +224,7 @@
 
 <div>
 	{#if !allowed}
-		<LoginRequired message="You must be logged in as a volunteer to submit cases." next="/submit" />
+		<LoginRequired message="You must be logged in as a volunteer to submit cases." />
 	{:else if saved}
 		<h1>Submit a case</h1>
 		{#if failedLinks.length > 0}

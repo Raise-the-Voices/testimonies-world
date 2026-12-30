@@ -27,6 +27,7 @@
 	} from '$lib/testimonials';
 	import { showToast } from '$lib/toast';
 	import type { User } from '$lib/types';
+	import { trackUnsaved } from '$lib/unsavedChanges';
 
 	interface Props {
 		testimonial: Testimonial;
@@ -46,6 +47,7 @@
 	let failure = $state<FormFailure | null>(null);
 	let rejecting = $state(false);
 	let notes = $state('');
+	trackUnsaved(() => rejecting && notes.trim() !== '');
 
 	const labels: Record<Transition, string> = $derived({
 		submit: testimonial.status === 'rejected' ? 'Submit for review again' : 'Submit for review',

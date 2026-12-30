@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { addLinks, type FailedLink } from '$lib/reportForm';
+	import { trackUnsaved } from '$lib/unsavedChanges';
 
 	interface Props {
 		saved: { person: number; report: number };
@@ -18,6 +19,8 @@
 	let trying = $state(false);
 	let box: HTMLElement | null = $state(null);
 	$effect(() => box?.focus());
+
+	trackUnsaved(() => failed.length > 0);
 
 	async function retry() {
 		trying = true;

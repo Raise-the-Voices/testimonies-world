@@ -1,13 +1,13 @@
 /**
  * The unfinished /submit form, kept in this browser so a closed tab or a crash
- * loses nothing. One draft per account, dropped after a week, on submit and on
- * sign-out. It never holds private answers: other people may use the computer.
+ * loses nothing. One draft per user id, dropped after a week, on submit, on
+ * sign-out and when someone else signs in. An expired session keeps it. It never holds private answers: other people may use the computer.
  */
 import { PRIVATE_PERSON_FIELDS, type PersonForm } from './personForm';
 import { publicReportPart, type ReportForm } from './reportForm';
 
 /** Raise it when the stored shape changes; older drafts are then dropped. */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const STORAGE_PREFIX = 'submit_form_draft_';
 const TTL_DAYS = 7;
 
@@ -20,15 +20,14 @@ export function draftPayload(person: PersonForm, report: ReportForm): Record<str
 
 export interface SubmitDraft {
 	schemaVersion: number;
-	/** Stable per-user identifier — used as the localStorage key
-	 *  suffix so drafts are isolated per user even on shared browsers. */
-	username: string;
+	/** Also the end of the storage key. */
+	userId: number;
 	savedAt: string; // ISO 8601
 	payload: Record<string, unknown>;
 }
 
-function keyFor(username: string): string {
-	return `${STORAGE_PREFIX}${username}`;
+function keyFor(userId: number): string {
+	return `${STORAGE_PREFIX}${userId}`;
 }
 
 function isBrowser(): boolean {
@@ -40,11 +39,11 @@ function isBrowser(): boolean {
  * if it's older than TTL, if the payload is corrupt, or if the
  * schema version has changed.
  */
-export function loadDraft(username: string): SubmitDraft | null {
-	if (!isBrowser() || !username) return null;
+export function loadDraft(userId: number | undefined): SubmitDraft | null {
+	if (!isBrowser() || !userId) return null;
 	let raw: string | null;
 	try {
-		raw = window.localStorage.getItem(keyFor(username));
+		raw = window.localStorage.getItem(keyFor(userId));
 	} catch {
 		return null;
 	}
@@ -55,7 +54,7 @@ export function loadDraft(username: string): SubmitDraft | null {
 		parsed = JSON.parse(raw) as SubmitDraft;
 	} catch {
 		// Corrupt payload — drop it.
-		clearDraft(username);
+		clearDraft(userId);
 		return null;
 	}
 
@@ -63,18 +62,18 @@ export function loadDraft(username: string): SubmitDraft | null {
 		// Schema bump: drop the stale payload rather than try to
 		// migrate it. A wrong-shape draft restored into a changed
 		// form is a worse user experience than no draft at all.
-		clearDraft(username);
+		clearDraft(userId);
 		return null;
 	}
 
 	if (!parsed.savedAt || typeof parsed.savedAt !== 'string') {
-		clearDraft(username);
+		clearDraft(userId);
 		return null;
 	}
 
 	const ageMs = Date.now() - new Date(parsed.savedAt).getTime();
 	if (Number.isNaN(ageMs) || ageMs > TTL_DAYS * 24 * 60 * 60 * 1000) {
-		clearDraft(username);
+		clearDraft(userId);
 		return null;
 	}
 
@@ -82,26 +81,26 @@ export function loadDraft(username: string): SubmitDraft | null {
 }
 
 /** Store the draft. False when the browser refuses (private mode, full disk). */
-export function saveDraft(username: string, payload: Record<string, unknown>): boolean {
-	if (!isBrowser() || !username) return false;
+export function saveDraft(userId: number | undefined, payload: Record<string, unknown>): boolean {
+	if (!isBrowser() || !userId) return false;
 	const draft: SubmitDraft = {
 		schemaVersion: SCHEMA_VERSION,
-		username,
+		userId,
 		savedAt: new Date().toISOString(),
 		payload,
 	};
 	try {
-		window.localStorage.setItem(keyFor(username), JSON.stringify(draft));
+		window.localStorage.setItem(keyFor(userId), JSON.stringify(draft));
 		return true;
 	} catch {
 		return false;
 	}
 }
 
-export function clearDraft(username: string): void {
-	if (!isBrowser() || !username) return;
+export function clearDraft(userId: number | undefined): void {
+	if (!isBrowser() || !userId) return;
 	try {
-		window.localStorage.removeItem(keyFor(username));
+		window.localStorage.removeItem(keyFor(userId));
 	} catch {
 		// Storage is blocked, so there is nothing saved either.
 	}
@@ -113,6 +112,18 @@ export function clearAllDrafts(): void {
 	try {
 		for (const key of Object.keys(window.localStorage)) {
 			if (key.startsWith(STORAGE_PREFIX)) window.localStorage.removeItem(key);
+		}
+	} catch {
+		// Storage is blocked, so there is nothing saved either.
+	}
+}
+
+/** Someone is signed in: remove the drafts of everybody else. */
+export function keepDraftsOf(userId: number | undefined): void {
+	if (!isBrowser() || !userId) return;
+	try {
+		for (const key of Object.keys(window.localStorage)) {
+			if (key.startsWith(STORAGE_PREFIX) && key !== keyFor(userId)) window.localStorage.removeItem(key);
 		}
 	} catch {
 		// Storage is blocked, so there is nothing saved either.

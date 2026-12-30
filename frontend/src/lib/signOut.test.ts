@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { get } from 'svelte/store';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 
 vi.mock('$lib/api', () => ({ getSession: vi.fn() }));
 
 import { getSession } from '$lib/api';
 import AccountMenu from './AccountMenu.svelte';
-import { watchSession } from './signOut';
+import { sessionChanged, watchSession } from './signOut';
+import UnsavedText from '../test-stubs/UnsavedText.svelte';
 import type { User } from './types';
 
-const DRAFT = 'submit_form_draft_ada';
-const ada: User = { authenticated: true, username: 'ada' };
+const DRAFT = 'submit_form_draft_1';
+const ada: User = { authenticated: true, id: 1, username: 'ada' };
 let stop = () => {};
 
 beforeEach(() => {
@@ -23,6 +25,7 @@ afterEach(() => {
 	stop();
 	cleanup();
 	localStorage.clear();
+	sessionChanged.set(null);
 });
 
 function watch(user: User) {
@@ -73,12 +76,43 @@ describe('watchSession', () => {
 		expect(visitor).not.toHaveBeenCalled();
 	});
 
-	it('follows a sign-out in another tab', async () => {
+	it('takes the private page away when the session has ended, but not the draft', async () => {
 		vi.mocked(getSession).mockResolvedValue({ authenticated: false });
 		const reload = watch(ada);
 		await tabShownAgain();
 		expect(reload).toHaveBeenCalledOnce();
-		expect(localStorage.getItem(DRAFT)).toBeNull();
+		expect(localStorage.getItem(DRAFT)).not.toBeNull();
+	});
+
+	it('neither reloads nor drops anything while a form has unsaved text', async () => {
+		vi.mocked(getSession).mockResolvedValue({ authenticated: false });
+		let dirty = true;
+		render(UnsavedText, { props: { isDirty: () => dirty } });
+		const reload = watch(ada);
+		await tabShownAgain();
+		restoredFromBack();
+		await new Promise((r) => setTimeout(r));
+		expect(reload).not.toHaveBeenCalled();
+		expect(get(sessionChanged)).toEqual({ authenticated: false });
+		expect(localStorage.getItem(DRAFT)).not.toBeNull();
+
+		vi.mocked(getSession).mockResolvedValue(ada);
+		await tabShownAgain();
+		expect(get(sessionChanged)).toBeNull();
+
+		vi.mocked(getSession).mockResolvedValue({ authenticated: false });
+		dirty = false;
+		await tabShownAgain();
+		expect(reload).toHaveBeenCalledOnce();
+	});
+
+	it('removes the drafts of the first user when someone else signs in', async () => {
+		vi.mocked(getSession).mockResolvedValue({ authenticated: true, id: 2, username: 'grace' });
+		localStorage.setItem('submit_form_draft_2', '{}');
+		const reload = watch(ada);
+		await tabShownAgain();
+		expect(reload).toHaveBeenCalledOnce();
+		expect(Object.keys(localStorage)).toEqual(['submit_form_draft_2']);
 	});
 
 	it('keeps the page and the drafts when the session is still there or the network is not', async () => {

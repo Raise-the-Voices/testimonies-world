@@ -1,10 +1,19 @@
 /**
- * Signing out: what this browser keeps about the person goes away with the
- * session, and private pages do not come back.
+ * The end of a session: private pages go away, and what this browser keeps
+ * about a person goes with the sign-out or with the next user. A session that
+ * only expired takes nothing that was typed.
  */
+import { writable } from 'svelte/store';
 import { getSession } from './api';
-import { clearAllDrafts } from './submitDraft';
+import { clearAllDrafts, keepDraftsOf } from './submitDraft';
 import type { User } from './types';
+import { hasUnsavedChanges } from './unsavedChanges';
+
+/**
+ * Set while a page with unsaved text stays open although its session is gone:
+ * the user who is signed in now, or a visitor. Drafts are not written then.
+ */
+export const sessionChanged = writable<User | null>(null);
 
 /** `submit` handler of the sign-out form: Django needs its CSRF token. */
 export function prepareSignOut(event: Event): void {
@@ -15,15 +24,13 @@ export function prepareSignOut(event: Event): void {
 }
 
 /**
- * Notice a sign-out that happened elsewhere: in another tab, or on a page the
- * browser restores with Back. `current` gives the user the page was drawn for;
- * `reload` draws it again without the private data.
+ * Notice a session that ended elsewhere: in another tab, by expiry, or on a
+ * page the browser restores with Back. `current` gives the user the page was
+ * drawn for; `reload` draws it again without the private data. Unsaved text is
+ * never reloaded away: `sessionChanged` then says what happened.
  */
 export function watchSession(current: () => User, reload: () => void): () => void {
-	const onPageShow = (event: PageTransitionEvent) => {
-		if (event.persisted && current().authenticated) reload();
-	};
-	const onVisible = async () => {
+	const check = async () => {
 		if (document.visibilityState !== 'visible' || !current().authenticated) return;
 		let now: User;
 		try {
@@ -31,14 +38,20 @@ export function watchSession(current: () => User, reload: () => void): () => voi
 		} catch {
 			return; // Offline is not signed out.
 		}
-		if (now.authenticated && now.username === current().username) return;
-		if (!now.authenticated) clearAllDrafts();
-		reload();
+		if (now.authenticated && now.username === current().username) return sessionChanged.set(null);
+		if (now.authenticated) keepDraftsOf(now.id);
+		if (hasUnsavedChanges()) sessionChanged.set(now);
+		else reload();
+	};
+	const onPageShow = (event: PageTransitionEvent) => {
+		if (!event.persisted || !current().authenticated) return;
+		if (hasUnsavedChanges()) void check();
+		else reload();
 	};
 	window.addEventListener('pageshow', onPageShow);
-	document.addEventListener('visibilitychange', onVisible);
+	document.addEventListener('visibilitychange', check);
 	return () => {
 		window.removeEventListener('pageshow', onPageShow);
-		document.removeEventListener('visibilitychange', onVisible);
+		document.removeEventListener('visibilitychange', check);
 	};
 }

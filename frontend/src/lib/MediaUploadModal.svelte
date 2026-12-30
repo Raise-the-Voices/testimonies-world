@@ -12,6 +12,7 @@
 	import { visibilitiesFor, visibilityLabels } from '$lib/labels';
 	import Modal from '$lib/Modal.svelte';
 	import type { Media, Visibility } from '$lib/types';
+	import { trackUnsaved } from '$lib/unsavedChanges';
 
 	interface Props {
 		open: boolean;
@@ -19,8 +20,6 @@
 		media?: Media | null;
 		/** The case a new link belongs to. */
 		personId?: number;
-		/** The case is known wherever this opens; accepted for older callers. */
-		hidePerson?: boolean;
 		canMarkSensitive: boolean;
 		onSaved: (m: Media) => void;
 		onClose: () => void;
@@ -51,6 +50,9 @@
 			failure = null;
 		});
 	});
+
+	const dirty = () => JSON.stringify(form) !== initial;
+	trackUnsaved(() => open && dirty());
 
 	async function save() {
 		if (saving) return;
@@ -86,7 +88,7 @@
 	{open}
 	title={media ? 'Edit media' : 'Add a link'}
 	dismissable={!saving}
-	canClose={() => JSON.stringify(form) === initial || confirm('Close and lose your changes?')}
+	canClose={() => !dirty() || confirm('Close and lose your changes?')}
 	{onClose}
 >
 	<form

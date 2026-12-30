@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { user, ready, isVolunteer, isAdvocate } from '$lib/session';
-	import { watchSession } from '$lib/signOut';
-	import { clearAllDrafts } from '$lib/submitDraft';
+	import { loginHref } from '$lib/login';
+	import { sessionChanged, watchSession } from '$lib/signOut';
+	import { keepDraftsOf } from '$lib/submitDraft';
 	import { fade } from '$lib/motion';
 	import AccountMenu from '$lib/AccountMenu.svelte';
 	import Bell from '$lib/Bell.svelte';
@@ -28,10 +29,9 @@
 		ready.set(true);
 	});
 
-	// Drafts name people in danger, so none stay on a device without a session.
-	// A failed session request (`data.error`) is not a sign-out.
+	// Drafts name people in danger: the next user finds none of someone else.
 	$effect(() => {
-		if (!data.error && !currentUser.authenticated) clearAllDrafts();
+		if (currentUser.authenticated) keepDraftsOf(currentUser.id);
 	});
 	onMount(() => watchSession(() => currentUser, () => location.reload()));
 
@@ -111,10 +111,11 @@
 	// going, so a click answers at once however slow the connection is.
 	let pathname = $derived($navigating?.to?.url.pathname ?? $page.url.pathname);
 	const isCurrent = (href: string) => pathname.startsWith(href);
-	// Logging in brings people back to the page they were reading.
-	let loginHref = $derived(
-		`${base}/accounts/google/login/?next=${encodeURIComponent($page.url.pathname + $page.url.search)}`,
-	);
+	// Logging in brings people back to the page they were reading. The case list
+	// changes the address without a navigation, so it is read again on the click.
+	const freshLogin = (e: MouseEvent) => {
+		(e.currentTarget as HTMLAnchorElement).href = loginHref(window.location);
+	};
 </script>
 
 <!-- Pages set their own <title> and description. A shared link shows the
@@ -177,7 +178,7 @@
 				<span class="nav-bell-slot"><Bell /></span>
 				<AccountMenu username={currentUser.username ?? ''} />
 			{:else}
-				<a href={loginHref} class="nav-login">Login</a>
+				<a href={loginHref($page.url)} class="nav-login" onclick={freshLogin}>Login</a>
 			{/if}
 		</div>
 	</div>
@@ -208,7 +209,7 @@
 	<ul>
 		{#each navItems as item (item.href)}{@render navLink(item, closeDrawer)}{/each}
 		{#if !currentUser.authenticated}
-			<li><a href={loginHref} onclick={closeDrawer}>Login</a></li>
+			<li><a href={loginHref($page.url)} onclick={(e) => { freshLogin(e); closeDrawer(); }}>Login</a></li>
 		{/if}
 	</ul>
 	{#if currentUser.authenticated}
@@ -221,6 +222,21 @@
 </nav>
 
 <Toast />
+
+{#if $sessionChanged}
+	<div class="session-notice" role="alert">
+		<div class="container-app">
+			{#if $sessionChanged.authenticated}
+				<strong dir="auto">{$sessionChanged.username}</strong> is signed in on this browser now. What you
+				wrote is still on this page, but it would be saved under that account.
+			{:else}
+				You have been signed out. What you wrote is still on this page.
+				<a href={loginHref($page.url)} target="_blank" rel="noopener" onclick={freshLogin}>Log in again in a new tab</a>,
+				then come back to this tab and save.
+			{/if}
+		</div>
+	</div>
+{/if}
 
 <main id="main-content" class="page" tabindex="-1">
 	<div class="container-app">
@@ -457,6 +473,21 @@
 		.logo {
 			font-size: 1rem;
 		}
+	}
+
+	/* Stays in sight: the person may be half way down a long form. */
+	.session-notice {
+		position: sticky;
+		top: 0;
+		z-index: 50;
+		padding-block: 0.9rem;
+		background: var(--color-warn-bg);
+		color: var(--color-warn-text);
+		border-bottom: 1px solid currentColor;
+	}
+	.session-notice a {
+		color: inherit;
+		font-weight: 700;
 	}
 
 	main.page {
