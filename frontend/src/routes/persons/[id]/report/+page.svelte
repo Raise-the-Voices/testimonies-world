@@ -56,28 +56,30 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<header class="form-header">
-	<a class="back-link" href="{base}/persons/{personId}">← Back to the case</a>
-	<h1>{title}{#if person}: <bdi>{person.name}</bdi>{/if}</h1>
-</header>
-
 {#if !allowed}
 	<LoginRequired message="You must be logged in as a volunteer to add reports." next="/persons/{personId}/report" />
-{:else if loadError}
-	<ErrorCard title="The case could not be opened" message={loadError} retry={() => load(personId)} headingLevel={2} />
-{:else if person}
-	<div class="form-narrow">
-		{#key `${person.id}/${reportId}`}
-			<ReportForm
-				{person}
-				{reportId}
-				canMarkSensitive={isAdvocate(currentUser)}
-				bind:dirty
-				onSuccess={done}
-				onCancel={() => goto(`${base}/persons/${personId}`)}
-			/>
-		{/key}
-	</div>
 {:else}
-	<div role="status" aria-label="Loading the case"><Skeleton variant="card" /></div>
+	<header class="form-header">
+		<a class="back-link" href="{base}/persons/{personId}">← Back to the case</a>
+		<h1>{title}{#if person}: <bdi>{person.name}</bdi>{/if}</h1>
+	</header>
+
+	{#if loadError}
+		<ErrorCard title="The case could not be opened" message={loadError} retry={() => load(personId)} headingLevel={2} />
+	{:else if person}
+		<div class="form-narrow">
+			{#key `${person.id}/${reportId}`}
+				<ReportForm
+					{person}
+					{reportId}
+					canMarkSensitive={isAdvocate(currentUser)}
+					bind:dirty
+					onSuccess={done}
+					onCancel={() => goto(`${base}/persons/${personId}`)}
+				/>
+			{/key}
+		</div>
+	{:else}
+		<div role="status" aria-label="Loading the case"><Skeleton variant="card" /></div>
+	{/if}
 {/if}

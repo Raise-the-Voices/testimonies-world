@@ -143,80 +143,82 @@
 </svelte:head>
 
 <div class="form-narrow">
-	<header class="form-header">
-		<a class="back-link" href="{base}/casework">← Back to casework</a>
-		<h1>{title}</h1>
-	</header>
-
 	{#if !allowed}
 		<LoginRequired message="You must be logged in as an advocate to work on casework records." next="/casework" />
-	{:else if stage === 'loading'}
-		<div role="status" aria-label="Loading the record"><Skeleton variant="card" /></div>
-	{:else if stage === 'failed'}
-		<ErrorCard title="The record could not be opened" message={loadError} retry={() => load(recordId)} headingLevel={2} />
 	{:else}
-		<form bind:this={formEl} onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
-			<section class="form-section" aria-labelledby="sec-action">
-				<h2 id="sec-action" class="form-section-title">The action</h2>
-				<p class="form-section-desc">
-					<span class="private-mark"><Icon name="lock" size={15} /></span>
-					Only advocates and admins can read casework.
-				</p>
-				<div class="form-grid">
-					<FormField id="action_type" label="Type of action" error={errors.action_type}>
-						{#snippet children(a)}
-							<select {...a} bind:value={form.action_type}>
-								{#each Object.entries(caseworkActionLabels) as [value, label] (value)}<option {value}>{label}</option>{/each}
-							</select>
-						{/snippet}
-					</FormField>
-					<FormField id="date" label="Date" required error={errors.date}>
-						{#snippet children(a)}<input {...a} type="date" bind:value={form.date} />{/snippet}
-					</FormField>
-					<FormField id="status" label="Status" error={errors.status}>
-						{#snippet children(a)}
-							<select {...a} bind:value={form.status}>
-								{#each Object.entries(caseworkStatusLabels) as [value, label] (value)}<option {value}>{label}</option>{/each}
-							</select>
-						{/snippet}
-					</FormField>
-				</div>
-				<PersonMultiPicker
-					label="Cases this is about"
-					inputId="casework-persons"
-					value={form.persons}
-					onChange={(ids) => (form.persons = ids)}
-					error={errors.persons}
-				/>
-			</section>
+		<header class="form-header">
+			<a class="back-link" href="{base}/casework">← Back to casework</a>
+			<h1>{title}</h1>
+		</header>
 
-			<section class="form-section" aria-labelledby="sec-text">
-				<h2 id="sec-text" class="form-section-title">What happened</h2>
-				<div class="field-stack">
-					<FormField
-						id="description"
-						label="Description"
-						required
-						error={errors.description}
-						help="What was done, with whom, and the result."
-						count={{ used: form.description.length, max: MAX }}
-					>
-						{#snippet children(a)}<textarea {...a} rows="5" bind:value={form.description} dir="auto"></textarea>{/snippet}
-					</FormField>
-					<FormField id="next_steps" label="Next steps" error={errors.next_steps} count={{ used: form.next_steps.length, max: MAX }}>
-						{#snippet children(a)}<textarea {...a} rows="4" bind:value={form.next_steps} dir="auto"></textarea>{/snippet}
-					</FormField>
-					<FormField id="notes" label="Internal notes" error={errors.notes} count={{ used: form.notes.length, max: MAX }}>
-						{#snippet children(a)}<textarea {...a} rows="4" bind:value={form.notes} dir="auto"></textarea>{/snippet}
-					</FormField>
-				</div>
-			</section>
+		{#if stage === 'loading'}
+			<div role="status" aria-label="Loading the record"><Skeleton variant="card" /></div>
+		{:else if stage === 'failed'}
+			<ErrorCard title="The record could not be opened" message={loadError} retry={() => load(recordId)} headingLevel={2} />
+		{:else}
+			<form bind:this={formEl} onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
+				<section class="form-section" aria-labelledby="sec-action">
+					<h2 id="sec-action" class="form-section-title">The action</h2>
+					<p class="form-section-desc">
+						<span class="private-mark"><Icon name="lock" size={15} /></span>
+						Only advocates and admins can read casework.
+					</p>
+					<div class="form-grid">
+						<FormField id="action_type" label="Type of action" error={errors.action_type}>
+							{#snippet children(a)}
+								<select {...a} bind:value={form.action_type}>
+									{#each Object.entries(caseworkActionLabels) as [value, label] (value)}<option {value}>{label}</option>{/each}
+								</select>
+							{/snippet}
+						</FormField>
+						<FormField id="date" label="Date" required error={errors.date}>
+							{#snippet children(a)}<input {...a} type="date" bind:value={form.date} />{/snippet}
+						</FormField>
+						<FormField id="status" label="Status" error={errors.status}>
+							{#snippet children(a)}
+								<select {...a} bind:value={form.status}>
+									{#each Object.entries(caseworkStatusLabels) as [value, label] (value)}<option {value}>{label}</option>{/each}
+								</select>
+							{/snippet}
+						</FormField>
+					</div>
+					<PersonMultiPicker
+						label="Cases this is about"
+						inputId="casework-persons"
+						value={form.persons}
+						onChange={(ids) => (form.persons = ids)}
+						error={errors.persons}
+					/>
+				</section>
 
-			<FormErrorBanner {failure} shownFields={FIELDS} />
-			<div class="form-actions">
-				<button type="submit" class="btn" disabled={saving}>{saving ? 'Saving…' : recordId === null ? 'Add record' : 'Save changes'}</button>
-				<a href="{base}/casework" class="btn btn-secondary">Cancel</a>
-			</div>
-		</form>
+				<section class="form-section" aria-labelledby="sec-text">
+					<h2 id="sec-text" class="form-section-title">What happened</h2>
+					<div class="field-stack">
+						<FormField
+							id="description"
+							label="Description"
+							required
+							error={errors.description}
+							help="What was done, with whom, and the result."
+							count={{ used: form.description.length, max: MAX }}
+						>
+							{#snippet children(a)}<textarea {...a} rows="5" bind:value={form.description} dir="auto"></textarea>{/snippet}
+						</FormField>
+						<FormField id="next_steps" label="Next steps" error={errors.next_steps} count={{ used: form.next_steps.length, max: MAX }}>
+							{#snippet children(a)}<textarea {...a} rows="4" bind:value={form.next_steps} dir="auto"></textarea>{/snippet}
+						</FormField>
+						<FormField id="notes" label="Internal notes" error={errors.notes} count={{ used: form.notes.length, max: MAX }}>
+							{#snippet children(a)}<textarea {...a} rows="4" bind:value={form.notes} dir="auto"></textarea>{/snippet}
+						</FormField>
+					</div>
+				</section>
+
+				<FormErrorBanner {failure} shownFields={FIELDS} />
+				<div class="form-actions">
+					<button type="submit" class="btn" disabled={saving}>{saving ? 'Saving…' : recordId === null ? 'Add record' : 'Save changes'}</button>
+					<a href="{base}/casework" class="btn btn-secondary">Cancel</a>
+				</div>
+			</form>
+		{/if}
 	{/if}
 </div>

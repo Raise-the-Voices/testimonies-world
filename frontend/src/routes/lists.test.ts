@@ -94,9 +94,10 @@ it('the watchdog counts from the last report, not from the last known date', () 
 		error: null,
 		persons: [
 			{ ...person, id: 1, name: 'A', days_since_last_report: null },
+			{ ...person, id: 3, name: 'C', days_since_last_report: null, report_count: 1 },
 			{ ...person, id: 2, name: 'B', days_since_last_report: 31 },
 		],
 	});
 	const cells = [...document.querySelectorAll('.cell-recency')].map((c) => c.textContent!.trim());
-	expect(cells).toEqual(['Never', '31 days ago']);
+	expect(cells).toEqual(['Never', 'Date unknown', '31 days ago']);
 });

@@ -19,26 +19,28 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<header class="form-header">
-	<a href={back} class="back-link">← Back to the testimonial</a>
-	<h1>Edit testimonial</h1>
-</header>
-
 {#if !isVolunteer(currentUser)}
 	<LoginRequired
 		message="You must be logged in as a volunteer to edit a testimonial."
 		next="/testimonials/{page.params.id}/edit"
 	/>
-{:else if !testimonial}
-	<ErrorCard title="The testimonial could not be opened" message={data.error ?? ''} headingLevel={2} />
-{:else if !canEdit(testimonial, currentUser)}
-	<p class="notice-warning">
-		{testimonial.status === 'under_review'
-			? 'This testimonial is being reviewed, so it cannot be changed now. Ask an advocate if something must be corrected.'
-			: 'You cannot change this testimonial. Ask an advocate if something must be corrected.'}
-	</p>
 {:else}
-	{#key testimonial.id}
-		<TestimonialForm {testimonial} canNameSource={isAdvocate(currentUser)} />
-	{/key}
+	<header class="form-header">
+		<a href={back} class="back-link">← Back to the testimonial</a>
+		<h1>Edit testimonial</h1>
+	</header>
+
+	{#if !testimonial}
+		<ErrorCard title="The testimonial could not be opened" message={data.error ?? ''} headingLevel={2} />
+	{:else if !canEdit(testimonial, currentUser)}
+		<p class="notice-warning">
+			{testimonial.status === 'under_review'
+				? 'This testimonial is being reviewed, so it cannot be changed now. Ask an advocate if something must be corrected.'
+				: 'You cannot change this testimonial. Ask an advocate if something must be corrected.'}
+		</p>
+	{:else}
+		{#key testimonial.id}
+			<TestimonialForm {testimonial} canNameSource={isAdvocate(currentUser)} />
+		{/key}
+	{/if}
 {/if}

@@ -6,12 +6,13 @@
 	import { medicalStatusLabels } from '$lib/labels';
 	import { reveal } from '$lib/motion';
 	import StatusBadge from '$lib/StatusBadge.svelte';
+	import type { Person } from '$lib/types';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	function lastReport(days: number | null | undefined): { text: string; tone: string } {
-		if (days == null) return { text: 'Never', tone: 'never' };
+	function lastReport({ days_since_last_report: days, report_count }: Person): { text: string; tone: string } {
+		if (days == null) return { text: report_count ? 'Date unknown' : 'Never', tone: 'never' };
 		const text = days === 0 ? 'Today' : `${days} ${days === 1 ? 'day' : 'days'} ago`;
 		return { text, tone: days >= 90 ? 'urgent' : days >= 30 ? 'stale' : 'fresh' };
 	}
@@ -44,7 +45,7 @@
 		<p class="card-legend">
 			<span class="legend-item"><span class="legend-dot legend-dot-stale" aria-hidden="true"></span> 30 to 89 days</span>
 			<span class="legend-item"
-				><span class="legend-dot legend-dot-urgent" aria-hidden="true"></span> 90 days or more, or never</span
+				><span class="legend-dot legend-dot-urgent" aria-hidden="true"></span> 90 days or more, never or unknown</span
 			>
 		</p>
 	</div>
@@ -62,7 +63,7 @@
 			</thead>
 			<tbody>
 				{#each data.persons as person (person.id)}
-					{@const last = lastReport(person.days_since_last_report)}
+					{@const last = lastReport(person)}
 					<tr>
 						<td data-label="Name">
 							<a class="person-link" href="{base}/persons/{person.id}"><bdi>{person.name}</bdi></a>

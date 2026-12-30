@@ -213,7 +213,6 @@
 
 <div>
 	{#if !allowed}
-		<h1>Submit a case</h1>
 		<LoginRequired message="You must be logged in as a volunteer to submit cases." next="/submit" />
 	{:else if saved}
 		<h1>Submit a case</h1>

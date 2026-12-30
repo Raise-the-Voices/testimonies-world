@@ -124,63 +124,65 @@
 </svelte:head>
 
 <div class="form-narrow">
-	<header class="form-header">
-		<a class="back-link" href="{base}/contacts">← Back to contacts</a>
-		<h1>{title}</h1>
-	</header>
-
 	{#if !allowed}
 		<LoginRequired message="You must be logged in as an advocate to work on contacts." next="/contacts" />
-	{:else if stage === 'loading'}
-		<div role="status" aria-label="Loading the contact"><Skeleton variant="card" /></div>
-	{:else if stage === 'failed'}
-		<ErrorCard title="The contact could not be opened" message={loadError} retry={() => load(contactId)} headingLevel={2} />
 	{:else}
-		<form bind:this={formEl} onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
-			<p class="form-intro">
-				<span class="private-mark"><Icon name="lock" size={15} /></span>
-				Only advocates and admins can read contacts.
-			</p>
-			<div class="form-grid">
-				<FormField id="contact-name" label="Name" required error={errors.name}>
-					{#snippet children(a)}<input {...a} bind:value={form.name} maxlength="255" autocomplete="off" dir="auto" />{/snippet}
-				</FormField>
-				<FormField id="contact-role" label="Role" error={errors.role}>
-					{#snippet children(a)}
-						<select {...a} bind:value={form.role}>
-							{#each Object.entries(contactRoleLabels) as [value, label] (value)}<option {value}>{label}</option>{/each}
-						</select>
-					{/snippet}
-				</FormField>
-				<FormField id="contact-email" label="Email" error={errors.email}>
-					{#snippet children(a)}<input {...a} type="email" bind:value={form.email} maxlength="254" autocomplete="off" />{/snippet}
-				</FormField>
-				<FormField id="contact-phone" label="Phone" error={errors.phone}>
-					{#snippet children(a)}<input {...a} type="tel" bind:value={form.phone} maxlength="50" autocomplete="off" dir="ltr" />{/snippet}
-				</FormField>
-				<FormField id="contact-signal" label="Signal" error={errors.signal} help="A number or a user name.">
-					{#snippet children(a)}<input {...a} bind:value={form.signal} maxlength="50" autocomplete="off" dir="ltr" />{/snippet}
-				</FormField>
-				<FormField id="contact-whatsapp" label="WhatsApp" error={errors.whatsapp}>
-					{#snippet children(a)}<input {...a} type="tel" bind:value={form.whatsapp} maxlength="50" autocomplete="off" dir="ltr" />{/snippet}
-				</FormField>
-				<FormField
-					id="contact-notes"
-					label="Notes"
-					full
-					error={errors.notes}
-					help="How this person is connected to the cases."
-					count={{ used: form.notes.length, max: MAX_NOTES }}
-				>
-					{#snippet children(a)}<textarea {...a} rows="4" bind:value={form.notes} dir="auto"></textarea>{/snippet}
-				</FormField>
-			</div>
+		<header class="form-header">
+			<a class="back-link" href="{base}/contacts">← Back to contacts</a>
+			<h1>{title}</h1>
+		</header>
 
-			<FormErrorBanner {failure} shownFields={[...FIELDS]} />
-			<div class="form-actions">
-				<button type="submit" class="btn" disabled={saving}>{saving ? 'Saving…' : contactId === null ? 'Add contact' : 'Save changes'}</button>
-				<a class="btn btn-secondary" href="{base}/contacts">Cancel</a>
-			</div>
-		</form>
+		{#if stage === 'loading'}
+			<div role="status" aria-label="Loading the contact"><Skeleton variant="card" /></div>
+		{:else if stage === 'failed'}
+			<ErrorCard title="The contact could not be opened" message={loadError} retry={() => load(contactId)} headingLevel={2} />
+		{:else}
+			<form bind:this={formEl} onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
+				<p class="form-intro">
+					<span class="private-mark"><Icon name="lock" size={15} /></span>
+					Only advocates and admins can read contacts.
+				</p>
+				<div class="form-grid">
+					<FormField id="contact-name" label="Name" required error={errors.name}>
+						{#snippet children(a)}<input {...a} bind:value={form.name} maxlength="255" autocomplete="off" dir="auto" />{/snippet}
+					</FormField>
+					<FormField id="contact-role" label="Role" error={errors.role}>
+						{#snippet children(a)}
+							<select {...a} bind:value={form.role}>
+								{#each Object.entries(contactRoleLabels) as [value, label] (value)}<option {value}>{label}</option>{/each}
+							</select>
+						{/snippet}
+					</FormField>
+					<FormField id="contact-email" label="Email" error={errors.email}>
+						{#snippet children(a)}<input {...a} type="email" bind:value={form.email} maxlength="254" autocomplete="off" />{/snippet}
+					</FormField>
+					<FormField id="contact-phone" label="Phone" error={errors.phone}>
+						{#snippet children(a)}<input {...a} type="tel" bind:value={form.phone} maxlength="50" autocomplete="off" dir="ltr" />{/snippet}
+					</FormField>
+					<FormField id="contact-signal" label="Signal" error={errors.signal} help="A number or a user name.">
+						{#snippet children(a)}<input {...a} bind:value={form.signal} maxlength="50" autocomplete="off" dir="ltr" />{/snippet}
+					</FormField>
+					<FormField id="contact-whatsapp" label="WhatsApp" error={errors.whatsapp}>
+						{#snippet children(a)}<input {...a} type="tel" bind:value={form.whatsapp} maxlength="50" autocomplete="off" dir="ltr" />{/snippet}
+					</FormField>
+					<FormField
+						id="contact-notes"
+						label="Notes"
+						full
+						error={errors.notes}
+						help="How this person is connected to the cases."
+						count={{ used: form.notes.length, max: MAX_NOTES }}
+					>
+						{#snippet children(a)}<textarea {...a} rows="4" bind:value={form.notes} dir="auto"></textarea>{/snippet}
+					</FormField>
+				</div>
+
+				<FormErrorBanner {failure} shownFields={[...FIELDS]} />
+				<div class="form-actions">
+					<button type="submit" class="btn" disabled={saving}>{saving ? 'Saving…' : contactId === null ? 'Add contact' : 'Save changes'}</button>
+					<a class="btn btn-secondary" href="{base}/contacts">Cancel</a>
+				</div>
+			</form>
+		{/if}
 	{/if}
 </div>

@@ -68,16 +68,16 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<header class="page-header">
-	<h1>Notifications</h1>
-	{#if hasUnread}
-		<button type="button" class="btn btn-secondary" disabled={marking} onclick={readAll}>Mark all as read</button>
-	{/if}
-</header>
-
 {#if !(data.user ?? $user).authenticated}
 	<LoginRequired message="Log in to see your notifications." next="/notifications" />
 {:else}
+	<header class="page-header">
+		<h1>Notifications</h1>
+		{#if hasUnread}
+			<button type="button" class="btn btn-secondary" disabled={marking} onclick={readAll}>Mark all as read</button>
+		{/if}
+	</header>
+
 	<div class="text-tabs" role="group" aria-label="Show">
 		<button type="button" aria-pressed={!unreadOnly} onclick={() => setFilters({ show: '' })}>All</button>
 		<button type="button" aria-pressed={unreadOnly} onclick={() => setFilters({ show: 'unread' })}>Unread</button>

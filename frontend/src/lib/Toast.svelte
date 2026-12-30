@@ -42,7 +42,7 @@
 
 	.toast-main {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		gap: 0.85rem;
 		padding: 0.85rem 1rem;
 	}

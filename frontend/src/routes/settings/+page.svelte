@@ -58,49 +58,51 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<header class="page-header">
-	<h1>Notification settings</h1>
-</header>
-
 {#if !signedIn}
 	<LoginRequired message="Log in to change your settings." next="/settings" />
-{:else if loadError}
-	<ErrorCard title="Your settings could not be loaded" message={loadError} retry={load} headingLevel={2} />
-{:else if !saved}
-	<div role="status" aria-label="Loading your settings"><Skeleton variant="card" /></div>
 {:else}
-	<form
-		class="prefs"
-		onsubmit={(e) => {
-			e.preventDefault();
-			save();
-		}}
-	>
-		<label class="pref">
-			<input type="checkbox" bind:checked={prefs.notify_email} aria-describedby="help-email" />
-			<span>
-				Email
-				<span class="pref-help" id="help-email">
-					When a colleague adds or updates casework that concerns you, at most one email a day about the same
-					record.
-				</span>
-			</span>
-		</label>
-		<label class="pref">
-			<input type="checkbox" bind:checked={prefs.notify_inapp} aria-describedby="help-inapp" />
-			<span>
-				On this site
-				<span class="pref-help" id="help-inapp">
-					A number on the bell and an entry in your notifications. Nothing new is listed while this is off.
-				</span>
-			</span>
-		</label>
+	<header class="page-header">
+		<h1>Notification settings</h1>
+	</header>
 
-		<FormErrorBanner {failure} />
-		<div class="form-actions">
-			<button type="submit" class="btn" disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save changes'}</button>
-		</div>
-	</form>
+	{#if loadError}
+		<ErrorCard title="Your settings could not be loaded" message={loadError} retry={load} headingLevel={2} />
+	{:else if !saved}
+		<div role="status" aria-label="Loading your settings"><Skeleton variant="card" /></div>
+	{:else}
+		<form
+			class="prefs"
+			onsubmit={(e) => {
+				e.preventDefault();
+				save();
+			}}
+		>
+			<label class="pref">
+				<input type="checkbox" bind:checked={prefs.notify_email} aria-describedby="help-email" />
+				<span>
+					Email
+					<span class="pref-help" id="help-email">
+						When a colleague adds or updates casework that concerns you, at most one email a day about the same
+						record.
+					</span>
+				</span>
+			</label>
+			<label class="pref">
+				<input type="checkbox" bind:checked={prefs.notify_inapp} aria-describedby="help-inapp" />
+				<span>
+					On this site
+					<span class="pref-help" id="help-inapp">
+						A number on the bell and an entry in your notifications. Nothing new is listed while this is off.
+					</span>
+				</span>
+			</label>
+
+			<FormErrorBanner {failure} />
+			<div class="form-actions">
+				<button type="submit" class="btn" disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save changes'}</button>
+			</div>
+		</form>
+	{/if}
 {/if}
 
 <style>

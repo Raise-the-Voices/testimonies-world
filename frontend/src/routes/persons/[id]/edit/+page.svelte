@@ -131,43 +131,50 @@
 </svelte:head>
 
 <div>
-	<header class="form-header">
-		<a class="back-link" href="{base}/persons/{personId}">← Back to the case</a>
-		<h1>Edit case{#if stage === 'ready' && loaded.name}: <bdi>{loaded.name}</bdi>{/if}</h1>
-	</header>
-
 	{#if !allowed}
 		<LoginRequired message="You must be logged in as a volunteer to edit cases." next="/persons/{personId}/edit" />
-	{:else if stage === 'loading'}
-		<div class="form-narrow" role="status" aria-label="Loading the case">
-			<Skeleton variant="card" />
-			<Skeleton variant="card" />
-		</div>
-	{:else if stage === 'failed'}
-		<ErrorCard title="The case could not be opened for editing" message={loadError.message} retry={() => load(personId)} headingLevel={2} />
-		{#if loadError.signedOut}
-			<LoginRequired message="Log in to continue." next="/persons/{personId}/edit" />
-		{/if}
 	{:else}
-		<div class="form-narrow">
-			<form bind:this={formEl} onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
-				<PersonFields
-					bind:form={person}
-					bind:portrait
-					{storedPortrait}
-					errors={failure?.fieldErrors ?? {}}
-					{categories}
-					{categoriesError}
-					canPublish={isAdvocate(currentUser)}
-				/>
-				<FormErrorBanner {failure} shownFields={PERSON_FIELD_KEYS} />
-				<div class="form-actions">
-					<button type="submit" class="btn" disabled={saving}>
-						{#if saving}<span class="spinner" aria-hidden="true"></span> Saving…{:else}Save changes{/if}
-					</button>
-					<a class="btn btn-secondary" href="{base}/persons/{personId}">Cancel</a>
-				</div>
-			</form>
-		</div>
+		<header class="form-header">
+			<a class="back-link" href="{base}/persons/{personId}">← Back to the case</a>
+			<h1>Edit case{#if stage === 'ready' && loaded.name}: <bdi>{loaded.name}</bdi>{/if}</h1>
+		</header>
+
+		{#if stage === 'loading'}
+			<div class="form-narrow" role="status" aria-label="Loading the case">
+				<Skeleton variant="card" />
+				<Skeleton variant="card" />
+			</div>
+		{:else if stage === 'failed'}
+			<ErrorCard
+				title="The case could not be opened for editing"
+				message={loadError.message}
+				retry={() => load(personId)}
+				back={loadError.signedOut
+					? { href: `${base}/accounts/google/login/?next=${encodeURIComponent(page.url.pathname)}`, label: 'Log in' }
+					: undefined}
+				headingLevel={2}
+			/>
+		{:else}
+			<div class="form-narrow">
+				<form bind:this={formEl} onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
+					<PersonFields
+						bind:form={person}
+						bind:portrait
+						{storedPortrait}
+						errors={failure?.fieldErrors ?? {}}
+						{categories}
+						{categoriesError}
+						canPublish={isAdvocate(currentUser)}
+					/>
+					<FormErrorBanner {failure} shownFields={PERSON_FIELD_KEYS} />
+					<div class="form-actions">
+						<button type="submit" class="btn" disabled={saving}>
+							{#if saving}<span class="spinner" aria-hidden="true"></span> Saving…{:else}Save changes{/if}
+						</button>
+						<a class="btn btn-secondary" href="{base}/persons/{personId}">Cancel</a>
+					</div>
+				</form>
+			</div>
+		{/if}
 	{/if}
 </div>
