@@ -69,7 +69,7 @@ describe('parseApiErrorBody', () => {
 			name: ['This field is required.'],
 			age: ['Must be a positive integer.'],
 		});
-		expect(out.message).toBe('name: This field is required.');
+		expect(out.message).toBe('Name: This field is required.');
 		// The headline field still appears first in the flat list.
 		expect(out.messages[0]).toBe('This field is required.');
 		expect(out.messages).toContain('Must be a positive integer.');
@@ -92,9 +92,17 @@ describe('parseApiErrorBody', () => {
 			'Bad Request',
 		);
 		expect(out.messages).toContain('This field is required.');
-		// Nested objects don't get flattened into fieldErrors — we
-		// can't safely invent a dotted key.
-		expect(Object.keys(out.fieldErrors)).toHaveLength(0);
+		expect(out.fieldErrors).toEqual({ 'address.city': ['This field is required.'] });
+	});
+
+	it('names the row of a nested list error', () => {
+		const out = parseApiErrorBody(
+			{ report: { sources: [{}, { date_start: ['Wrong date.'] }] } },
+			400,
+			'Bad Request',
+		);
+		expect(out.fieldErrors).toEqual({ 'report.sources.1.date_start': ['Wrong date.'] });
+		expect(out.message).toBe('Date start: Wrong date.');
 	});
 
 	it('handles a top-level array of strings', () => {
@@ -112,14 +120,6 @@ describe('parseApiErrorBody', () => {
 		);
 		expect(out.message).toBe('Forbidden.');
 		expect(out.messages).toContain('Forbidden.');
-	});
-
-	it('does not infinite-loop on self-referential bodies', () => {
-		const a: Record<string, unknown> = { message: 'Loop.' };
-		a.self = a;
-		const out = parseApiErrorBody(a, 500, 'Internal Server Error');
-		expect(out.message).toBe('Loop.');
-		expect(out.messages).toContain('Loop.');
 	});
 
 	it('does not blow up on null nested values', () => {

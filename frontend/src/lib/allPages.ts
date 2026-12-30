@@ -1,5 +1,3 @@
-import type { Paginated } from './types';
-
 /**
  * Collect every row of a paginated list endpoint.
  *
@@ -12,7 +10,7 @@ import type { Paginated } from './types';
  * requests can appear on both pages, and a duplicate key breaks `{#each}`.
  */
 export async function allPages<T extends { id?: number | string }>(
-	getPage: (page: number) => Promise<Paginated<T> | T[]>,
+	getPage: (page: number) => Promise<{ results?: T[]; next?: string | null } | T[]>,
 	maxPages = Infinity,
 ): Promise<T[]> {
 	const rows = new Map<number | string | undefined, T>();

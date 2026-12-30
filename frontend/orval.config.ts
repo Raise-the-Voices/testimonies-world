@@ -1,7 +1,7 @@
 import { defineConfig } from 'orval';
 
 /**
- * Generates TypeScript types + Zod schemas from the backend's OpenAPI schema.
+ * Generates the TypeScript client and types from the backend's OpenAPI schema.
  *
  *   npm run gen:api          regenerate after backend changes (writes to src/lib/api/generated/)
  *   npm run gen:api:check    CI gate: fails if regenerated output differs from committed copy
@@ -15,10 +15,6 @@ export default defineConfig({
       target: '../openapi.yml',
     },
     output: {
-      // One file per endpoint family — keeps the generated tree
-      // tree-shakable. The mutator (`./src/lib/api/mutator.ts`) is
-      // where every generated endpoint converges for credentials,
-      // CSRF, error handling, and (eventually) Zod parsing.
       target: 'src/lib/api/generated/endpoints.ts',
       mode: 'split',
       client: 'fetch',
@@ -28,6 +24,8 @@ export default defineConfig({
           path: 'src/lib/api/mutator.ts',
           name: 'fetcher',
         },
+        // The mutator returns the body, not { data, status, headers }.
+        fetch: { includeHttpResponseReturnType: false },
       },
     },
     hooks: {

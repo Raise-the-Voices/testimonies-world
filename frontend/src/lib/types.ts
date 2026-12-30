@@ -1,33 +1,6 @@
 /**
- * Domain types for testimonies.world.
- *
- * ⚠️ DEPRECATION NOTE — these interfaces are now auto-generated.
- *
- * As of 2026-09, the canonical source for API types is the OpenAPI
- * schema (drf-spectacular) → orval → generated TypeScript. The Zod
- * overlay layer (`src/lib/schemas/overlays.ts`) wraps the generated
- * wire types and converts date strings to `Date` objects at the API
- * boundary.
- *
- * The interfaces in this file are kept for backwards compatibility —
- * many call sites still import `Person`, `Media`, `Contact`, etc.
- * directly. New code should import from:
- *
- *   import type { PersonDetail } from '$lib/schemas/overlays'; // parsed (Date fields)
- *   import type { PersonDetail as PersonDetailWire } from '$lib/api/generated/endpoints.schemas'; // raw wire (strings)
- *
- * When the next refactor migrates call sites to the generated types,
- * this file can shrink to the generic helpers (`Paginated<T>`, `User`,
- * the local enum types).
- *
- * The interfaces below mirror the Django backend serializers closely
- * enough for the SvelteKit frontend to stay type-safe without runtime
- * overhead. Where the backend returns paginated lists, the wrapper
- * type is `Paginated<T>`.
- *
- * IMPORTANT: when you add a field on the backend, regenerate via
- * `npm run gen:api` rather than editing here — the gen:api:check CI
- * step will fail otherwise.
+ * What the API sends, as the pages use it. Dates are strings, as in the JSON.
+ * Fields a visitor does not get are optional.
  */
 
 import type { StatusValue } from './StatusBadge.svelte';
@@ -40,6 +13,7 @@ export type GroupName = 'Volunteer' | 'Advocate' | string;
 
 export interface User {
 	authenticated: boolean;
+	id?: number;
 	username?: string;
 	email?: string;
 	groups?: GroupName[];
@@ -211,12 +185,8 @@ export interface Person {
 	    a year-of-incident age). Backend field: ``age_at_incident``. */
 	age_at_incident?: number | null;
 	occupation?: string;
-	/** Month the person was last known to be alive. The wire format is
-	    `YYYY-MM-DD`; the Zod boundary converts it to a `Date` for the
-	    detail page and the edit form (see `isoDateNullable` in
-	    `schemas/wire.ts`). The list and watchdog pages read the raw
-	    payload, so a string is still possible here. */
-	last_known_date?: string | Date | null;
+	/** Month the person was last known to be alive, sent as its first day. */
+	last_known_date?: string | null;
 	summary_narrative?: string;
 	authoritative_source?: string;
 	authoritative_url?: string;
@@ -235,6 +205,8 @@ export interface Person {
 	photograph_public?: string | null;
 	profile_image_url?: string | null;
 	report_count?: number;
+	/** Null when there is no dated report. */
+	days_since_last_report?: number | null;
 	categories?: PersonCategory[];
 	reports?: Report[];
 	media_files?: Media[];

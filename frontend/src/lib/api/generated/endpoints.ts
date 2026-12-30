@@ -22,6 +22,7 @@ import type {
   ContactRequest,
   ContactsListParams,
   DashboardListParams,
+  DebugRecentPersonsListParams,
   FamilyRelationship,
   FamilyRelationshipRequest,
   MarkAllReadResponse,
@@ -57,6 +58,7 @@ import type {
   PatchedTestimonialWriteRequest,
   PatchedUserPreferenceRequest,
   PersonDetail,
+  PersonList,
   PersonWrite,
   PersonWriteRequest,
   PersonsAttentionRetrieveParams,
@@ -92,18 +94,6 @@ import { fetcher } from '../mutator';
 /**
  * Recent, non-sensitive activity from the case database: cases opened, reports added, case updates and published testimonials. Every entry is dated by when the row was written, not by when the thing it describes happened. The names shown are the same masked names the public Case Information Card publishes.
  */
-export type activityListResponse200 = {
-  data: ActivityFeedResponse[]
-  status: 200
-}
-    
-export type activityListResponseSuccess = (activityListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type activityListResponse = (activityListResponseSuccess)
-
 export const getActivityListUrl = (params?: ActivityListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -119,9 +109,9 @@ export const getActivityListUrl = (params?: ActivityListParams,) => {
   return stringifiedParams.length > 0 ? `/api/activity/?${stringifiedParams}` : `/api/activity/`
 }
 
-export const activityList = async (params?: ActivityListParams, options?: RequestInit): Promise<activityListResponse> => {
+export const activityList = async (params?: ActivityListParams, options?: RequestInit): Promise<ActivityFeedResponse[]> => {
   
-  return fetcher<activityListResponse>(getActivityListUrl(params),
+  return fetcher<ActivityFeedResponse[]>(getActivityListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -135,18 +125,6 @@ export const activityList = async (params?: ActivityListParams, options?: Reques
 /**
  * Staff-only audit log. Paginated, filterable by user/action/target_type/timestamp range. Every CRUD op on a sensitive viewset writes a row here via the `_audit()` helper.
  */
-export type auditLogsListResponse200 = {
-  data: PaginatedAuditLogList
-  status: 200
-}
-    
-export type auditLogsListResponseSuccess = (auditLogsListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type auditLogsListResponse = (auditLogsListResponseSuccess)
-
 export const getAuditLogsListUrl = (params?: AuditLogsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -162,9 +140,9 @@ export const getAuditLogsListUrl = (params?: AuditLogsListParams,) => {
   return stringifiedParams.length > 0 ? `/api/audit-logs/?${stringifiedParams}` : `/api/audit-logs/`
 }
 
-export const auditLogsList = async (params?: AuditLogsListParams, options?: RequestInit): Promise<auditLogsListResponse> => {
+export const auditLogsList = async (params?: AuditLogsListParams, options?: RequestInit): Promise<PaginatedAuditLogList> => {
   
-  return fetcher<auditLogsListResponse>(getAuditLogsListUrl(params),
+  return fetcher<PaginatedAuditLogList>(getAuditLogsListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -196,18 +174,6 @@ Filters (via django-filter, all optional):
   ?page=N                    default page size 25
   ?page_size=N               override (capped at 500)
  */
-export type auditLogsRetrieveResponse200 = {
-  data: AuditLog
-  status: 200
-}
-    
-export type auditLogsRetrieveResponseSuccess = (auditLogsRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type auditLogsRetrieveResponse = (auditLogsRetrieveResponseSuccess)
-
 export const getAuditLogsRetrieveUrl = (id: number,) => {
 
 
@@ -216,9 +182,9 @@ export const getAuditLogsRetrieveUrl = (id: number,) => {
   return `/api/audit-logs/${id}/`
 }
 
-export const auditLogsRetrieve = async (id: number, options?: RequestInit): Promise<auditLogsRetrieveResponse> => {
+export const auditLogsRetrieve = async (id: number, options?: RequestInit): Promise<AuditLog> => {
   
-  return fetcher<auditLogsRetrieveResponse>(getAuditLogsRetrieveUrl(id),
+  return fetcher<AuditLog>(getAuditLogsRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -228,21 +194,6 @@ export const auditLogsRetrieve = async (id: number, options?: RequestInit): Prom
 );}
 
 
-
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type caseworkListResponse200 = {
-  data: PaginatedCaseworkRecordList
-  status: 200
-}
-    
-export type caseworkListResponseSuccess = (caseworkListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type caseworkListResponse = (caseworkListResponseSuccess)
 
 export const getCaseworkListUrl = (params?: CaseworkListParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -259,9 +210,9 @@ export const getCaseworkListUrl = (params?: CaseworkListParams,) => {
   return stringifiedParams.length > 0 ? `/api/casework/?${stringifiedParams}` : `/api/casework/`
 }
 
-export const caseworkList = async (params?: CaseworkListParams, options?: RequestInit): Promise<caseworkListResponse> => {
+export const caseworkList = async (params?: CaseworkListParams, options?: RequestInit): Promise<PaginatedCaseworkRecordList> => {
   
-  return fetcher<caseworkListResponse>(getCaseworkListUrl(params),
+  return fetcher<PaginatedCaseworkRecordList>(getCaseworkListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -272,21 +223,6 @@ export const caseworkList = async (params?: CaseworkListParams, options?: Reques
 
 
 
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type caseworkCreateResponse201 = {
-  data: CaseworkRecord
-  status: 201
-}
-    
-export type caseworkCreateResponseSuccess = (caseworkCreateResponse201) & {
-  headers: Headers;
-};
-;
-
-export type caseworkCreateResponse = (caseworkCreateResponseSuccess)
-
 export const getCaseworkCreateUrl = () => {
 
 
@@ -295,9 +231,9 @@ export const getCaseworkCreateUrl = () => {
   return `/api/casework/`
 }
 
-export const caseworkCreate = async (caseworkRecordRequest: CaseworkRecordRequest, options?: RequestInit): Promise<caseworkCreateResponse> => {
+export const caseworkCreate = async (caseworkRecordRequest: CaseworkRecordRequest, options?: RequestInit): Promise<CaseworkRecord> => {
   
-  return fetcher<caseworkCreateResponse>(getCaseworkCreateUrl(),
+  return fetcher<CaseworkRecord>(getCaseworkCreateUrl(),
   {      
     ...options,
     method: 'POST',
@@ -316,18 +252,6 @@ author — the human-sense "verification" the feature is named for.
 Also writes an AuditLog.VIEWED row so casework-record views are
 in the same paper trail as Person / Report / Media views.
  */
-export type caseworkRetrieveResponse200 = {
-  data: CaseworkRecord
-  status: 200
-}
-    
-export type caseworkRetrieveResponseSuccess = (caseworkRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type caseworkRetrieveResponse = (caseworkRetrieveResponseSuccess)
-
 export const getCaseworkRetrieveUrl = (id: number,) => {
 
 
@@ -336,9 +260,9 @@ export const getCaseworkRetrieveUrl = (id: number,) => {
   return `/api/casework/${id}/`
 }
 
-export const caseworkRetrieve = async (id: number, options?: RequestInit): Promise<caseworkRetrieveResponse> => {
+export const caseworkRetrieve = async (id: number, options?: RequestInit): Promise<CaseworkRecord> => {
   
-  return fetcher<caseworkRetrieveResponse>(getCaseworkRetrieveUrl(id),
+  return fetcher<CaseworkRecord>(getCaseworkRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -349,21 +273,6 @@ export const caseworkRetrieve = async (id: number, options?: RequestInit): Promi
 
 
 
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type caseworkUpdateResponse200 = {
-  data: CaseworkRecord
-  status: 200
-}
-    
-export type caseworkUpdateResponseSuccess = (caseworkUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type caseworkUpdateResponse = (caseworkUpdateResponseSuccess)
-
 export const getCaseworkUpdateUrl = (id: number,) => {
 
 
@@ -373,9 +282,9 @@ export const getCaseworkUpdateUrl = (id: number,) => {
 }
 
 export const caseworkUpdate = async (id: number,
-    caseworkRecordRequest: CaseworkRecordRequest, options?: RequestInit): Promise<caseworkUpdateResponse> => {
+    caseworkRecordRequest: CaseworkRecordRequest, options?: RequestInit): Promise<CaseworkRecord> => {
   
-  return fetcher<caseworkUpdateResponse>(getCaseworkUpdateUrl(id),
+  return fetcher<CaseworkRecord>(getCaseworkUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -387,21 +296,6 @@ export const caseworkUpdate = async (id: number,
 
 
 
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type caseworkPartialUpdateResponse200 = {
-  data: CaseworkRecord
-  status: 200
-}
-    
-export type caseworkPartialUpdateResponseSuccess = (caseworkPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type caseworkPartialUpdateResponse = (caseworkPartialUpdateResponseSuccess)
-
 export const getCaseworkPartialUpdateUrl = (id: number,) => {
 
 
@@ -411,9 +305,9 @@ export const getCaseworkPartialUpdateUrl = (id: number,) => {
 }
 
 export const caseworkPartialUpdate = async (id: number,
-    patchedCaseworkRecordRequest: PatchedCaseworkRecordRequest, options?: RequestInit): Promise<caseworkPartialUpdateResponse> => {
+    patchedCaseworkRecordRequest: PatchedCaseworkRecordRequest, options?: RequestInit): Promise<CaseworkRecord> => {
   
-  return fetcher<caseworkPartialUpdateResponse>(getCaseworkPartialUpdateUrl(id),
+  return fetcher<CaseworkRecord>(getCaseworkPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -425,21 +319,6 @@ export const caseworkPartialUpdate = async (id: number,
 
 
 
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type caseworkDestroyResponse204 = {
-  data: void
-  status: 204
-}
-    
-export type caseworkDestroyResponseSuccess = (caseworkDestroyResponse204) & {
-  headers: Headers;
-};
-;
-
-export type caseworkDestroyResponse = (caseworkDestroyResponseSuccess)
-
 export const getCaseworkDestroyUrl = (id: number,) => {
 
 
@@ -448,9 +327,9 @@ export const getCaseworkDestroyUrl = (id: number,) => {
   return `/api/casework/${id}/`
 }
 
-export const caseworkDestroy = async (id: number, options?: RequestInit): Promise<caseworkDestroyResponse> => {
+export const caseworkDestroy = async (id: number, options?: RequestInit): Promise<void> => {
   
-  return fetcher<caseworkDestroyResponse>(getCaseworkDestroyUrl(id),
+  return fetcher<void>(getCaseworkDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -460,18 +339,6 @@ export const caseworkDestroy = async (id: number, options?: RequestInit): Promis
 );}
 
 
-
-export type categoriesListResponse200 = {
-  data: PaginatedCaseCategoryList
-  status: 200
-}
-    
-export type categoriesListResponseSuccess = (categoriesListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type categoriesListResponse = (categoriesListResponseSuccess)
 
 export const getCategoriesListUrl = (params?: CategoriesListParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -488,9 +355,9 @@ export const getCategoriesListUrl = (params?: CategoriesListParams,) => {
   return stringifiedParams.length > 0 ? `/api/categories/?${stringifiedParams}` : `/api/categories/`
 }
 
-export const categoriesList = async (params?: CategoriesListParams, options?: RequestInit): Promise<categoriesListResponse> => {
+export const categoriesList = async (params?: CategoriesListParams, options?: RequestInit): Promise<PaginatedCaseCategoryList> => {
   
-  return fetcher<categoriesListResponse>(getCategoriesListUrl(params),
+  return fetcher<PaginatedCaseCategoryList>(getCategoriesListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -500,18 +367,6 @@ export const categoriesList = async (params?: CategoriesListParams, options?: Re
 );}
 
 
-
-export type categoriesRetrieveResponse200 = {
-  data: CaseCategory
-  status: 200
-}
-    
-export type categoriesRetrieveResponseSuccess = (categoriesRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type categoriesRetrieveResponse = (categoriesRetrieveResponseSuccess)
 
 export const getCategoriesRetrieveUrl = (id: number,) => {
 
@@ -521,9 +376,9 @@ export const getCategoriesRetrieveUrl = (id: number,) => {
   return `/api/categories/${id}/`
 }
 
-export const categoriesRetrieve = async (id: number, options?: RequestInit): Promise<categoriesRetrieveResponse> => {
+export const categoriesRetrieve = async (id: number, options?: RequestInit): Promise<CaseCategory> => {
   
-  return fetcher<categoriesRetrieveResponse>(getCategoriesRetrieveUrl(id),
+  return fetcher<CaseCategory>(getCategoriesRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -533,21 +388,6 @@ export const categoriesRetrieve = async (id: number, options?: RequestInit): Pro
 );}
 
 
-
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type contactsListResponse200 = {
-  data: PaginatedContactList
-  status: 200
-}
-    
-export type contactsListResponseSuccess = (contactsListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type contactsListResponse = (contactsListResponseSuccess)
 
 export const getContactsListUrl = (params?: ContactsListParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -564,9 +404,9 @@ export const getContactsListUrl = (params?: ContactsListParams,) => {
   return stringifiedParams.length > 0 ? `/api/contacts/?${stringifiedParams}` : `/api/contacts/`
 }
 
-export const contactsList = async (params?: ContactsListParams, options?: RequestInit): Promise<contactsListResponse> => {
+export const contactsList = async (params?: ContactsListParams, options?: RequestInit): Promise<PaginatedContactList> => {
   
-  return fetcher<contactsListResponse>(getContactsListUrl(params),
+  return fetcher<PaginatedContactList>(getContactsListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -577,21 +417,6 @@ export const contactsList = async (params?: ContactsListParams, options?: Reques
 
 
 
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type contactsCreateResponse201 = {
-  data: Contact
-  status: 201
-}
-    
-export type contactsCreateResponseSuccess = (contactsCreateResponse201) & {
-  headers: Headers;
-};
-;
-
-export type contactsCreateResponse = (contactsCreateResponseSuccess)
-
 export const getContactsCreateUrl = () => {
 
 
@@ -600,9 +425,9 @@ export const getContactsCreateUrl = () => {
   return `/api/contacts/`
 }
 
-export const contactsCreate = async (contactRequest: ContactRequest, options?: RequestInit): Promise<contactsCreateResponse> => {
+export const contactsCreate = async (contactRequest: ContactRequest, options?: RequestInit): Promise<Contact> => {
   
-  return fetcher<contactsCreateResponse>(getContactsCreateUrl(),
+  return fetcher<Contact>(getContactsCreateUrl(),
   {      
     ...options,
     method: 'POST',
@@ -614,21 +439,6 @@ export const contactsCreate = async (contactRequest: ContactRequest, options?: R
 
 
 
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type contactsRetrieveResponse200 = {
-  data: Contact
-  status: 200
-}
-    
-export type contactsRetrieveResponseSuccess = (contactsRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type contactsRetrieveResponse = (contactsRetrieveResponseSuccess)
-
 export const getContactsRetrieveUrl = (id: number,) => {
 
 
@@ -637,9 +447,9 @@ export const getContactsRetrieveUrl = (id: number,) => {
   return `/api/contacts/${id}/`
 }
 
-export const contactsRetrieve = async (id: number, options?: RequestInit): Promise<contactsRetrieveResponse> => {
+export const contactsRetrieve = async (id: number, options?: RequestInit): Promise<Contact> => {
   
-  return fetcher<contactsRetrieveResponse>(getContactsRetrieveUrl(id),
+  return fetcher<Contact>(getContactsRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -650,21 +460,6 @@ export const contactsRetrieve = async (id: number, options?: RequestInit): Promi
 
 
 
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type contactsUpdateResponse200 = {
-  data: Contact
-  status: 200
-}
-    
-export type contactsUpdateResponseSuccess = (contactsUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type contactsUpdateResponse = (contactsUpdateResponseSuccess)
-
 export const getContactsUpdateUrl = (id: number,) => {
 
 
@@ -674,9 +469,9 @@ export const getContactsUpdateUrl = (id: number,) => {
 }
 
 export const contactsUpdate = async (id: number,
-    contactRequest: ContactRequest, options?: RequestInit): Promise<contactsUpdateResponse> => {
+    contactRequest: ContactRequest, options?: RequestInit): Promise<Contact> => {
   
-  return fetcher<contactsUpdateResponse>(getContactsUpdateUrl(id),
+  return fetcher<Contact>(getContactsUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -688,21 +483,6 @@ export const contactsUpdate = async (id: number,
 
 
 
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type contactsPartialUpdateResponse200 = {
-  data: Contact
-  status: 200
-}
-    
-export type contactsPartialUpdateResponseSuccess = (contactsPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type contactsPartialUpdateResponse = (contactsPartialUpdateResponseSuccess)
-
 export const getContactsPartialUpdateUrl = (id: number,) => {
 
 
@@ -712,9 +492,9 @@ export const getContactsPartialUpdateUrl = (id: number,) => {
 }
 
 export const contactsPartialUpdate = async (id: number,
-    patchedContactRequest: PatchedContactRequest, options?: RequestInit): Promise<contactsPartialUpdateResponse> => {
+    patchedContactRequest: PatchedContactRequest, options?: RequestInit): Promise<Contact> => {
   
-  return fetcher<contactsPartialUpdateResponse>(getContactsPartialUpdateUrl(id),
+  return fetcher<Contact>(getContactsPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -726,21 +506,6 @@ export const contactsPartialUpdate = async (id: number,
 
 
 
-/**
- * CRUD with an audit trail, limits per action and safe simultaneous edits.
- */
-export type contactsDestroyResponse204 = {
-  data: void
-  status: 204
-}
-    
-export type contactsDestroyResponseSuccess = (contactsDestroyResponse204) & {
-  headers: Headers;
-};
-;
-
-export type contactsDestroyResponse = (contactsDestroyResponseSuccess)
-
 export const getContactsDestroyUrl = (id: number,) => {
 
 
@@ -749,9 +514,9 @@ export const getContactsDestroyUrl = (id: number,) => {
   return `/api/contacts/${id}/`
 }
 
-export const contactsDestroy = async (id: number, options?: RequestInit): Promise<contactsDestroyResponse> => {
+export const contactsDestroy = async (id: number, options?: RequestInit): Promise<void> => {
   
-  return fetcher<contactsDestroyResponse>(getContactsDestroyUrl(id),
+  return fetcher<void>(getContactsDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -766,18 +531,6 @@ export const contactsDestroy = async (id: number, options?: RequestInit): Promis
  * Read-only aggregator for the /dashboard page. Single endpoint
 (list, GET only) returning a curated payload.
  */
-export type dashboardListResponse200 = {
-  data: PaginatedDashboardResponseList
-  status: 200
-}
-    
-export type dashboardListResponseSuccess = (dashboardListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type dashboardListResponse = (dashboardListResponseSuccess)
-
 export const getDashboardListUrl = (params?: DashboardListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -793,9 +546,54 @@ export const getDashboardListUrl = (params?: DashboardListParams,) => {
   return stringifiedParams.length > 0 ? `/api/dashboard/?${stringifiedParams}` : `/api/dashboard/`
 }
 
-export const dashboardList = async (params?: DashboardListParams, options?: RequestInit): Promise<dashboardListResponse> => {
+export const dashboardList = async (params?: DashboardListParams, options?: RequestInit): Promise<PaginatedDashboardResponseList> => {
   
-  return fetcher<dashboardListResponse>(getDashboardListUrl(params),
+  return fetcher<PaginatedDashboardResponseList>(getDashboardListUrl(params),
+  {      
+    ...options,
+    method: 'GET'
+    
+    
+  }
+);}
+
+
+
+/**
+ * GET /api/debug/recent-persons/ — last 5 created persons, staff-only.
+
+Self-audit endpoint for smoke-testing the create → DB → retrieve
+lifecycle: after a POST /api/persons/ with a unique name, hit this
+endpoint to confirm the row landed in PostgreSQL without scanning
+the full /api/persons/ list. Returns the 5 most recent persons
+(newest first) using PersonListSerializer so the response shape
+matches the public list endpoint.
+
+Permission: IsAdminUser (staff). Non-staff get 403. The path lives
+under /api/debug/ to make the operator-facing intent obvious and
+to keep it visually separate from production routes.
+
+Not paginated — the slice is hard-capped at 5 so the response
+payload is bounded regardless of caller intent.
+ */
+export const getDebugRecentPersonsListUrl = (params?: DebugRecentPersonsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/debug/recent-persons/?${stringifiedParams}` : `/api/debug/recent-persons/`
+}
+
+export const debugRecentPersonsList = async (params?: DebugRecentPersonsListParams, options?: RequestInit): Promise<PersonList[]> => {
+  
+  return fetcher<PersonList[]>(getDebugRecentPersonsListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -821,18 +619,6 @@ can put a row in the `sensitive` tier. This blocks a volunteer from
 accidentally (or otherwise) marking evidence as sensitive, which
 would hide it from other volunteers mid-investigation.
  */
-export type mediaListResponse200 = {
-  data: PaginatedMediaList
-  status: 200
-}
-    
-export type mediaListResponseSuccess = (mediaListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type mediaListResponse = (mediaListResponseSuccess)
-
 export const getMediaListUrl = (params?: MediaListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -848,9 +634,9 @@ export const getMediaListUrl = (params?: MediaListParams,) => {
   return stringifiedParams.length > 0 ? `/api/media/?${stringifiedParams}` : `/api/media/`
 }
 
-export const mediaList = async (params?: MediaListParams, options?: RequestInit): Promise<mediaListResponse> => {
+export const mediaList = async (params?: MediaListParams, options?: RequestInit): Promise<PaginatedMediaList> => {
   
-  return fetcher<mediaListResponse>(getMediaListUrl(params),
+  return fetcher<PaginatedMediaList>(getMediaListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -876,18 +662,6 @@ can put a row in the `sensitive` tier. This blocks a volunteer from
 accidentally (or otherwise) marking evidence as sensitive, which
 would hide it from other volunteers mid-investigation.
  */
-export type mediaCreateResponse201 = {
-  data: Media
-  status: 201
-}
-    
-export type mediaCreateResponseSuccess = (mediaCreateResponse201) & {
-  headers: Headers;
-};
-;
-
-export type mediaCreateResponse = (mediaCreateResponseSuccess)
-
 export const getMediaCreateUrl = () => {
 
 
@@ -896,9 +670,9 @@ export const getMediaCreateUrl = () => {
   return `/api/media/`
 }
 
-export const mediaCreate = async (mediaRequest: MediaRequest, options?: RequestInit): Promise<mediaCreateResponse> => {
+export const mediaCreate = async (mediaRequest: MediaRequest, options?: RequestInit): Promise<Media> => {
   
-  return fetcher<mediaCreateResponse>(getMediaCreateUrl(),
+  return fetcher<Media>(getMediaCreateUrl(),
   {      
     ...options,
     method: 'POST',
@@ -925,18 +699,6 @@ can put a row in the `sensitive` tier. This blocks a volunteer from
 accidentally (or otherwise) marking evidence as sensitive, which
 would hide it from other volunteers mid-investigation.
  */
-export type mediaRetrieveResponse200 = {
-  data: Media
-  status: 200
-}
-    
-export type mediaRetrieveResponseSuccess = (mediaRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type mediaRetrieveResponse = (mediaRetrieveResponseSuccess)
-
 export const getMediaRetrieveUrl = (id: number,) => {
 
 
@@ -945,9 +707,9 @@ export const getMediaRetrieveUrl = (id: number,) => {
   return `/api/media/${id}/`
 }
 
-export const mediaRetrieve = async (id: number, options?: RequestInit): Promise<mediaRetrieveResponse> => {
+export const mediaRetrieve = async (id: number, options?: RequestInit): Promise<Media> => {
   
-  return fetcher<mediaRetrieveResponse>(getMediaRetrieveUrl(id),
+  return fetcher<Media>(getMediaRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -973,18 +735,6 @@ can put a row in the `sensitive` tier. This blocks a volunteer from
 accidentally (or otherwise) marking evidence as sensitive, which
 would hide it from other volunteers mid-investigation.
  */
-export type mediaUpdateResponse200 = {
-  data: Media
-  status: 200
-}
-    
-export type mediaUpdateResponseSuccess = (mediaUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type mediaUpdateResponse = (mediaUpdateResponseSuccess)
-
 export const getMediaUpdateUrl = (id: number,) => {
 
 
@@ -994,9 +744,9 @@ export const getMediaUpdateUrl = (id: number,) => {
 }
 
 export const mediaUpdate = async (id: number,
-    mediaRequest: MediaRequest, options?: RequestInit): Promise<mediaUpdateResponse> => {
+    mediaRequest: MediaRequest, options?: RequestInit): Promise<Media> => {
   
-  return fetcher<mediaUpdateResponse>(getMediaUpdateUrl(id),
+  return fetcher<Media>(getMediaUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -1023,18 +773,6 @@ can put a row in the `sensitive` tier. This blocks a volunteer from
 accidentally (or otherwise) marking evidence as sensitive, which
 would hide it from other volunteers mid-investigation.
  */
-export type mediaPartialUpdateResponse200 = {
-  data: Media
-  status: 200
-}
-    
-export type mediaPartialUpdateResponseSuccess = (mediaPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type mediaPartialUpdateResponse = (mediaPartialUpdateResponseSuccess)
-
 export const getMediaPartialUpdateUrl = (id: number,) => {
 
 
@@ -1044,9 +782,9 @@ export const getMediaPartialUpdateUrl = (id: number,) => {
 }
 
 export const mediaPartialUpdate = async (id: number,
-    patchedMediaRequest: PatchedMediaRequest, options?: RequestInit): Promise<mediaPartialUpdateResponse> => {
+    patchedMediaRequest: PatchedMediaRequest, options?: RequestInit): Promise<Media> => {
   
-  return fetcher<mediaPartialUpdateResponse>(getMediaPartialUpdateUrl(id),
+  return fetcher<Media>(getMediaPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -1073,18 +811,6 @@ can put a row in the `sensitive` tier. This blocks a volunteer from
 accidentally (or otherwise) marking evidence as sensitive, which
 would hide it from other volunteers mid-investigation.
  */
-export type mediaDestroyResponse204 = {
-  data: void
-  status: 204
-}
-    
-export type mediaDestroyResponseSuccess = (mediaDestroyResponse204) & {
-  headers: Headers;
-};
-;
-
-export type mediaDestroyResponse = (mediaDestroyResponseSuccess)
-
 export const getMediaDestroyUrl = (id: number,) => {
 
 
@@ -1093,9 +819,9 @@ export const getMediaDestroyUrl = (id: number,) => {
   return `/api/media/${id}/`
 }
 
-export const mediaDestroy = async (id: number, options?: RequestInit): Promise<mediaDestroyResponse> => {
+export const mediaDestroy = async (id: number, options?: RequestInit): Promise<void> => {
   
-  return fetcher<mediaDestroyResponse>(getMediaDestroyUrl(id),
+  return fetcher<void>(getMediaDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -1111,18 +837,6 @@ export const mediaDestroy = async (id: number, options?: RequestInit): Promise<m
 the client other than 'mark read' — notifications are server-generated
 only.
  */
-export type notificationsListResponse200 = {
-  data: PaginatedNotificationList
-  status: 200
-}
-    
-export type notificationsListResponseSuccess = (notificationsListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type notificationsListResponse = (notificationsListResponseSuccess)
-
 export const getNotificationsListUrl = (params?: NotificationsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -1138,9 +852,9 @@ export const getNotificationsListUrl = (params?: NotificationsListParams,) => {
   return stringifiedParams.length > 0 ? `/api/notifications/?${stringifiedParams}` : `/api/notifications/`
 }
 
-export const notificationsList = async (params?: NotificationsListParams, options?: RequestInit): Promise<notificationsListResponse> => {
+export const notificationsList = async (params?: NotificationsListParams, options?: RequestInit): Promise<PaginatedNotificationList> => {
   
-  return fetcher<notificationsListResponse>(getNotificationsListUrl(params),
+  return fetcher<PaginatedNotificationList>(getNotificationsListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -1156,18 +870,6 @@ export const notificationsList = async (params?: NotificationsListParams, option
 the client other than 'mark read' — notifications are server-generated
 only.
  */
-export type notificationsRetrieveResponse200 = {
-  data: Notification
-  status: 200
-}
-    
-export type notificationsRetrieveResponseSuccess = (notificationsRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type notificationsRetrieveResponse = (notificationsRetrieveResponseSuccess)
-
 export const getNotificationsRetrieveUrl = (id: number,) => {
 
 
@@ -1176,9 +878,9 @@ export const getNotificationsRetrieveUrl = (id: number,) => {
   return `/api/notifications/${id}/`
 }
 
-export const notificationsRetrieve = async (id: number, options?: RequestInit): Promise<notificationsRetrieveResponse> => {
+export const notificationsRetrieve = async (id: number, options?: RequestInit): Promise<Notification> => {
   
-  return fetcher<notificationsRetrieveResponse>(getNotificationsRetrieveUrl(id),
+  return fetcher<Notification>(getNotificationsRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -1192,18 +894,6 @@ export const notificationsRetrieve = async (id: number, options?: RequestInit): 
 /**
  * Mark a single notification as read for the current user.
  */
-export type notificationsReadCreateResponse200 = {
-  data: Notification
-  status: 200
-}
-    
-export type notificationsReadCreateResponseSuccess = (notificationsReadCreateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type notificationsReadCreateResponse = (notificationsReadCreateResponseSuccess)
-
 export const getNotificationsReadCreateUrl = (id: number,) => {
 
 
@@ -1212,9 +902,9 @@ export const getNotificationsReadCreateUrl = (id: number,) => {
   return `/api/notifications/${id}/read/`
 }
 
-export const notificationsReadCreate = async (id: number, options?: RequestInit): Promise<notificationsReadCreateResponse> => {
+export const notificationsReadCreate = async (id: number, options?: RequestInit): Promise<Notification> => {
   
-  return fetcher<notificationsReadCreateResponse>(getNotificationsReadCreateUrl(id),
+  return fetcher<Notification>(getNotificationsReadCreateUrl(id),
   {      
     ...options,
     method: 'POST'
@@ -1228,18 +918,6 @@ export const notificationsReadCreate = async (id: number, options?: RequestInit)
 /**
  * Mark every unread notification as read for the current user.
  */
-export type notificationsReadAllCreateResponse200 = {
-  data: MarkAllReadResponse
-  status: 200
-}
-    
-export type notificationsReadAllCreateResponseSuccess = (notificationsReadAllCreateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type notificationsReadAllCreateResponse = (notificationsReadAllCreateResponseSuccess)
-
 export const getNotificationsReadAllCreateUrl = () => {
 
 
@@ -1248,9 +926,9 @@ export const getNotificationsReadAllCreateUrl = () => {
   return `/api/notifications/read-all/`
 }
 
-export const notificationsReadAllCreate = async ( options?: RequestInit): Promise<notificationsReadAllCreateResponse> => {
+export const notificationsReadAllCreate = async ( options?: RequestInit): Promise<MarkAllReadResponse> => {
   
-  return fetcher<notificationsReadAllCreateResponse>(getNotificationsReadAllCreateUrl(),
+  return fetcher<MarkAllReadResponse>(getNotificationsReadAllCreateUrl(),
   {      
     ...options,
     method: 'POST'
@@ -1264,18 +942,6 @@ export const notificationsReadAllCreate = async ( options?: RequestInit): Promis
 /**
  * Count of unread notifications for the current user.
  */
-export type notificationsUnreadCountRetrieveResponse200 = {
-  data: UnreadCountResponse
-  status: 200
-}
-    
-export type notificationsUnreadCountRetrieveResponseSuccess = (notificationsUnreadCountRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type notificationsUnreadCountRetrieveResponse = (notificationsUnreadCountRetrieveResponseSuccess)
-
 export const getNotificationsUnreadCountRetrieveUrl = () => {
 
 
@@ -1284,9 +950,9 @@ export const getNotificationsUnreadCountRetrieveUrl = () => {
   return `/api/notifications/unread-count/`
 }
 
-export const notificationsUnreadCountRetrieve = async ( options?: RequestInit): Promise<notificationsUnreadCountRetrieveResponse> => {
+export const notificationsUnreadCountRetrieve = async ( options?: RequestInit): Promise<UnreadCountResponse> => {
   
-  return fetcher<notificationsUnreadCountRetrieveResponse>(getNotificationsUnreadCountRetrieveUrl(),
+  return fetcher<UnreadCountResponse>(getNotificationsUnreadCountRetrieveUrl(),
   {      
     ...options,
     method: 'GET'
@@ -1300,20 +966,21 @@ export const notificationsUnreadCountRetrieve = async ( options?: RequestInit): 
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone can read public cases, masked as
-the family asked (see publication.py). The team reads everything.
+Read access (list / retrieve): anyone (anonymous included) can read
+published persons. `get_queryset` filters out unpublished rows for
+anonymous viewers.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
-    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. Its files go to quarantine
-(cases/files.py).
+FamilyRelationship rows on either end. The underlying files
+(profile image, uploaded media) are removed automatically by
+Django 3.1+'s FileField behaviour.
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1325,7 +992,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 2 characters. `country`
+                      -created_at`. Minimum 3 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1357,22 +1024,14 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      With ?search= and no explicit ?ordering=, the
-                      best match comes first.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
-export type personsListResponse200 = {
-  data: PaginatedPersonListList
-  status: 200
-}
-    
-export type personsListResponseSuccess = (personsListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type personsListResponse = (personsListResponseSuccess)
-
 export const getPersonsListUrl = (params?: PersonsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -1396,9 +1055,9 @@ export const getPersonsListUrl = (params?: PersonsListParams,) => {
   return stringifiedParams.length > 0 ? `/api/persons/?${stringifiedParams}` : `/api/persons/`
 }
 
-export const personsList = async (params?: PersonsListParams, options?: RequestInit): Promise<personsListResponse> => {
+export const personsList = async (params?: PersonsListParams, options?: RequestInit): Promise<PaginatedPersonListList> => {
   
-  return fetcher<personsListResponse>(getPersonsListUrl(params),
+  return fetcher<PaginatedPersonListList>(getPersonsListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -1412,20 +1071,21 @@ export const personsList = async (params?: PersonsListParams, options?: RequestI
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone can read public cases, masked as
-the family asked (see publication.py). The team reads everything.
+Read access (list / retrieve): anyone (anonymous included) can read
+published persons. `get_queryset` filters out unpublished rows for
+anonymous viewers.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
-    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. Its files go to quarantine
-(cases/files.py).
+FamilyRelationship rows on either end. The underlying files
+(profile image, uploaded media) are removed automatically by
+Django 3.1+'s FileField behaviour.
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1437,7 +1097,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 2 characters. `country`
+                      -created_at`. Minimum 3 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1469,22 +1129,14 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      With ?search= and no explicit ?ordering=, the
-                      best match comes first.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
-export type personsCreateResponse201 = {
-  data: PersonWrite
-  status: 201
-}
-    
-export type personsCreateResponseSuccess = (personsCreateResponse201) & {
-  headers: Headers;
-};
-;
-
-export type personsCreateResponse = (personsCreateResponseSuccess)
-
 export const getPersonsCreateUrl = () => {
 
 
@@ -1493,9 +1145,9 @@ export const getPersonsCreateUrl = () => {
   return `/api/persons/`
 }
 
-export const personsCreate = async (personWriteRequest: PersonWriteRequest, options?: RequestInit): Promise<personsCreateResponse> => {
+export const personsCreate = async (personWriteRequest: PersonWriteRequest, options?: RequestInit): Promise<PersonWrite> => {
   
-  return fetcher<personsCreateResponse>(getPersonsCreateUrl(),
+  return fetcher<PersonWrite>(getPersonsCreateUrl(),
   {      
     ...options,
     method: 'POST',
@@ -1510,20 +1162,21 @@ export const personsCreate = async (personWriteRequest: PersonWriteRequest, opti
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone can read public cases, masked as
-the family asked (see publication.py). The team reads everything.
+Read access (list / retrieve): anyone (anonymous included) can read
+published persons. `get_queryset` filters out unpublished rows for
+anonymous viewers.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
-    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. Its files go to quarantine
-(cases/files.py).
+FamilyRelationship rows on either end. The underlying files
+(profile image, uploaded media) are removed automatically by
+Django 3.1+'s FileField behaviour.
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1535,7 +1188,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 2 characters. `country`
+                      -created_at`. Minimum 3 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1567,22 +1220,14 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      With ?search= and no explicit ?ordering=, the
-                      best match comes first.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
-export type personsRetrieveResponse200 = {
-  data: PersonDetail
-  status: 200
-}
-    
-export type personsRetrieveResponseSuccess = (personsRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type personsRetrieveResponse = (personsRetrieveResponseSuccess)
-
 export const getPersonsRetrieveUrl = (id: number,) => {
 
 
@@ -1591,9 +1236,9 @@ export const getPersonsRetrieveUrl = (id: number,) => {
   return `/api/persons/${id}/`
 }
 
-export const personsRetrieve = async (id: number, options?: RequestInit): Promise<personsRetrieveResponse> => {
+export const personsRetrieve = async (id: number, options?: RequestInit): Promise<PersonDetail> => {
   
-  return fetcher<personsRetrieveResponse>(getPersonsRetrieveUrl(id),
+  return fetcher<PersonDetail>(getPersonsRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -1607,20 +1252,21 @@ export const personsRetrieve = async (id: number, options?: RequestInit): Promis
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone can read public cases, masked as
-the family asked (see publication.py). The team reads everything.
+Read access (list / retrieve): anyone (anonymous included) can read
+published persons. `get_queryset` filters out unpublished rows for
+anonymous viewers.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
-    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. Its files go to quarantine
-(cases/files.py).
+FamilyRelationship rows on either end. The underlying files
+(profile image, uploaded media) are removed automatically by
+Django 3.1+'s FileField behaviour.
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1632,7 +1278,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 2 characters. `country`
+                      -created_at`. Minimum 3 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1664,22 +1310,14 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      With ?search= and no explicit ?ordering=, the
-                      best match comes first.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
-export type personsUpdateResponse200 = {
-  data: PersonWrite
-  status: 200
-}
-    
-export type personsUpdateResponseSuccess = (personsUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type personsUpdateResponse = (personsUpdateResponseSuccess)
-
 export const getPersonsUpdateUrl = (id: number,) => {
 
 
@@ -1689,9 +1327,9 @@ export const getPersonsUpdateUrl = (id: number,) => {
 }
 
 export const personsUpdate = async (id: number,
-    personWriteRequest: PersonWriteRequest, options?: RequestInit): Promise<personsUpdateResponse> => {
+    personWriteRequest: PersonWriteRequest, options?: RequestInit): Promise<PersonWrite> => {
   
-  return fetcher<personsUpdateResponse>(getPersonsUpdateUrl(id),
+  return fetcher<PersonWrite>(getPersonsUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -1706,20 +1344,21 @@ export const personsUpdate = async (id: number,
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone can read public cases, masked as
-the family asked (see publication.py). The team reads everything.
+Read access (list / retrieve): anyone (anonymous included) can read
+published persons. `get_queryset` filters out unpublished rows for
+anonymous viewers.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
-    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. Its files go to quarantine
-(cases/files.py).
+FamilyRelationship rows on either end. The underlying files
+(profile image, uploaded media) are removed automatically by
+Django 3.1+'s FileField behaviour.
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1731,7 +1370,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 2 characters. `country`
+                      -created_at`. Minimum 3 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1763,22 +1402,14 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      With ?search= and no explicit ?ordering=, the
-                      best match comes first.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
-export type personsPartialUpdateResponse200 = {
-  data: PersonWrite
-  status: 200
-}
-    
-export type personsPartialUpdateResponseSuccess = (personsPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type personsPartialUpdateResponse = (personsPartialUpdateResponseSuccess)
-
 export const getPersonsPartialUpdateUrl = (id: number,) => {
 
 
@@ -1788,9 +1419,9 @@ export const getPersonsPartialUpdateUrl = (id: number,) => {
 }
 
 export const personsPartialUpdate = async (id: number,
-    patchedPersonWriteRequest: PatchedPersonWriteRequest, options?: RequestInit): Promise<personsPartialUpdateResponse> => {
+    patchedPersonWriteRequest: PatchedPersonWriteRequest, options?: RequestInit): Promise<PersonWrite> => {
   
-  return fetcher<personsPartialUpdateResponse>(getPersonsPartialUpdateUrl(id),
+  return fetcher<PersonWrite>(getPersonsPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -1805,20 +1436,21 @@ export const personsPartialUpdate = async (id: number,
 /**
  * Person CRUD.
 
-Read access (list / retrieve): anyone can read public cases, masked as
-the family asked (see publication.py). The team reads everything.
+Read access (list / retrieve): anyone (anonymous included) can read
+published persons. `get_queryset` filters out unpublished rows for
+anonymous viewers.
 
 Write access (create / update / destroy):
     - Must be authenticated (`IsAuthenticatedOrReadOnly`).
     - Must be a Volunteer, Advocate, or staff (`IsVolunteer`).
-    - Deleting is for staff only.
 
 Delete is hard-delete (not soft) — Person has no provenance
 requirement like Contact does (see contacts/views.py). FKs are CASCADE
 in models.py, so deleting a Person removes its Reports (and any
 Media those Reports reference), its Media rows, and any
-FamilyRelationship rows on either end. Its files go to quarantine
-(cases/files.py).
+FamilyRelationship rows on either end. The underlying files
+(profile image, uploaded media) are removed automatically by
+Django 3.1+'s FileField behaviour.
 
 Every delete writes a single `AuditLog` row capturing the snapshot
 *before* the row vanishes, so the deletion is traceable even after
@@ -1830,7 +1462,7 @@ Filtering (django-filter):
                       is scored (name=100/25, legal_name=80/20,
                       aliases=60, exact vs substring); results are
                       ordered by `-search_score, deceased_rank,
-                      -created_at`. Minimum 2 characters. `country`
+                      -created_at`. Minimum 3 characters. `country`
                       has its own dropdown filter; `summary_narrative`
                       has its own FTS path (cases/search.py,
                       migration 0022). Searching for short substrings
@@ -1862,22 +1494,14 @@ Filtering (django-filter):
                       cases with no last-known date last in both
                       directions, so the list never opens with
                       the cases whose date was never recorded.
-                      With ?search= and no explicit ?ordering=, the
-                      best match comes first.
+                      NOTE: this ordering decides the final order
+                      even when ?search= is present — an explicit
+                      ?ordering= wins, and without one the default
+                      applies. The relevance score ?search= computes
+                      (see PersonSearchFilter) narrows the result
+                      set but does not order it.
   ?page=N            paginated, PAGE_SIZE=10
  */
-export type personsDestroyResponse204 = {
-  data: void
-  status: 204
-}
-    
-export type personsDestroyResponseSuccess = (personsDestroyResponse204) & {
-  headers: Headers;
-};
-;
-
-export type personsDestroyResponse = (personsDestroyResponseSuccess)
-
 export const getPersonsDestroyUrl = (id: number,) => {
 
 
@@ -1886,9 +1510,9 @@ export const getPersonsDestroyUrl = (id: number,) => {
   return `/api/persons/${id}/`
 }
 
-export const personsDestroy = async (id: number, options?: RequestInit): Promise<personsDestroyResponse> => {
+export const personsDestroy = async (id: number, options?: RequestInit): Promise<void> => {
   
-  return fetcher<personsDestroyResponse>(getPersonsDestroyUrl(id),
+  return fetcher<void>(getPersonsDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -1902,35 +1526,6 @@ export const personsDestroy = async (id: number, options?: RequestInit): Promise
 /**
  * A volunteer's claim on a case: "I am responsible for following this case". GET reads the state, POST adopts (or renews, if the caller already holds it), DELETE releases. One adopter per case; an adoption holds for ADOPTION_DAYS from the last renewal, worked out on read. Volunteer role or higher.
  */
-export type personsAdoptRetrieveResponse200 = {
-  data: AdoptionState
-  status: 200
-}
-
-export type personsAdoptRetrieveResponse204 = {
-  data: void
-  status: 204
-}
-
-export type personsAdoptRetrieveResponse403 = {
-  data: void
-  status: 403
-}
-
-export type personsAdoptRetrieveResponse409 = {
-  data: void
-  status: 409
-}
-    
-export type personsAdoptRetrieveResponseSuccess = (personsAdoptRetrieveResponse200 | personsAdoptRetrieveResponse204) & {
-  headers: Headers;
-};
-export type personsAdoptRetrieveResponseError = (personsAdoptRetrieveResponse403 | personsAdoptRetrieveResponse409) & {
-  headers: Headers;
-};
-
-export type personsAdoptRetrieveResponse = (personsAdoptRetrieveResponseSuccess | personsAdoptRetrieveResponseError)
-
 export const getPersonsAdoptRetrieveUrl = (id: number,) => {
 
 
@@ -1939,9 +1534,9 @@ export const getPersonsAdoptRetrieveUrl = (id: number,) => {
   return `/api/persons/${id}/adopt/`
 }
 
-export const personsAdoptRetrieve = async (id: number, options?: RequestInit): Promise<personsAdoptRetrieveResponse> => {
+export const personsAdoptRetrieve = async (id: number, options?: RequestInit): Promise<AdoptionState | void> => {
   
-  return fetcher<personsAdoptRetrieveResponse>(getPersonsAdoptRetrieveUrl(id),
+  return fetcher<AdoptionState | void>(getPersonsAdoptRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -1955,35 +1550,6 @@ export const personsAdoptRetrieve = async (id: number, options?: RequestInit): P
 /**
  * A volunteer's claim on a case: "I am responsible for following this case". GET reads the state, POST adopts (or renews, if the caller already holds it), DELETE releases. One adopter per case; an adoption holds for ADOPTION_DAYS from the last renewal, worked out on read. Volunteer role or higher.
  */
-export type personsAdoptCreateResponse200 = {
-  data: AdoptionState
-  status: 200
-}
-
-export type personsAdoptCreateResponse204 = {
-  data: void
-  status: 204
-}
-
-export type personsAdoptCreateResponse403 = {
-  data: void
-  status: 403
-}
-
-export type personsAdoptCreateResponse409 = {
-  data: void
-  status: 409
-}
-    
-export type personsAdoptCreateResponseSuccess = (personsAdoptCreateResponse200 | personsAdoptCreateResponse204) & {
-  headers: Headers;
-};
-export type personsAdoptCreateResponseError = (personsAdoptCreateResponse403 | personsAdoptCreateResponse409) & {
-  headers: Headers;
-};
-
-export type personsAdoptCreateResponse = (personsAdoptCreateResponseSuccess | personsAdoptCreateResponseError)
-
 export const getPersonsAdoptCreateUrl = (id: number,) => {
 
 
@@ -1992,9 +1558,9 @@ export const getPersonsAdoptCreateUrl = (id: number,) => {
   return `/api/persons/${id}/adopt/`
 }
 
-export const personsAdoptCreate = async (id: number, options?: RequestInit): Promise<personsAdoptCreateResponse> => {
+export const personsAdoptCreate = async (id: number, options?: RequestInit): Promise<AdoptionState | void> => {
   
-  return fetcher<personsAdoptCreateResponse>(getPersonsAdoptCreateUrl(id),
+  return fetcher<AdoptionState | void>(getPersonsAdoptCreateUrl(id),
   {      
     ...options,
     method: 'POST'
@@ -2008,35 +1574,6 @@ export const personsAdoptCreate = async (id: number, options?: RequestInit): Pro
 /**
  * A volunteer's claim on a case: "I am responsible for following this case". GET reads the state, POST adopts (or renews, if the caller already holds it), DELETE releases. One adopter per case; an adoption holds for ADOPTION_DAYS from the last renewal, worked out on read. Volunteer role or higher.
  */
-export type personsAdoptDestroyResponse200 = {
-  data: AdoptionState
-  status: 200
-}
-
-export type personsAdoptDestroyResponse204 = {
-  data: void
-  status: 204
-}
-
-export type personsAdoptDestroyResponse403 = {
-  data: void
-  status: 403
-}
-
-export type personsAdoptDestroyResponse409 = {
-  data: void
-  status: 409
-}
-    
-export type personsAdoptDestroyResponseSuccess = (personsAdoptDestroyResponse200 | personsAdoptDestroyResponse204) & {
-  headers: Headers;
-};
-export type personsAdoptDestroyResponseError = (personsAdoptDestroyResponse403 | personsAdoptDestroyResponse409) & {
-  headers: Headers;
-};
-
-export type personsAdoptDestroyResponse = (personsAdoptDestroyResponseSuccess | personsAdoptDestroyResponseError)
-
 export const getPersonsAdoptDestroyUrl = (id: number,) => {
 
 
@@ -2045,9 +1582,9 @@ export const getPersonsAdoptDestroyUrl = (id: number,) => {
   return `/api/persons/${id}/adopt/`
 }
 
-export const personsAdoptDestroy = async (id: number, options?: RequestInit): Promise<personsAdoptDestroyResponse> => {
+export const personsAdoptDestroy = async (id: number, options?: RequestInit): Promise<AdoptionState | void> => {
   
-  return fetcher<personsAdoptDestroyResponse>(getPersonsAdoptDestroyUrl(id),
+  return fetcher<AdoptionState | void>(getPersonsAdoptDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -2061,18 +1598,6 @@ export const personsAdoptDestroy = async (id: number, options?: RequestInit): Pr
 /**
  * The masked Case Information Card for this person — the publication-facing projection of the case, ready to render as a poster. The card publishes what the public case page already publishes; private reports and non-public media never contribute, and a flag that has been filled in is honoured as written (an explicit "no", "anonymous" or "do not disclose" withholds what it names). An unpublished case is a 404 for anonymous callers, matching the rest of the public catalog. `exportable` is computed server-side and says whether the case may be shared as an image; `withheld` names what was taken out of the card.
  */
-export type personsCardRetrieveResponse200 = {
-  data: CaseCardPayload
-  status: 200
-}
-    
-export type personsCardRetrieveResponseSuccess = (personsCardRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type personsCardRetrieveResponse = (personsCardRetrieveResponseSuccess)
-
 export const getPersonsCardRetrieveUrl = (id: number,) => {
 
 
@@ -2081,9 +1606,9 @@ export const getPersonsCardRetrieveUrl = (id: number,) => {
   return `/api/persons/${id}/card/`
 }
 
-export const personsCardRetrieve = async (id: number, options?: RequestInit): Promise<personsCardRetrieveResponse> => {
+export const personsCardRetrieve = async (id: number, options?: RequestInit): Promise<CaseCardPayload> => {
   
-  return fetcher<personsCardRetrieveResponse>(getPersonsCardRetrieveUrl(id),
+  return fetcher<CaseCardPayload>(getPersonsCardRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -2097,18 +1622,6 @@ export const personsCardRetrieve = async (id: number, options?: RequestInit): Pr
 /**
  * Top related persons for the given person ID. Heuristic: published persons who share the same country OR at least one category with the target, ranked by shared-category count (descending), then same-country (descending), then most-recently-updated. The target person is excluded. Results are capped at 6.
  */
-export type personsRelatedRetrieveResponse200 = {
-  data: RelatedPersonsResponse
-  status: 200
-}
-    
-export type personsRelatedRetrieveResponseSuccess = (personsRelatedRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type personsRelatedRetrieveResponse = (personsRelatedRetrieveResponseSuccess)
-
 export const getPersonsRelatedRetrieveUrl = (id: number,) => {
 
 
@@ -2117,9 +1630,9 @@ export const getPersonsRelatedRetrieveUrl = (id: number,) => {
   return `/api/persons/${id}/related/`
 }
 
-export const personsRelatedRetrieve = async (id: number, options?: RequestInit): Promise<personsRelatedRetrieveResponse> => {
+export const personsRelatedRetrieve = async (id: number, options?: RequestInit): Promise<RelatedPersonsResponse> => {
   
-  return fetcher<personsRelatedRetrieveResponse>(getPersonsRelatedRetrieveUrl(id),
+  return fetcher<RelatedPersonsResponse>(getPersonsRelatedRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -2133,18 +1646,6 @@ export const personsRelatedRetrieve = async (id: number, options?: RequestInit):
 /**
  * Every open, published case, the one that has gone longest without a public report first (a case never reported on comes first of all). Readable without a sign-in. Each entry is the projection the public Case Information Card publishes: the same display name, the same disclosed location and the same withheld list, so it follows each case's public identity and location levels (a blank level publishes what the public case page does). The advocate's own record, the aliases, the date of birth and the precise location are not in it. `count` is every qualifying case; `limit` caps `entries` only.
  */
-export type personsAttentionRetrieveResponse200 = {
-  data: AttentionFeedResponse
-  status: 200
-}
-    
-export type personsAttentionRetrieveResponseSuccess = (personsAttentionRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type personsAttentionRetrieveResponse = (personsAttentionRetrieveResponseSuccess)
-
 export const getPersonsAttentionRetrieveUrl = (params?: PersonsAttentionRetrieveParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2160,9 +1661,9 @@ export const getPersonsAttentionRetrieveUrl = (params?: PersonsAttentionRetrieve
   return stringifiedParams.length > 0 ? `/api/persons/attention/?${stringifiedParams}` : `/api/persons/attention/`
 }
 
-export const personsAttentionRetrieve = async (params?: PersonsAttentionRetrieveParams, options?: RequestInit): Promise<personsAttentionRetrieveResponse> => {
+export const personsAttentionRetrieve = async (params?: PersonsAttentionRetrieveParams, options?: RequestInit): Promise<AttentionFeedResponse> => {
   
-  return fetcher<personsAttentionRetrieveResponse>(getPersonsAttentionRetrieveUrl(params),
+  return fetcher<AttentionFeedResponse>(getPersonsAttentionRetrieveUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -2176,18 +1677,6 @@ export const personsAttentionRetrieve = async (params?: PersonsAttentionRetrieve
 /**
  * List of countries with case counts. Counts are dynamic — when other filters are present, counts reflect the filtered subset. The `country` filter itself is ignored (the dropdown always shows every country regardless of which is selected).
  */
-export type personsCountriesListResponse200 = {
-  data: PaginatedCountryCountEntryList
-  status: 200
-}
-    
-export type personsCountriesListResponseSuccess = (personsCountriesListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type personsCountriesListResponse = (personsCountriesListResponseSuccess)
-
 export const getPersonsCountriesListUrl = (params?: PersonsCountriesListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2211,9 +1700,9 @@ export const getPersonsCountriesListUrl = (params?: PersonsCountriesListParams,)
   return stringifiedParams.length > 0 ? `/api/persons/countries/?${stringifiedParams}` : `/api/persons/countries/`
 }
 
-export const personsCountriesList = async (params?: PersonsCountriesListParams, options?: RequestInit): Promise<personsCountriesListResponse> => {
+export const personsCountriesList = async (params?: PersonsCountriesListParams, options?: RequestInit): Promise<PaginatedCountryCountEntryList> => {
   
-  return fetcher<personsCountriesListResponse>(getPersonsCountriesListUrl(params),
+  return fetcher<PaginatedCountryCountEntryList>(getPersonsCountriesListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -2227,18 +1716,6 @@ export const personsCountriesList = async (params?: PersonsCountriesListParams, 
 /**
  * Aggregate statistics for dashboard.
  */
-export type personsStatisticsRetrieveResponse200 = {
-  data: StatisticsResponse
-  status: 200
-}
-    
-export type personsStatisticsRetrieveResponseSuccess = (personsStatisticsRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type personsStatisticsRetrieveResponse = (personsStatisticsRetrieveResponseSuccess)
-
 export const getPersonsStatisticsRetrieveUrl = () => {
 
 
@@ -2247,9 +1724,9 @@ export const getPersonsStatisticsRetrieveUrl = () => {
   return `/api/persons/statistics/`
 }
 
-export const personsStatisticsRetrieve = async ( options?: RequestInit): Promise<personsStatisticsRetrieveResponse> => {
+export const personsStatisticsRetrieve = async ( options?: RequestInit): Promise<StatisticsResponse> => {
   
-  return fetcher<personsStatisticsRetrieveResponse>(getPersonsStatisticsRetrieveUrl(),
+  return fetcher<StatisticsResponse>(getPersonsStatisticsRetrieveUrl(),
   {      
     ...options,
     method: 'GET'
@@ -2261,20 +1738,8 @@ export const personsStatisticsRetrieve = async ( options?: RequestInit): Promise
 
 
 /**
- * Persons ordered by urgency: never reported on first, then the longest without a report. Closed cases are left out. At most 50.
+ * Persons ordered by urgency — most stale first. Excludes `released` and `deceased` status. Limited to 50 rows.
  */
-export type personsWatchdogListResponse200 = {
-  data: PaginatedPersonListList
-  status: 200
-}
-    
-export type personsWatchdogListResponseSuccess = (personsWatchdogListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type personsWatchdogListResponse = (personsWatchdogListResponseSuccess)
-
 export const getPersonsWatchdogListUrl = (params?: PersonsWatchdogListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2298,9 +1763,9 @@ export const getPersonsWatchdogListUrl = (params?: PersonsWatchdogListParams,) =
   return stringifiedParams.length > 0 ? `/api/persons/watchdog/?${stringifiedParams}` : `/api/persons/watchdog/`
 }
 
-export const personsWatchdogList = async (params?: PersonsWatchdogListParams, options?: RequestInit): Promise<personsWatchdogListResponse> => {
+export const personsWatchdogList = async (params?: PersonsWatchdogListParams, options?: RequestInit): Promise<PaginatedPersonListList> => {
   
-  return fetcher<personsWatchdogListResponse>(getPersonsWatchdogListUrl(params),
+  return fetcher<PaginatedPersonListList>(getPersonsWatchdogListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -2315,18 +1780,6 @@ export const personsWatchdogList = async (params?: PersonsWatchdogListParams, op
  * One row per user; we look it up by `me` rather than pk so the
 client never has to know its preference row id.
  */
-export type preferencesListResponse200 = {
-  data: PaginatedUserPreferenceList
-  status: 200
-}
-    
-export type preferencesListResponseSuccess = (preferencesListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type preferencesListResponse = (preferencesListResponseSuccess)
-
 export const getPreferencesListUrl = (params?: PreferencesListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2342,9 +1795,9 @@ export const getPreferencesListUrl = (params?: PreferencesListParams,) => {
   return stringifiedParams.length > 0 ? `/api/preferences/?${stringifiedParams}` : `/api/preferences/`
 }
 
-export const preferencesList = async (params?: PreferencesListParams, options?: RequestInit): Promise<preferencesListResponse> => {
+export const preferencesList = async (params?: PreferencesListParams, options?: RequestInit): Promise<PaginatedUserPreferenceList> => {
   
-  return fetcher<preferencesListResponse>(getPreferencesListUrl(params),
+  return fetcher<PaginatedUserPreferenceList>(getPreferencesListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -2359,18 +1812,6 @@ export const preferencesList = async (params?: PreferencesListParams, options?: 
  * One row per user; we look it up by `me` rather than pk so the
 client never has to know its preference row id.
  */
-export type preferencesCreateResponse201 = {
-  data: UserPreference
-  status: 201
-}
-    
-export type preferencesCreateResponseSuccess = (preferencesCreateResponse201) & {
-  headers: Headers;
-};
-;
-
-export type preferencesCreateResponse = (preferencesCreateResponseSuccess)
-
 export const getPreferencesCreateUrl = () => {
 
 
@@ -2379,9 +1820,9 @@ export const getPreferencesCreateUrl = () => {
   return `/api/preferences/`
 }
 
-export const preferencesCreate = async (userPreferenceRequest: UserPreferenceRequest, options?: RequestInit): Promise<preferencesCreateResponse> => {
+export const preferencesCreate = async (userPreferenceRequest: UserPreferenceRequest, options?: RequestInit): Promise<UserPreference> => {
   
-  return fetcher<preferencesCreateResponse>(getPreferencesCreateUrl(),
+  return fetcher<UserPreference>(getPreferencesCreateUrl(),
   {      
     ...options,
     method: 'POST',
@@ -2397,18 +1838,6 @@ export const preferencesCreate = async (userPreferenceRequest: UserPreferenceReq
  * One row per user; we look it up by `me` rather than pk so the
 client never has to know its preference row id.
  */
-export type preferencesRetrieveResponse200 = {
-  data: UserPreference
-  status: 200
-}
-    
-export type preferencesRetrieveResponseSuccess = (preferencesRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type preferencesRetrieveResponse = (preferencesRetrieveResponseSuccess)
-
 export const getPreferencesRetrieveUrl = (id: number,) => {
 
 
@@ -2417,9 +1846,9 @@ export const getPreferencesRetrieveUrl = (id: number,) => {
   return `/api/preferences/${id}/`
 }
 
-export const preferencesRetrieve = async (id: number, options?: RequestInit): Promise<preferencesRetrieveResponse> => {
+export const preferencesRetrieve = async (id: number, options?: RequestInit): Promise<UserPreference> => {
   
-  return fetcher<preferencesRetrieveResponse>(getPreferencesRetrieveUrl(id),
+  return fetcher<UserPreference>(getPreferencesRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -2434,18 +1863,6 @@ export const preferencesRetrieve = async (id: number, options?: RequestInit): Pr
  * One row per user; we look it up by `me` rather than pk so the
 client never has to know its preference row id.
  */
-export type preferencesUpdateResponse200 = {
-  data: UserPreference
-  status: 200
-}
-    
-export type preferencesUpdateResponseSuccess = (preferencesUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type preferencesUpdateResponse = (preferencesUpdateResponseSuccess)
-
 export const getPreferencesUpdateUrl = (id: number,) => {
 
 
@@ -2455,9 +1872,9 @@ export const getPreferencesUpdateUrl = (id: number,) => {
 }
 
 export const preferencesUpdate = async (id: number,
-    userPreferenceRequest: UserPreferenceRequest, options?: RequestInit): Promise<preferencesUpdateResponse> => {
+    userPreferenceRequest: UserPreferenceRequest, options?: RequestInit): Promise<UserPreference> => {
   
-  return fetcher<preferencesUpdateResponse>(getPreferencesUpdateUrl(id),
+  return fetcher<UserPreference>(getPreferencesUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -2473,18 +1890,6 @@ export const preferencesUpdate = async (id: number,
  * One row per user; we look it up by `me` rather than pk so the
 client never has to know its preference row id.
  */
-export type preferencesPartialUpdateResponse200 = {
-  data: UserPreference
-  status: 200
-}
-    
-export type preferencesPartialUpdateResponseSuccess = (preferencesPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type preferencesPartialUpdateResponse = (preferencesPartialUpdateResponseSuccess)
-
 export const getPreferencesPartialUpdateUrl = (id: number,) => {
 
 
@@ -2494,9 +1899,9 @@ export const getPreferencesPartialUpdateUrl = (id: number,) => {
 }
 
 export const preferencesPartialUpdate = async (id: number,
-    patchedUserPreferenceRequest: PatchedUserPreferenceRequest, options?: RequestInit): Promise<preferencesPartialUpdateResponse> => {
+    patchedUserPreferenceRequest: PatchedUserPreferenceRequest, options?: RequestInit): Promise<UserPreference> => {
   
-  return fetcher<preferencesPartialUpdateResponse>(getPreferencesPartialUpdateUrl(id),
+  return fetcher<UserPreference>(getPreferencesPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -2512,18 +1917,6 @@ export const preferencesPartialUpdate = async (id: number,
  * One row per user; we look it up by `me` rather than pk so the
 client never has to know its preference row id.
  */
-export type preferencesDestroyResponse204 = {
-  data: void
-  status: 204
-}
-    
-export type preferencesDestroyResponseSuccess = (preferencesDestroyResponse204) & {
-  headers: Headers;
-};
-;
-
-export type preferencesDestroyResponse = (preferencesDestroyResponseSuccess)
-
 export const getPreferencesDestroyUrl = (id: number,) => {
 
 
@@ -2532,9 +1925,9 @@ export const getPreferencesDestroyUrl = (id: number,) => {
   return `/api/preferences/${id}/`
 }
 
-export const preferencesDestroy = async (id: number, options?: RequestInit): Promise<preferencesDestroyResponse> => {
+export const preferencesDestroy = async (id: number, options?: RequestInit): Promise<void> => {
   
-  return fetcher<preferencesDestroyResponse>(getPreferencesDestroyUrl(id),
+  return fetcher<void>(getPreferencesDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -2548,24 +1941,39 @@ export const preferencesDestroy = async (id: number, options?: RequestInit): Pro
 /**
  * Family-relationship CRUD.
 
-Reading: the public sees links between two public cases that show their
-full names. The team sees everything.
+Read access: anonymous visitors can read relationships whose
+BOTH persons are published — the public case-detail page renders
+the family section for these rows. Anon reads are also gated
+server-side in `get_queryset`, so unpublished persons' family
+links never leak via this endpoint.
 
-Writing: Volunteer or higher. Deleting: Advocate or staff.
-Every change writes an `AuditLog` row.
+Authenticated volunteers / advocates / staff read everything.
+
+Write access (create / update / destroy):
+    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
+    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
+
+Audit log: every successful create/update/delete writes an `AuditLog`
+row with `target_type='relationship'`, mirroring the Report / Person
+/ Contact viewsets. Provenance is captured *before* delete so the
+audit row survives the cascade.
+
+Validation: the serializer enforces no-self-link and no-duplicate-
+pair (see `FamilyRelationshipSerializer.validate`). Schema-level
+validation only — no business logic in the viewset beyond the
+gate + audit trail.
+
+History note (C6 + M1, reverted 2026-09-22): the previous tighten
+to `IsAuthenticated` blocked the public case-detail page from
+rendering the family sidebar. UX was chosen over the original
+C6+M1 anon-tightening; defense-in-depth is preserved by the
+`is_published=True` filter on both sides in `get_queryset`, so
+relationships involving unpublished persons remain invisible to
+anon. Operators reviewing this tradeoff: if anon should not see
+family links at all, revert permission_classes back to
+`[permissions.IsAuthenticated, IsVolunteer]` and keep the
+queryset filter (a no-op for authed viewers).
  */
-export type relationshipsListResponse200 = {
-  data: PaginatedFamilyRelationshipList
-  status: 200
-}
-    
-export type relationshipsListResponseSuccess = (relationshipsListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type relationshipsListResponse = (relationshipsListResponseSuccess)
-
 export const getRelationshipsListUrl = (params?: RelationshipsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2581,9 +1989,9 @@ export const getRelationshipsListUrl = (params?: RelationshipsListParams,) => {
   return stringifiedParams.length > 0 ? `/api/relationships/?${stringifiedParams}` : `/api/relationships/`
 }
 
-export const relationshipsList = async (params?: RelationshipsListParams, options?: RequestInit): Promise<relationshipsListResponse> => {
+export const relationshipsList = async (params?: RelationshipsListParams, options?: RequestInit): Promise<PaginatedFamilyRelationshipList> => {
   
-  return fetcher<relationshipsListResponse>(getRelationshipsListUrl(params),
+  return fetcher<PaginatedFamilyRelationshipList>(getRelationshipsListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -2597,24 +2005,39 @@ export const relationshipsList = async (params?: RelationshipsListParams, option
 /**
  * Family-relationship CRUD.
 
-Reading: the public sees links between two public cases that show their
-full names. The team sees everything.
+Read access: anonymous visitors can read relationships whose
+BOTH persons are published — the public case-detail page renders
+the family section for these rows. Anon reads are also gated
+server-side in `get_queryset`, so unpublished persons' family
+links never leak via this endpoint.
 
-Writing: Volunteer or higher. Deleting: Advocate or staff.
-Every change writes an `AuditLog` row.
+Authenticated volunteers / advocates / staff read everything.
+
+Write access (create / update / destroy):
+    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
+    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
+
+Audit log: every successful create/update/delete writes an `AuditLog`
+row with `target_type='relationship'`, mirroring the Report / Person
+/ Contact viewsets. Provenance is captured *before* delete so the
+audit row survives the cascade.
+
+Validation: the serializer enforces no-self-link and no-duplicate-
+pair (see `FamilyRelationshipSerializer.validate`). Schema-level
+validation only — no business logic in the viewset beyond the
+gate + audit trail.
+
+History note (C6 + M1, reverted 2026-09-22): the previous tighten
+to `IsAuthenticated` blocked the public case-detail page from
+rendering the family sidebar. UX was chosen over the original
+C6+M1 anon-tightening; defense-in-depth is preserved by the
+`is_published=True` filter on both sides in `get_queryset`, so
+relationships involving unpublished persons remain invisible to
+anon. Operators reviewing this tradeoff: if anon should not see
+family links at all, revert permission_classes back to
+`[permissions.IsAuthenticated, IsVolunteer]` and keep the
+queryset filter (a no-op for authed viewers).
  */
-export type relationshipsCreateResponse201 = {
-  data: FamilyRelationship
-  status: 201
-}
-    
-export type relationshipsCreateResponseSuccess = (relationshipsCreateResponse201) & {
-  headers: Headers;
-};
-;
-
-export type relationshipsCreateResponse = (relationshipsCreateResponseSuccess)
-
 export const getRelationshipsCreateUrl = () => {
 
 
@@ -2623,9 +2046,9 @@ export const getRelationshipsCreateUrl = () => {
   return `/api/relationships/`
 }
 
-export const relationshipsCreate = async (familyRelationshipRequest: FamilyRelationshipRequest, options?: RequestInit): Promise<relationshipsCreateResponse> => {
+export const relationshipsCreate = async (familyRelationshipRequest: FamilyRelationshipRequest, options?: RequestInit): Promise<FamilyRelationship> => {
   
-  return fetcher<relationshipsCreateResponse>(getRelationshipsCreateUrl(),
+  return fetcher<FamilyRelationship>(getRelationshipsCreateUrl(),
   {      
     ...options,
     method: 'POST',
@@ -2640,24 +2063,39 @@ export const relationshipsCreate = async (familyRelationshipRequest: FamilyRelat
 /**
  * Family-relationship CRUD.
 
-Reading: the public sees links between two public cases that show their
-full names. The team sees everything.
+Read access: anonymous visitors can read relationships whose
+BOTH persons are published — the public case-detail page renders
+the family section for these rows. Anon reads are also gated
+server-side in `get_queryset`, so unpublished persons' family
+links never leak via this endpoint.
 
-Writing: Volunteer or higher. Deleting: Advocate or staff.
-Every change writes an `AuditLog` row.
+Authenticated volunteers / advocates / staff read everything.
+
+Write access (create / update / destroy):
+    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
+    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
+
+Audit log: every successful create/update/delete writes an `AuditLog`
+row with `target_type='relationship'`, mirroring the Report / Person
+/ Contact viewsets. Provenance is captured *before* delete so the
+audit row survives the cascade.
+
+Validation: the serializer enforces no-self-link and no-duplicate-
+pair (see `FamilyRelationshipSerializer.validate`). Schema-level
+validation only — no business logic in the viewset beyond the
+gate + audit trail.
+
+History note (C6 + M1, reverted 2026-09-22): the previous tighten
+to `IsAuthenticated` blocked the public case-detail page from
+rendering the family sidebar. UX was chosen over the original
+C6+M1 anon-tightening; defense-in-depth is preserved by the
+`is_published=True` filter on both sides in `get_queryset`, so
+relationships involving unpublished persons remain invisible to
+anon. Operators reviewing this tradeoff: if anon should not see
+family links at all, revert permission_classes back to
+`[permissions.IsAuthenticated, IsVolunteer]` and keep the
+queryset filter (a no-op for authed viewers).
  */
-export type relationshipsRetrieveResponse200 = {
-  data: FamilyRelationship
-  status: 200
-}
-    
-export type relationshipsRetrieveResponseSuccess = (relationshipsRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type relationshipsRetrieveResponse = (relationshipsRetrieveResponseSuccess)
-
 export const getRelationshipsRetrieveUrl = (id: number,) => {
 
 
@@ -2666,9 +2104,9 @@ export const getRelationshipsRetrieveUrl = (id: number,) => {
   return `/api/relationships/${id}/`
 }
 
-export const relationshipsRetrieve = async (id: number, options?: RequestInit): Promise<relationshipsRetrieveResponse> => {
+export const relationshipsRetrieve = async (id: number, options?: RequestInit): Promise<FamilyRelationship> => {
   
-  return fetcher<relationshipsRetrieveResponse>(getRelationshipsRetrieveUrl(id),
+  return fetcher<FamilyRelationship>(getRelationshipsRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -2682,24 +2120,39 @@ export const relationshipsRetrieve = async (id: number, options?: RequestInit): 
 /**
  * Family-relationship CRUD.
 
-Reading: the public sees links between two public cases that show their
-full names. The team sees everything.
+Read access: anonymous visitors can read relationships whose
+BOTH persons are published — the public case-detail page renders
+the family section for these rows. Anon reads are also gated
+server-side in `get_queryset`, so unpublished persons' family
+links never leak via this endpoint.
 
-Writing: Volunteer or higher. Deleting: Advocate or staff.
-Every change writes an `AuditLog` row.
+Authenticated volunteers / advocates / staff read everything.
+
+Write access (create / update / destroy):
+    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
+    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
+
+Audit log: every successful create/update/delete writes an `AuditLog`
+row with `target_type='relationship'`, mirroring the Report / Person
+/ Contact viewsets. Provenance is captured *before* delete so the
+audit row survives the cascade.
+
+Validation: the serializer enforces no-self-link and no-duplicate-
+pair (see `FamilyRelationshipSerializer.validate`). Schema-level
+validation only — no business logic in the viewset beyond the
+gate + audit trail.
+
+History note (C6 + M1, reverted 2026-09-22): the previous tighten
+to `IsAuthenticated` blocked the public case-detail page from
+rendering the family sidebar. UX was chosen over the original
+C6+M1 anon-tightening; defense-in-depth is preserved by the
+`is_published=True` filter on both sides in `get_queryset`, so
+relationships involving unpublished persons remain invisible to
+anon. Operators reviewing this tradeoff: if anon should not see
+family links at all, revert permission_classes back to
+`[permissions.IsAuthenticated, IsVolunteer]` and keep the
+queryset filter (a no-op for authed viewers).
  */
-export type relationshipsUpdateResponse200 = {
-  data: FamilyRelationship
-  status: 200
-}
-    
-export type relationshipsUpdateResponseSuccess = (relationshipsUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type relationshipsUpdateResponse = (relationshipsUpdateResponseSuccess)
-
 export const getRelationshipsUpdateUrl = (id: number,) => {
 
 
@@ -2709,9 +2162,9 @@ export const getRelationshipsUpdateUrl = (id: number,) => {
 }
 
 export const relationshipsUpdate = async (id: number,
-    familyRelationshipRequest: FamilyRelationshipRequest, options?: RequestInit): Promise<relationshipsUpdateResponse> => {
+    familyRelationshipRequest: FamilyRelationshipRequest, options?: RequestInit): Promise<FamilyRelationship> => {
   
-  return fetcher<relationshipsUpdateResponse>(getRelationshipsUpdateUrl(id),
+  return fetcher<FamilyRelationship>(getRelationshipsUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -2726,24 +2179,39 @@ export const relationshipsUpdate = async (id: number,
 /**
  * Family-relationship CRUD.
 
-Reading: the public sees links between two public cases that show their
-full names. The team sees everything.
+Read access: anonymous visitors can read relationships whose
+BOTH persons are published — the public case-detail page renders
+the family section for these rows. Anon reads are also gated
+server-side in `get_queryset`, so unpublished persons' family
+links never leak via this endpoint.
 
-Writing: Volunteer or higher. Deleting: Advocate or staff.
-Every change writes an `AuditLog` row.
+Authenticated volunteers / advocates / staff read everything.
+
+Write access (create / update / destroy):
+    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
+    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
+
+Audit log: every successful create/update/delete writes an `AuditLog`
+row with `target_type='relationship'`, mirroring the Report / Person
+/ Contact viewsets. Provenance is captured *before* delete so the
+audit row survives the cascade.
+
+Validation: the serializer enforces no-self-link and no-duplicate-
+pair (see `FamilyRelationshipSerializer.validate`). Schema-level
+validation only — no business logic in the viewset beyond the
+gate + audit trail.
+
+History note (C6 + M1, reverted 2026-09-22): the previous tighten
+to `IsAuthenticated` blocked the public case-detail page from
+rendering the family sidebar. UX was chosen over the original
+C6+M1 anon-tightening; defense-in-depth is preserved by the
+`is_published=True` filter on both sides in `get_queryset`, so
+relationships involving unpublished persons remain invisible to
+anon. Operators reviewing this tradeoff: if anon should not see
+family links at all, revert permission_classes back to
+`[permissions.IsAuthenticated, IsVolunteer]` and keep the
+queryset filter (a no-op for authed viewers).
  */
-export type relationshipsPartialUpdateResponse200 = {
-  data: FamilyRelationship
-  status: 200
-}
-    
-export type relationshipsPartialUpdateResponseSuccess = (relationshipsPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type relationshipsPartialUpdateResponse = (relationshipsPartialUpdateResponseSuccess)
-
 export const getRelationshipsPartialUpdateUrl = (id: number,) => {
 
 
@@ -2753,9 +2221,9 @@ export const getRelationshipsPartialUpdateUrl = (id: number,) => {
 }
 
 export const relationshipsPartialUpdate = async (id: number,
-    patchedFamilyRelationshipRequest: PatchedFamilyRelationshipRequest, options?: RequestInit): Promise<relationshipsPartialUpdateResponse> => {
+    patchedFamilyRelationshipRequest: PatchedFamilyRelationshipRequest, options?: RequestInit): Promise<FamilyRelationship> => {
   
-  return fetcher<relationshipsPartialUpdateResponse>(getRelationshipsPartialUpdateUrl(id),
+  return fetcher<FamilyRelationship>(getRelationshipsPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -2770,24 +2238,39 @@ export const relationshipsPartialUpdate = async (id: number,
 /**
  * Family-relationship CRUD.
 
-Reading: the public sees links between two public cases that show their
-full names. The team sees everything.
+Read access: anonymous visitors can read relationships whose
+BOTH persons are published — the public case-detail page renders
+the family section for these rows. Anon reads are also gated
+server-side in `get_queryset`, so unpublished persons' family
+links never leak via this endpoint.
 
-Writing: Volunteer or higher. Deleting: Advocate or staff.
-Every change writes an `AuditLog` row.
+Authenticated volunteers / advocates / staff read everything.
+
+Write access (create / update / destroy):
+    - Must be authenticated (`IsAuthenticatedOrReadOnly`).
+    - Must be a Volunteer / Advocate / staff (`IsVolunteer`).
+
+Audit log: every successful create/update/delete writes an `AuditLog`
+row with `target_type='relationship'`, mirroring the Report / Person
+/ Contact viewsets. Provenance is captured *before* delete so the
+audit row survives the cascade.
+
+Validation: the serializer enforces no-self-link and no-duplicate-
+pair (see `FamilyRelationshipSerializer.validate`). Schema-level
+validation only — no business logic in the viewset beyond the
+gate + audit trail.
+
+History note (C6 + M1, reverted 2026-09-22): the previous tighten
+to `IsAuthenticated` blocked the public case-detail page from
+rendering the family sidebar. UX was chosen over the original
+C6+M1 anon-tightening; defense-in-depth is preserved by the
+`is_published=True` filter on both sides in `get_queryset`, so
+relationships involving unpublished persons remain invisible to
+anon. Operators reviewing this tradeoff: if anon should not see
+family links at all, revert permission_classes back to
+`[permissions.IsAuthenticated, IsVolunteer]` and keep the
+queryset filter (a no-op for authed viewers).
  */
-export type relationshipsDestroyResponse204 = {
-  data: void
-  status: 204
-}
-    
-export type relationshipsDestroyResponseSuccess = (relationshipsDestroyResponse204) & {
-  headers: Headers;
-};
-;
-
-export type relationshipsDestroyResponse = (relationshipsDestroyResponseSuccess)
-
 export const getRelationshipsDestroyUrl = (id: number,) => {
 
 
@@ -2796,9 +2279,9 @@ export const getRelationshipsDestroyUrl = (id: number,) => {
   return `/api/relationships/${id}/`
 }
 
-export const relationshipsDestroy = async (id: number, options?: RequestInit): Promise<relationshipsDestroyResponse> => {
+export const relationshipsDestroy = async (id: number, options?: RequestInit): Promise<void> => {
   
-  return fetcher<relationshipsDestroyResponse>(getRelationshipsDestroyUrl(id),
+  return fetcher<void>(getRelationshipsDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -2828,20 +2311,11 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Every change writes an `AuditLog` row with the actor and the changed fields.
+Audit log: every update and destroy writes an `AuditLog` row with the
+actor, the changed field list, and the request IP. Matches the
+privacy model in CLAUDE.md (reports are the canonical narrative and
+we want a paper trail of every correction).
  */
-export type reportsListResponse200 = {
-  data: PaginatedReportList
-  status: 200
-}
-    
-export type reportsListResponseSuccess = (reportsListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type reportsListResponse = (reportsListResponseSuccess)
-
 export const getReportsListUrl = (params?: ReportsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2857,9 +2331,9 @@ export const getReportsListUrl = (params?: ReportsListParams,) => {
   return stringifiedParams.length > 0 ? `/api/reports/?${stringifiedParams}` : `/api/reports/`
 }
 
-export const reportsList = async (params?: ReportsListParams, options?: RequestInit): Promise<reportsListResponse> => {
+export const reportsList = async (params?: ReportsListParams, options?: RequestInit): Promise<PaginatedReportList> => {
   
-  return fetcher<reportsListResponse>(getReportsListUrl(params),
+  return fetcher<PaginatedReportList>(getReportsListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -2889,20 +2363,11 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Every change writes an `AuditLog` row with the actor and the changed fields.
+Audit log: every update and destroy writes an `AuditLog` row with the
+actor, the changed field list, and the request IP. Matches the
+privacy model in CLAUDE.md (reports are the canonical narrative and
+we want a paper trail of every correction).
  */
-export type reportsCreateResponse201 = {
-  data: Report
-  status: 201
-}
-    
-export type reportsCreateResponseSuccess = (reportsCreateResponse201) & {
-  headers: Headers;
-};
-;
-
-export type reportsCreateResponse = (reportsCreateResponseSuccess)
-
 export const getReportsCreateUrl = () => {
 
 
@@ -2911,9 +2376,9 @@ export const getReportsCreateUrl = () => {
   return `/api/reports/`
 }
 
-export const reportsCreate = async (reportRequest: ReportRequest, options?: RequestInit): Promise<reportsCreateResponse> => {
+export const reportsCreate = async (reportRequest: ReportRequest, options?: RequestInit): Promise<Report> => {
   
-  return fetcher<reportsCreateResponse>(getReportsCreateUrl(),
+  return fetcher<Report>(getReportsCreateUrl(),
   {      
     ...options,
     method: 'POST',
@@ -2944,20 +2409,11 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Every change writes an `AuditLog` row with the actor and the changed fields.
+Audit log: every update and destroy writes an `AuditLog` row with the
+actor, the changed field list, and the request IP. Matches the
+privacy model in CLAUDE.md (reports are the canonical narrative and
+we want a paper trail of every correction).
  */
-export type reportsRetrieveResponse200 = {
-  data: Report
-  status: 200
-}
-    
-export type reportsRetrieveResponseSuccess = (reportsRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type reportsRetrieveResponse = (reportsRetrieveResponseSuccess)
-
 export const getReportsRetrieveUrl = (id: number,) => {
 
 
@@ -2966,9 +2422,9 @@ export const getReportsRetrieveUrl = (id: number,) => {
   return `/api/reports/${id}/`
 }
 
-export const reportsRetrieve = async (id: number, options?: RequestInit): Promise<reportsRetrieveResponse> => {
+export const reportsRetrieve = async (id: number, options?: RequestInit): Promise<Report> => {
   
-  return fetcher<reportsRetrieveResponse>(getReportsRetrieveUrl(id),
+  return fetcher<Report>(getReportsRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -2998,20 +2454,11 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Every change writes an `AuditLog` row with the actor and the changed fields.
+Audit log: every update and destroy writes an `AuditLog` row with the
+actor, the changed field list, and the request IP. Matches the
+privacy model in CLAUDE.md (reports are the canonical narrative and
+we want a paper trail of every correction).
  */
-export type reportsUpdateResponse200 = {
-  data: Report
-  status: 200
-}
-    
-export type reportsUpdateResponseSuccess = (reportsUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type reportsUpdateResponse = (reportsUpdateResponseSuccess)
-
 export const getReportsUpdateUrl = (id: number,) => {
 
 
@@ -3021,9 +2468,9 @@ export const getReportsUpdateUrl = (id: number,) => {
 }
 
 export const reportsUpdate = async (id: number,
-    reportRequest: ReportRequest, options?: RequestInit): Promise<reportsUpdateResponse> => {
+    reportRequest: ReportRequest, options?: RequestInit): Promise<Report> => {
   
-  return fetcher<reportsUpdateResponse>(getReportsUpdateUrl(id),
+  return fetcher<Report>(getReportsUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -3054,20 +2501,11 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Every change writes an `AuditLog` row with the actor and the changed fields.
+Audit log: every update and destroy writes an `AuditLog` row with the
+actor, the changed field list, and the request IP. Matches the
+privacy model in CLAUDE.md (reports are the canonical narrative and
+we want a paper trail of every correction).
  */
-export type reportsPartialUpdateResponse200 = {
-  data: Report
-  status: 200
-}
-    
-export type reportsPartialUpdateResponseSuccess = (reportsPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type reportsPartialUpdateResponse = (reportsPartialUpdateResponseSuccess)
-
 export const getReportsPartialUpdateUrl = (id: number,) => {
 
 
@@ -3077,9 +2515,9 @@ export const getReportsPartialUpdateUrl = (id: number,) => {
 }
 
 export const reportsPartialUpdate = async (id: number,
-    patchedReportRequest: PatchedReportRequest, options?: RequestInit): Promise<reportsPartialUpdateResponse> => {
+    patchedReportRequest: PatchedReportRequest, options?: RequestInit): Promise<Report> => {
   
-  return fetcher<reportsPartialUpdateResponse>(getReportsPartialUpdateUrl(id),
+  return fetcher<Report>(getReportsPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -3110,20 +2548,11 @@ run `DjangoFilterBackend` via `ReportFilter`. `?date_from=` /
 `?date_to=` are added by `ReportFilter` for the global reports
 list page.
 
-Every change writes an `AuditLog` row with the actor and the changed fields.
+Audit log: every update and destroy writes an `AuditLog` row with the
+actor, the changed field list, and the request IP. Matches the
+privacy model in CLAUDE.md (reports are the canonical narrative and
+we want a paper trail of every correction).
  */
-export type reportsDestroyResponse204 = {
-  data: void
-  status: 204
-}
-    
-export type reportsDestroyResponseSuccess = (reportsDestroyResponse204) & {
-  headers: Headers;
-};
-;
-
-export type reportsDestroyResponse = (reportsDestroyResponseSuccess)
-
 export const getReportsDestroyUrl = (id: number,) => {
 
 
@@ -3132,9 +2561,9 @@ export const getReportsDestroyUrl = (id: number,) => {
   return `/api/reports/${id}/`
 }
 
-export const reportsDestroy = async (id: number, options?: RequestInit): Promise<reportsDestroyResponse> => {
+export const reportsDestroy = async (id: number, options?: RequestInit): Promise<void> => {
   
-  return fetcher<reportsDestroyResponse>(getReportsDestroyUrl(id),
+  return fetcher<void>(getReportsDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -3153,18 +2582,6 @@ risk_concerns_other, internal_notes}. Returns the updated row
 via the full ReportSerializer (the same read shape an
 Advocate sees from /api/reports/<id>/).
  */
-export type reportsInternalUpdateResponse200 = {
-  data: ReportInternalWrite
-  status: 200
-}
-    
-export type reportsInternalUpdateResponseSuccess = (reportsInternalUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type reportsInternalUpdateResponse = (reportsInternalUpdateResponseSuccess)
-
 export const getReportsInternalUpdateUrl = (id: number,) => {
 
 
@@ -3174,9 +2591,9 @@ export const getReportsInternalUpdateUrl = (id: number,) => {
 }
 
 export const reportsInternalUpdate = async (id: number,
-    reportInternalWriteRequest: ReportInternalWriteRequest, options?: RequestInit): Promise<reportsInternalUpdateResponse> => {
+    reportInternalWriteRequest: ReportInternalWriteRequest, options?: RequestInit): Promise<ReportInternalWrite> => {
   
-  return fetcher<reportsInternalUpdateResponse>(getReportsInternalUpdateUrl(id),
+  return fetcher<ReportInternalWrite>(getReportsInternalUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -3196,18 +2613,6 @@ risk_concerns_other, internal_notes}. Returns the updated row
 via the full ReportSerializer (the same read shape an
 Advocate sees from /api/reports/<id>/).
  */
-export type reportsInternalPartialUpdateResponse200 = {
-  data: ReportInternalWrite
-  status: 200
-}
-    
-export type reportsInternalPartialUpdateResponseSuccess = (reportsInternalPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type reportsInternalPartialUpdateResponse = (reportsInternalPartialUpdateResponseSuccess)
-
 export const getReportsInternalPartialUpdateUrl = (id: number,) => {
 
 
@@ -3217,9 +2622,9 @@ export const getReportsInternalPartialUpdateUrl = (id: number,) => {
 }
 
 export const reportsInternalPartialUpdate = async (id: number,
-    patchedReportInternalWriteRequest: PatchedReportInternalWriteRequest, options?: RequestInit): Promise<reportsInternalPartialUpdateResponse> => {
+    patchedReportInternalWriteRequest: PatchedReportInternalWriteRequest, options?: RequestInit): Promise<ReportInternalWrite> => {
   
-  return fetcher<reportsInternalPartialUpdateResponse>(getReportsInternalPartialUpdateUrl(id),
+  return fetcher<ReportInternalWrite>(getReportsInternalPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -3244,18 +2649,6 @@ an existing source requires being the source's report author,
 Advocate, or staff (mirrors Report authorship gate). Reads on
 private sources are gated the same way Report reads are.
  */
-export type sourcesListResponse200 = {
-  data: PaginatedSourceList
-  status: 200
-}
-    
-export type sourcesListResponseSuccess = (sourcesListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type sourcesListResponse = (sourcesListResponseSuccess)
-
 export const getSourcesListUrl = (params?: SourcesListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -3271,9 +2664,9 @@ export const getSourcesListUrl = (params?: SourcesListParams,) => {
   return stringifiedParams.length > 0 ? `/api/sources/?${stringifiedParams}` : `/api/sources/`
 }
 
-export const sourcesList = async (params?: SourcesListParams, options?: RequestInit): Promise<sourcesListResponse> => {
+export const sourcesList = async (params?: SourcesListParams, options?: RequestInit): Promise<PaginatedSourceList> => {
   
-  return fetcher<sourcesListResponse>(getSourcesListUrl(params),
+  return fetcher<PaginatedSourceList>(getSourcesListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -3297,18 +2690,6 @@ an existing source requires being the source's report author,
 Advocate, or staff (mirrors Report authorship gate). Reads on
 private sources are gated the same way Report reads are.
  */
-export type sourcesCreateResponse201 = {
-  data: Source
-  status: 201
-}
-    
-export type sourcesCreateResponseSuccess = (sourcesCreateResponse201) & {
-  headers: Headers;
-};
-;
-
-export type sourcesCreateResponse = (sourcesCreateResponseSuccess)
-
 export const getSourcesCreateUrl = () => {
 
 
@@ -3317,9 +2698,9 @@ export const getSourcesCreateUrl = () => {
   return `/api/sources/`
 }
 
-export const sourcesCreate = async (sourceRequest: SourceRequest, options?: RequestInit): Promise<sourcesCreateResponse> => {
+export const sourcesCreate = async (sourceRequest: SourceRequest, options?: RequestInit): Promise<Source> => {
   
-  return fetcher<sourcesCreateResponse>(getSourcesCreateUrl(),
+  return fetcher<Source>(getSourcesCreateUrl(),
   {      
     ...options,
     method: 'POST',
@@ -3344,18 +2725,6 @@ an existing source requires being the source's report author,
 Advocate, or staff (mirrors Report authorship gate). Reads on
 private sources are gated the same way Report reads are.
  */
-export type sourcesRetrieveResponse200 = {
-  data: Source
-  status: 200
-}
-    
-export type sourcesRetrieveResponseSuccess = (sourcesRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type sourcesRetrieveResponse = (sourcesRetrieveResponseSuccess)
-
 export const getSourcesRetrieveUrl = (id: number,) => {
 
 
@@ -3364,9 +2733,9 @@ export const getSourcesRetrieveUrl = (id: number,) => {
   return `/api/sources/${id}/`
 }
 
-export const sourcesRetrieve = async (id: number, options?: RequestInit): Promise<sourcesRetrieveResponse> => {
+export const sourcesRetrieve = async (id: number, options?: RequestInit): Promise<Source> => {
   
-  return fetcher<sourcesRetrieveResponse>(getSourcesRetrieveUrl(id),
+  return fetcher<Source>(getSourcesRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -3390,18 +2759,6 @@ an existing source requires being the source's report author,
 Advocate, or staff (mirrors Report authorship gate). Reads on
 private sources are gated the same way Report reads are.
  */
-export type sourcesUpdateResponse200 = {
-  data: Source
-  status: 200
-}
-    
-export type sourcesUpdateResponseSuccess = (sourcesUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type sourcesUpdateResponse = (sourcesUpdateResponseSuccess)
-
 export const getSourcesUpdateUrl = (id: number,) => {
 
 
@@ -3411,9 +2768,9 @@ export const getSourcesUpdateUrl = (id: number,) => {
 }
 
 export const sourcesUpdate = async (id: number,
-    sourceRequest: SourceRequest, options?: RequestInit): Promise<sourcesUpdateResponse> => {
+    sourceRequest: SourceRequest, options?: RequestInit): Promise<Source> => {
   
-  return fetcher<sourcesUpdateResponse>(getSourcesUpdateUrl(id),
+  return fetcher<Source>(getSourcesUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -3438,18 +2795,6 @@ an existing source requires being the source's report author,
 Advocate, or staff (mirrors Report authorship gate). Reads on
 private sources are gated the same way Report reads are.
  */
-export type sourcesPartialUpdateResponse200 = {
-  data: Source
-  status: 200
-}
-    
-export type sourcesPartialUpdateResponseSuccess = (sourcesPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type sourcesPartialUpdateResponse = (sourcesPartialUpdateResponseSuccess)
-
 export const getSourcesPartialUpdateUrl = (id: number,) => {
 
 
@@ -3459,9 +2804,9 @@ export const getSourcesPartialUpdateUrl = (id: number,) => {
 }
 
 export const sourcesPartialUpdate = async (id: number,
-    patchedSourceRequest: PatchedSourceRequest, options?: RequestInit): Promise<sourcesPartialUpdateResponse> => {
+    patchedSourceRequest: PatchedSourceRequest, options?: RequestInit): Promise<Source> => {
   
-  return fetcher<sourcesPartialUpdateResponse>(getSourcesPartialUpdateUrl(id),
+  return fetcher<Source>(getSourcesPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -3486,18 +2831,6 @@ an existing source requires being the source's report author,
 Advocate, or staff (mirrors Report authorship gate). Reads on
 private sources are gated the same way Report reads are.
  */
-export type sourcesDestroyResponse204 = {
-  data: void
-  status: 204
-}
-    
-export type sourcesDestroyResponseSuccess = (sourcesDestroyResponse204) & {
-  headers: Headers;
-};
-;
-
-export type sourcesDestroyResponse = (sourcesDestroyResponseSuccess)
-
 export const getSourcesDestroyUrl = (id: number,) => {
 
 
@@ -3506,9 +2839,9 @@ export const getSourcesDestroyUrl = (id: number,) => {
   return `/api/sources/${id}/`
 }
 
-export const sourcesDestroy = async (id: number, options?: RequestInit): Promise<sourcesDestroyResponse> => {
+export const sourcesDestroy = async (id: number, options?: RequestInit): Promise<void> => {
   
-  return fetcher<sourcesDestroyResponse>(getSourcesDestroyUrl(id),
+  return fetcher<void>(getSourcesDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -3523,23 +2856,11 @@ export const sourcesDestroy = async (id: number, options?: RequestInit): Promise
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard —
+Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
  */
-export type testimonialTagsListResponse200 = {
-  data: PaginatedTestimonialTagList
-  status: 200
-}
-    
-export type testimonialTagsListResponseSuccess = (testimonialTagsListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialTagsListResponse = (testimonialTagsListResponseSuccess)
-
 export const getTestimonialTagsListUrl = (params?: TestimonialTagsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -3555,9 +2876,9 @@ export const getTestimonialTagsListUrl = (params?: TestimonialTagsListParams,) =
   return stringifiedParams.length > 0 ? `/api/testimonial-tags/?${stringifiedParams}` : `/api/testimonial-tags/`
 }
 
-export const testimonialTagsList = async (params?: TestimonialTagsListParams, options?: RequestInit): Promise<testimonialTagsListResponse> => {
+export const testimonialTagsList = async (params?: TestimonialTagsListParams, options?: RequestInit): Promise<PaginatedTestimonialTagList> => {
   
-  return fetcher<testimonialTagsListResponse>(getTestimonialTagsListUrl(params),
+  return fetcher<PaginatedTestimonialTagList>(getTestimonialTagsListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -3572,23 +2893,11 @@ export const testimonialTagsList = async (params?: TestimonialTagsListParams, op
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard —
+Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
  */
-export type testimonialTagsCreateResponse201 = {
-  data: TestimonialTag
-  status: 201
-}
-    
-export type testimonialTagsCreateResponseSuccess = (testimonialTagsCreateResponse201) & {
-  headers: Headers;
-};
-;
-
-export type testimonialTagsCreateResponse = (testimonialTagsCreateResponseSuccess)
-
 export const getTestimonialTagsCreateUrl = () => {
 
 
@@ -3597,9 +2906,9 @@ export const getTestimonialTagsCreateUrl = () => {
   return `/api/testimonial-tags/`
 }
 
-export const testimonialTagsCreate = async (testimonialTagRequest: TestimonialTagRequest, options?: RequestInit): Promise<testimonialTagsCreateResponse> => {
+export const testimonialTagsCreate = async (testimonialTagRequest: TestimonialTagRequest, options?: RequestInit): Promise<TestimonialTag> => {
   
-  return fetcher<testimonialTagsCreateResponse>(getTestimonialTagsCreateUrl(),
+  return fetcher<TestimonialTag>(getTestimonialTagsCreateUrl(),
   {      
     ...options,
     method: 'POST',
@@ -3615,23 +2924,11 @@ export const testimonialTagsCreate = async (testimonialTagRequest: TestimonialTa
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard —
+Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
  */
-export type testimonialTagsRetrieveResponse200 = {
-  data: TestimonialTag
-  status: 200
-}
-    
-export type testimonialTagsRetrieveResponseSuccess = (testimonialTagsRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialTagsRetrieveResponse = (testimonialTagsRetrieveResponseSuccess)
-
 export const getTestimonialTagsRetrieveUrl = (id: number,) => {
 
 
@@ -3640,9 +2937,9 @@ export const getTestimonialTagsRetrieveUrl = (id: number,) => {
   return `/api/testimonial-tags/${id}/`
 }
 
-export const testimonialTagsRetrieve = async (id: number, options?: RequestInit): Promise<testimonialTagsRetrieveResponse> => {
+export const testimonialTagsRetrieve = async (id: number, options?: RequestInit): Promise<TestimonialTag> => {
   
-  return fetcher<testimonialTagsRetrieveResponse>(getTestimonialTagsRetrieveUrl(id),
+  return fetcher<TestimonialTag>(getTestimonialTagsRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -3657,23 +2954,11 @@ export const testimonialTagsRetrieve = async (id: number, options?: RequestInit)
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard —
+Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
  */
-export type testimonialTagsUpdateResponse200 = {
-  data: TestimonialTag
-  status: 200
-}
-    
-export type testimonialTagsUpdateResponseSuccess = (testimonialTagsUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialTagsUpdateResponse = (testimonialTagsUpdateResponseSuccess)
-
 export const getTestimonialTagsUpdateUrl = (id: number,) => {
 
 
@@ -3683,9 +2968,9 @@ export const getTestimonialTagsUpdateUrl = (id: number,) => {
 }
 
 export const testimonialTagsUpdate = async (id: number,
-    testimonialTagRequest: TestimonialTagRequest, options?: RequestInit): Promise<testimonialTagsUpdateResponse> => {
+    testimonialTagRequest: TestimonialTagRequest, options?: RequestInit): Promise<TestimonialTag> => {
   
-  return fetcher<testimonialTagsUpdateResponse>(getTestimonialTagsUpdateUrl(id),
+  return fetcher<TestimonialTag>(getTestimonialTagsUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -3701,23 +2986,11 @@ export const testimonialTagsUpdate = async (id: number,
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard —
+Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
  */
-export type testimonialTagsPartialUpdateResponse200 = {
-  data: TestimonialTag
-  status: 200
-}
-    
-export type testimonialTagsPartialUpdateResponseSuccess = (testimonialTagsPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialTagsPartialUpdateResponse = (testimonialTagsPartialUpdateResponseSuccess)
-
 export const getTestimonialTagsPartialUpdateUrl = (id: number,) => {
 
 
@@ -3727,9 +3000,9 @@ export const getTestimonialTagsPartialUpdateUrl = (id: number,) => {
 }
 
 export const testimonialTagsPartialUpdate = async (id: number,
-    patchedTestimonialTagRequest: PatchedTestimonialTagRequest, options?: RequestInit): Promise<testimonialTagsPartialUpdateResponse> => {
+    patchedTestimonialTagRequest: PatchedTestimonialTagRequest, options?: RequestInit): Promise<TestimonialTag> => {
   
-  return fetcher<testimonialTagsPartialUpdateResponse>(getTestimonialTagsPartialUpdateUrl(id),
+  return fetcher<TestimonialTag>(getTestimonialTagsPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -3745,23 +3018,11 @@ export const testimonialTagsPartialUpdate = async (id: number,
  * Lookup-table CRUD for testimonial tags.
 
 Read-open to anyone (tags are public taxonomy); writes require
-Advocate or staff (mass-assignment guard —
+Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
 `is_published`-style gates don't apply here but the principle of
 "server controls metadata" does, and creating a tag shouldn't be
 free for any random authenticated user).
  */
-export type testimonialTagsDestroyResponse204 = {
-  data: void
-  status: 204
-}
-    
-export type testimonialTagsDestroyResponseSuccess = (testimonialTagsDestroyResponse204) & {
-  headers: Headers;
-};
-;
-
-export type testimonialTagsDestroyResponse = (testimonialTagsDestroyResponseSuccess)
-
 export const getTestimonialTagsDestroyUrl = (id: number,) => {
 
 
@@ -3770,9 +3031,9 @@ export const getTestimonialTagsDestroyUrl = (id: number,) => {
   return `/api/testimonial-tags/${id}/`
 }
 
-export const testimonialTagsDestroy = async (id: number, options?: RequestInit): Promise<testimonialTagsDestroyResponse> => {
+export const testimonialTagsDestroy = async (id: number, options?: RequestInit): Promise<void> => {
   
-  return fetcher<testimonialTagsDestroyResponse>(getTestimonialTagsDestroyUrl(id),
+  return fetcher<void>(getTestimonialTagsDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -3803,18 +3064,6 @@ Permissions layered per action (see `get_permissions`):
   publish / archive           CanPublishTestimonial (Advocate+)
   source / precise_location   CanViewEncryptedSource (Advocate+)
  */
-export type testimonialsListResponse200 = {
-  data: PaginatedTestimonialPublicList
-  status: 200
-}
-    
-export type testimonialsListResponseSuccess = (testimonialsListResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsListResponse = (testimonialsListResponseSuccess)
-
 export const getTestimonialsListUrl = (params?: TestimonialsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -3830,9 +3079,9 @@ export const getTestimonialsListUrl = (params?: TestimonialsListParams,) => {
   return stringifiedParams.length > 0 ? `/api/testimonials/?${stringifiedParams}` : `/api/testimonials/`
 }
 
-export const testimonialsList = async (params?: TestimonialsListParams, options?: RequestInit): Promise<testimonialsListResponse> => {
+export const testimonialsList = async (params?: TestimonialsListParams, options?: RequestInit): Promise<PaginatedTestimonialPublicList> => {
   
-  return fetcher<testimonialsListResponse>(getTestimonialsListUrl(params),
+  return fetcher<PaginatedTestimonialPublicList>(getTestimonialsListUrl(params),
   {      
     ...options,
     method: 'GET'
@@ -3863,18 +3112,6 @@ Permissions layered per action (see `get_permissions`):
   publish / archive           CanPublishTestimonial (Advocate+)
   source / precise_location   CanViewEncryptedSource (Advocate+)
  */
-export type testimonialsCreateResponse201 = {
-  data: TestimonialWrite
-  status: 201
-}
-    
-export type testimonialsCreateResponseSuccess = (testimonialsCreateResponse201) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsCreateResponse = (testimonialsCreateResponseSuccess)
-
 export const getTestimonialsCreateUrl = () => {
 
 
@@ -3883,9 +3120,9 @@ export const getTestimonialsCreateUrl = () => {
   return `/api/testimonials/`
 }
 
-export const testimonialsCreate = async (testimonialWriteRequest: TestimonialWriteRequest, options?: RequestInit): Promise<testimonialsCreateResponse> => {
+export const testimonialsCreate = async (testimonialWriteRequest: TestimonialWriteRequest, options?: RequestInit): Promise<TestimonialWrite> => {
   
-  return fetcher<testimonialsCreateResponse>(getTestimonialsCreateUrl(),
+  return fetcher<TestimonialWrite>(getTestimonialsCreateUrl(),
   {      
     ...options,
     method: 'POST',
@@ -3917,18 +3154,6 @@ Permissions layered per action (see `get_permissions`):
   publish / archive           CanPublishTestimonial (Advocate+)
   source / precise_location   CanViewEncryptedSource (Advocate+)
  */
-export type testimonialsRetrieveResponse200 = {
-  data: TestimonialPublic
-  status: 200
-}
-    
-export type testimonialsRetrieveResponseSuccess = (testimonialsRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsRetrieveResponse = (testimonialsRetrieveResponseSuccess)
-
 export const getTestimonialsRetrieveUrl = (id: number,) => {
 
 
@@ -3937,9 +3162,9 @@ export const getTestimonialsRetrieveUrl = (id: number,) => {
   return `/api/testimonials/${id}/`
 }
 
-export const testimonialsRetrieve = async (id: number, options?: RequestInit): Promise<testimonialsRetrieveResponse> => {
+export const testimonialsRetrieve = async (id: number, options?: RequestInit): Promise<TestimonialPublic> => {
   
-  return fetcher<testimonialsRetrieveResponse>(getTestimonialsRetrieveUrl(id),
+  return fetcher<TestimonialPublic>(getTestimonialsRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -3970,18 +3195,6 @@ Permissions layered per action (see `get_permissions`):
   publish / archive           CanPublishTestimonial (Advocate+)
   source / precise_location   CanViewEncryptedSource (Advocate+)
  */
-export type testimonialsUpdateResponse200 = {
-  data: TestimonialWrite
-  status: 200
-}
-    
-export type testimonialsUpdateResponseSuccess = (testimonialsUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsUpdateResponse = (testimonialsUpdateResponseSuccess)
-
 export const getTestimonialsUpdateUrl = (id: number,) => {
 
 
@@ -3991,9 +3204,9 @@ export const getTestimonialsUpdateUrl = (id: number,) => {
 }
 
 export const testimonialsUpdate = async (id: number,
-    testimonialWriteRequest: TestimonialWriteRequest, options?: RequestInit): Promise<testimonialsUpdateResponse> => {
+    testimonialWriteRequest: TestimonialWriteRequest, options?: RequestInit): Promise<TestimonialWrite> => {
   
-  return fetcher<testimonialsUpdateResponse>(getTestimonialsUpdateUrl(id),
+  return fetcher<TestimonialWrite>(getTestimonialsUpdateUrl(id),
   {      
     ...options,
     method: 'PUT',
@@ -4025,18 +3238,6 @@ Permissions layered per action (see `get_permissions`):
   publish / archive           CanPublishTestimonial (Advocate+)
   source / precise_location   CanViewEncryptedSource (Advocate+)
  */
-export type testimonialsPartialUpdateResponse200 = {
-  data: TestimonialWrite
-  status: 200
-}
-    
-export type testimonialsPartialUpdateResponseSuccess = (testimonialsPartialUpdateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsPartialUpdateResponse = (testimonialsPartialUpdateResponseSuccess)
-
 export const getTestimonialsPartialUpdateUrl = (id: number,) => {
 
 
@@ -4046,9 +3247,9 @@ export const getTestimonialsPartialUpdateUrl = (id: number,) => {
 }
 
 export const testimonialsPartialUpdate = async (id: number,
-    patchedTestimonialWriteRequest: PatchedTestimonialWriteRequest, options?: RequestInit): Promise<testimonialsPartialUpdateResponse> => {
+    patchedTestimonialWriteRequest: PatchedTestimonialWriteRequest, options?: RequestInit): Promise<TestimonialWrite> => {
   
-  return fetcher<testimonialsPartialUpdateResponse>(getTestimonialsPartialUpdateUrl(id),
+  return fetcher<TestimonialWrite>(getTestimonialsPartialUpdateUrl(id),
   {      
     ...options,
     method: 'PATCH',
@@ -4080,18 +3281,6 @@ Permissions layered per action (see `get_permissions`):
   publish / archive           CanPublishTestimonial (Advocate+)
   source / precise_location   CanViewEncryptedSource (Advocate+)
  */
-export type testimonialsDestroyResponse204 = {
-  data: void
-  status: 204
-}
-    
-export type testimonialsDestroyResponseSuccess = (testimonialsDestroyResponse204) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsDestroyResponse = (testimonialsDestroyResponseSuccess)
-
 export const getTestimonialsDestroyUrl = (id: number,) => {
 
 
@@ -4100,9 +3289,9 @@ export const getTestimonialsDestroyUrl = (id: number,) => {
   return `/api/testimonials/${id}/`
 }
 
-export const testimonialsDestroy = async (id: number, options?: RequestInit): Promise<testimonialsDestroyResponse> => {
+export const testimonialsDestroy = async (id: number, options?: RequestInit): Promise<void> => {
   
-  return fetcher<testimonialsDestroyResponse>(getTestimonialsDestroyUrl(id),
+  return fetcher<void>(getTestimonialsDestroyUrl(id),
   {      
     ...options,
     method: 'DELETE'
@@ -4129,18 +3318,6 @@ Stamps reviewed_by / reviewed_at (the review decision) AND
 published_by / published_at (the publication stamp) in the
 same transition so the audit trail records both.
  */
-export type testimonialsApproveCreateResponse200 = {
-  data: TestimonialPublic
-  status: 200
-}
-    
-export type testimonialsApproveCreateResponseSuccess = (testimonialsApproveCreateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsApproveCreateResponse = (testimonialsApproveCreateResponseSuccess)
-
 export const getTestimonialsApproveCreateUrl = (id: number,) => {
 
 
@@ -4149,9 +3326,9 @@ export const getTestimonialsApproveCreateUrl = (id: number,) => {
   return `/api/testimonials/${id}/approve/`
 }
 
-export const testimonialsApproveCreate = async (id: number, options?: RequestInit): Promise<testimonialsApproveCreateResponse> => {
+export const testimonialsApproveCreate = async (id: number, options?: RequestInit): Promise<TestimonialPublic> => {
   
-  return fetcher<testimonialsApproveCreateResponse>(getTestimonialsApproveCreateUrl(id),
+  return fetcher<TestimonialPublic>(getTestimonialsApproveCreateUrl(id),
   {      
     ...options,
     method: 'POST'
@@ -4165,18 +3342,6 @@ export const testimonialsApproveCreate = async (id: number, options?: RequestIni
 /**
  * published → archived. Soft-delete (row stays).
  */
-export type testimonialsArchiveCreateResponse200 = {
-  data: TestimonialPublic
-  status: 200
-}
-    
-export type testimonialsArchiveCreateResponseSuccess = (testimonialsArchiveCreateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsArchiveCreateResponse = (testimonialsArchiveCreateResponseSuccess)
-
 export const getTestimonialsArchiveCreateUrl = (id: number,) => {
 
 
@@ -4185,9 +3350,9 @@ export const getTestimonialsArchiveCreateUrl = (id: number,) => {
   return `/api/testimonials/${id}/archive/`
 }
 
-export const testimonialsArchiveCreate = async (id: number, options?: RequestInit): Promise<testimonialsArchiveCreateResponse> => {
+export const testimonialsArchiveCreate = async (id: number, options?: RequestInit): Promise<TestimonialPublic> => {
   
-  return fetcher<testimonialsArchiveCreateResponse>(getTestimonialsArchiveCreateUrl(id),
+  return fetcher<TestimonialPublic>(getTestimonialsArchiveCreateUrl(id),
   {      
     ...options,
     method: 'POST'
@@ -4203,18 +3368,6 @@ export const testimonialsArchiveCreate = async (id: number, options?: RequestIni
 
 Same audit-on-read posture as the source endpoint.
  */
-export type testimonialsPreciseLocationRetrieveResponse200 = {
-  data: TestimonialPublic
-  status: 200
-}
-    
-export type testimonialsPreciseLocationRetrieveResponseSuccess = (testimonialsPreciseLocationRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsPreciseLocationRetrieveResponse = (testimonialsPreciseLocationRetrieveResponseSuccess)
-
 export const getTestimonialsPreciseLocationRetrieveUrl = (id: number,) => {
 
 
@@ -4223,9 +3376,9 @@ export const getTestimonialsPreciseLocationRetrieveUrl = (id: number,) => {
   return `/api/testimonials/${id}/precise_location/`
 }
 
-export const testimonialsPreciseLocationRetrieve = async (id: number, options?: RequestInit): Promise<testimonialsPreciseLocationRetrieveResponse> => {
+export const testimonialsPreciseLocationRetrieve = async (id: number, options?: RequestInit): Promise<TestimonialPublic> => {
   
-  return fetcher<testimonialsPreciseLocationRetrieveResponse>(getTestimonialsPreciseLocationRetrieveUrl(id),
+  return fetcher<TestimonialPublic>(getTestimonialsPreciseLocationRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -4239,18 +3392,6 @@ export const testimonialsPreciseLocationRetrieve = async (id: number, options?: 
 /**
  * under_review → rejected. Notes required (reason).
  */
-export type testimonialsRejectCreateResponse200 = {
-  data: TestimonialPublic
-  status: 200
-}
-    
-export type testimonialsRejectCreateResponseSuccess = (testimonialsRejectCreateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsRejectCreateResponse = (testimonialsRejectCreateResponseSuccess)
-
 export const getTestimonialsRejectCreateUrl = (id: number,) => {
 
 
@@ -4259,9 +3400,9 @@ export const getTestimonialsRejectCreateUrl = (id: number,) => {
   return `/api/testimonials/${id}/reject/`
 }
 
-export const testimonialsRejectCreate = async (id: number, options?: RequestInit): Promise<testimonialsRejectCreateResponse> => {
+export const testimonialsRejectCreate = async (id: number, options?: RequestInit): Promise<TestimonialPublic> => {
   
-  return fetcher<testimonialsRejectCreateResponse>(getTestimonialsRejectCreateUrl(id),
+  return fetcher<TestimonialPublic>(getTestimonialsRejectCreateUrl(id),
   {      
     ...options,
     method: 'POST'
@@ -4279,18 +3420,6 @@ Audit-logged on read — even Advocate+ accesses leave a trace
 because the real source identity is the most sensitive datum
 on this row.
  */
-export type testimonialsSourceRetrieveResponse200 = {
-  data: TestimonialPublic
-  status: 200
-}
-    
-export type testimonialsSourceRetrieveResponseSuccess = (testimonialsSourceRetrieveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsSourceRetrieveResponse = (testimonialsSourceRetrieveResponseSuccess)
-
 export const getTestimonialsSourceRetrieveUrl = (id: number,) => {
 
 
@@ -4299,9 +3428,9 @@ export const getTestimonialsSourceRetrieveUrl = (id: number,) => {
   return `/api/testimonials/${id}/source/`
 }
 
-export const testimonialsSourceRetrieve = async (id: number, options?: RequestInit): Promise<testimonialsSourceRetrieveResponse> => {
+export const testimonialsSourceRetrieve = async (id: number, options?: RequestInit): Promise<TestimonialPublic> => {
   
-  return fetcher<testimonialsSourceRetrieveResponse>(getTestimonialsSourceRetrieveUrl(id),
+  return fetcher<TestimonialPublic>(getTestimonialsSourceRetrieveUrl(id),
   {      
     ...options,
     method: 'GET'
@@ -4323,18 +3452,6 @@ AND an object-level authorship check inside _transition
 (volunteer can submit only their own draft; staff/Advocate
 can submit any draft for migration / cleanup workflows).
  */
-export type testimonialsSubmitCreateResponse200 = {
-  data: TestimonialPublic
-  status: 200
-}
-    
-export type testimonialsSubmitCreateResponseSuccess = (testimonialsSubmitCreateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type testimonialsSubmitCreateResponse = (testimonialsSubmitCreateResponseSuccess)
-
 export const getTestimonialsSubmitCreateUrl = (id: number,) => {
 
 
@@ -4343,9 +3460,9 @@ export const getTestimonialsSubmitCreateUrl = (id: number,) => {
   return `/api/testimonials/${id}/submit/`
 }
 
-export const testimonialsSubmitCreate = async (id: number, options?: RequestInit): Promise<testimonialsSubmitCreateResponse> => {
+export const testimonialsSubmitCreate = async (id: number, options?: RequestInit): Promise<TestimonialPublic> => {
   
-  return fetcher<testimonialsSubmitCreateResponse>(getTestimonialsSubmitCreateUrl(id),
+  return fetcher<TestimonialPublic>(getTestimonialsSubmitCreateUrl(id),
   {      
     ...options,
     method: 'POST'

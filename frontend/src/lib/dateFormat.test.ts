@@ -4,7 +4,6 @@ import {
 	formatMonthYear,
 	isoToMonthYear,
 	monthYearToIsoDate,
-	isValidMonthYear,
 	formatDate,
 	formatDateTime,
 } from './dateFormat';
@@ -19,7 +18,7 @@ describe('dateFormat', () => {
 			expect(formatMonthYear('2024-03')).toBe('Mar 2024');
 		});
 
-		it('accepts a Date — the shape the Zod boundary produces', () => {
+		it('accepts a Date', () => {
 			expect(formatMonthYear(new Date('2026-01-15T00:00:00Z'))).toBe('Jan 2026');
 		});
 
@@ -41,7 +40,7 @@ describe('dateFormat', () => {
 			expect(isoToMonthYear('2024-03-14')).toBe('2024-03');
 		});
 
-		it('accepts a Date — the shape the Zod boundary produces', () => {
+		it('accepts a Date', () => {
 			expect(isoToMonthYear(new Date('2026-01-15T00:00:00Z'))).toBe('2026-01');
 		});
 
@@ -69,28 +68,12 @@ describe('dateFormat', () => {
 		});
 	});
 
-	describe('isValidMonthYear', () => {
-		it('treats empty as valid (optional field)', () => {
-			expect(isValidMonthYear('')).toBe(true);
-		});
-
-		it('accepts YYYY-MM', () => {
-			expect(isValidMonthYear('2024-03')).toBe(true);
-		});
-
-		it('rejects full ISO dates and other shapes', () => {
-			expect(isValidMonthYear('2024-03-01')).toBe(false);
-			expect(isValidMonthYear('2024-3')).toBe(false);
-			expect(isValidMonthYear('2024/03')).toBe(false);
-		});
-	});
-
 	describe('formatEditorialDate', () => {
 		it('spells the month out', () => {
 			expect(formatEditorialDate('2026-03-14')).toBe('14 March 2026');
 		});
 
-		it('accepts a Date — the shape the Zod boundary produces', () => {
+		it('accepts a Date', () => {
 			expect(formatEditorialDate(new Date('2026-03-14T00:00:00Z'))).toBe('14 March 2026');
 		});
 
