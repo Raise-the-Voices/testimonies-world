@@ -1,3 +1,4 @@
+import copy
 import json
 from urllib.parse import urljoin
 
@@ -12,7 +13,7 @@ from rest_framework.utils import html
 
 from . import publication
 from .countries import normalize_country
-from .files import check_item, check_portrait
+from .files import check_item, check_portrait, media_is_public
 from .models import (
     AuditLog, CaseCategory, CaseEvent,
     FamilyRelationship, Media, Person, Report, Source,
@@ -217,7 +218,7 @@ class MediaSerializer(HttpUrlFieldsMixin, serializers.ModelSerializer):
             })
         visibility = attrs.get(
             'visibility', self.instance.visibility if self.instance else Media.Visibility.RESTRICTED)
-        self._refuse_wider_audience(visibility)
+        self._refuse_wider_audience(attrs)
         try:
             check_item(self.instance, visibility, attrs.get('file'))
         except DjangoValidationError as error:
@@ -231,19 +232,26 @@ class MediaSerializer(HttpUrlFieldsMixin, serializers.ModelSerializer):
         Media.Visibility.SENSITIVE: 2,
     }
 
-    def _refuse_wider_audience(self, visibility):
+    def _refuse_wider_audience(self, attrs):
         """Anyone who may edit a file may show it to fewer people. Showing it
-        to more is for whoever uploaded it, Advocates and staff."""
+        to more is for whoever uploaded it, Advocates and staff. That includes
+        moving it to a case or report that shows it, and making it public."""
         request = self.context.get('request')
         row = self.instance
         if row is None or request is None or request_is_advocate(request):
             return
         if row.uploaded_by_id is not None and row.uploaded_by_id == request.user.id:
             return
-        if self._AUDIENCE.get(visibility, 1) < self._AUDIENCE.get(row.visibility, 1):
+        after = copy.copy(row)
+        for name in ('person', 'report', 'visibility'):
+            if name in attrs:
+                setattr(after, name, attrs[name])
+        wider = self._AUDIENCE.get(after.visibility, 1) < self._AUDIENCE.get(row.visibility, 1)
+        if wider or (media_is_public(after) and not media_is_public(row)):
+            field = 'visibility' if wider else ('report' if 'report' in attrs else 'person')
             raise serializers.ValidationError({
-                'visibility': 'Only the person who uploaded this, an advocate or '
-                              'an administrator can show it to more people.'})
+                field: 'Only the person who uploaded this, an advocate or '
+                       'an administrator can show it to more people.'})
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

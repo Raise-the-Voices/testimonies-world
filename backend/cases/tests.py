@@ -147,6 +147,34 @@ class MediaPermissionTests(BaseTestCase):
         res = self._set_visibility(other, media, 'restricted')
         self.assertEqual(res.status_code, 200)
 
+    def test_moving_a_file_to_a_public_case_is_showing_it_to_more_people(self):
+        other = make_user('other', in_group='Volunteer')
+        hidden = Person.objects.create(name='Draft case', country='Egypt', is_published=False)
+        shown = Person.objects.create(
+            name='Public case', country='Egypt', is_published=True,
+            consent_public_publication='yes')
+        media = Media.objects.create(
+            person=hidden, url='https://example.org/x.jpg', media_type=Media.MediaType.PHOTO,
+            visibility=Media.Visibility.PUBLIC, uploaded_by=self.volunteer)
+        self.client.force_login(other)
+        res = self.client.patch(f'/api/media/{media.pk}/', {'person': shown.pk}, format='json')
+        self.assertEqual(res.status_code, 400, res.content)
+        self.assertIn('person', res.json())
+        media.refresh_from_db()
+        self.assertEqual(media.person_id, hidden.pk)
+        # The uploader and an advocate may.
+        for user in (self.volunteer, self.advocate):
+            self.client.force_login(user)
+            Media.objects.filter(pk=media.pk).update(person=hidden)
+            res = self.client.patch(f'/api/media/{media.pk}/', {'person': shown.pk}, format='json')
+            self.assertEqual(res.status_code, 200, res.content)
+        # Moving it between two cases that show it the same way is an ordinary edit.
+        self.client.force_login(other)
+        second = Person.objects.create(name='Second', country='Egypt', is_published=False)
+        Media.objects.filter(pk=media.pk).update(person=hidden)
+        res = self.client.patch(f'/api/media/{media.pk}/', {'person': second.pk}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+
     def test_another_volunteer_can_still_edit_the_description(self):
         other = make_user('other', in_group='Volunteer')
         media = self._media_of(self.volunteer, Media.Visibility.PUBLIC)
