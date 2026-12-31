@@ -110,7 +110,10 @@ class StaleSafeForm(forms.ModelForm):
             if key not in self.data:
                 continue  # a page from before this check
             shown = field.hidden_widget().value_from_datadict(self.data, self.files, key)
-            if field.has_changed(_lines_as_stored(bound.initial), _lines_as_stored(shown)):
+            # The page sent the value as a form field reads it (trimmed), so the
+            # stored one is read the same way before they are compared.
+            stored = field.to_python(_lines_as_stored(bound.initial))
+            if field.has_changed(stored, _lines_as_stored(shown)):
                 self.add_error(name, 'Somebody else changed this while the page was open. '
                                      'Open the page again and make your change again.')
         return data

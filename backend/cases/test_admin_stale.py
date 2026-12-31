@@ -65,6 +65,19 @@ class StalePageTests(BaseTestCase):
         form.is_valid()
         self.assertNotIn('information_restricted_from_publication', form.errors)
 
+    def test_a_stored_value_with_spaces_around_it_does_not_block_saving(self):
+        Person.objects.filter(pk=self.person.pk).update(
+            information_restricted_from_publication='his work\n')
+        person = Person.objects.get(pk=self.person.pk)
+        page = PersonForm(instance=person)
+        data = {name: page[name].value() if page[name].value() is not None else ''
+                for name in page.fields}
+        data['name'] = 'Test Case'
+        data['initial-information_restricted_from_publication'] = 'his work\n'
+        form = PersonForm(data, instance=person)
+        form.is_valid()
+        self.assertNotIn('information_restricted_from_publication', form.errors)
+
     def test_the_change_page_carries_the_value_it_shows(self):
         User.objects.create_superuser('boss', 'boss@example.org', 'x')
         client = Client()
