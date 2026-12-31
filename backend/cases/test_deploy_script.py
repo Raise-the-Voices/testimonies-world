@@ -8,8 +8,6 @@ from pathlib import Path
 from django.conf import settings
 from django.test import SimpleTestCase
 
-from testimonies.test_base import BaseTestCase
-
 SCRIPT = Path(settings.BASE_DIR).parent / 'scripts' / 'deploy.sh'
 
 
@@ -44,33 +42,3 @@ class EnvCheckTests(SimpleTestCase):
         self.assertNotIn('$(', block)
         self.assertIn('systemd drop-in', block)
 
-
-class StaffVolunteerCommandTests(BaseTestCase):
-    def test_the_command_in_the_runbook_lists_the_accounts_the_admin_treats_as_volunteers(self):
-        import io
-        from contextlib import redirect_stdout
-
-        from django.contrib.auth.models import Group, User
-
-        from cases.roles import admin_is_volunteer
-        doc = (SCRIPT.parent.parent / 'docs' / 'operations.md').read_text()
-        code = re.search(r'shell -v 0 -c "(from django\.contrib\.auth\.models import User; .*)"\n', doc).group(1)
-        groups = {n: Group.objects.get_or_create(name=n)[0] for n in ('Volunteer', 'Advocate', 'Admin')}
-        made = {}
-        for name, staff, superuser, member in (
-            ('only-volunteer', True, False, ['Volunteer']),
-            ('also-advocate', True, False, ['Volunteer', 'Advocate']),
-            ('also-admin', True, False, ['Volunteer', 'Admin']),
-            ('super', True, True, ['Volunteer']),
-            ('not-staff', False, False, ['Volunteer']),
-            ('no-group', True, False, []),
-        ):
-            user = User.objects.create(username=name, is_staff=staff, is_superuser=superuser)
-            user.groups.set([groups[g] for g in member])
-            made[name] = user
-        out = io.StringIO()
-        with redirect_stdout(out):
-            exec(code, {})
-        listed = set(out.getvalue().split())
-        self.assertEqual(listed, {'only-volunteer'})
-        self.assertEqual(listed, {n for n, u in made.items() if u.is_staff and admin_is_volunteer(u)})

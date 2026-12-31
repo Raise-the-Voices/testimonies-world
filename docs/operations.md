@@ -14,7 +14,6 @@ How the live site is deployed, backed up and restored.
 - [GitHub settings](#github-settings)
 - [When CI is red](#when-ci-is-red)
 - [Everyday commands](#everyday-commands)
-- [Staff accounts that are only Volunteers](#staff-accounts-that-are-only-volunteers)
 - [Server access](#server-access)
 
 ## What runs where
@@ -549,19 +548,6 @@ within a minute:
 ```bash
 sudo systemctl stop rtv-cases-backend-watchdog.timer rtv-cases-backend
 ```
-
-## Staff accounts that are only Volunteers
-
-The admin site treats a staff account that is only in the group `Volunteer` as a
-volunteer. The API treats every staff account as an administrator (`cases/roles.py`).
-This lists the accounts where the two differ. It only reads:
-
-```bash
-cd /opt/rtv-cases/backend && sudo -u deploy .venv/bin/python manage.py shell -v 0 -c "from django.contrib.auth.models import User; print(*User.objects.filter(is_staff=True, is_superuser=False, groups__name='Volunteer').exclude(groups__name__in=['Advocate', 'Admin']).values_list('username', flat=True).distinct(), sep='\n')"
-```
-
-No output means there are none. The team decides for each: remove `is_staff`, or
-add the group `Advocate` or `Admin`.
 
 ## Server access
 
