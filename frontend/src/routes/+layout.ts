@@ -20,16 +20,26 @@
 import { getSession } from '$lib/api';
 import type { User } from '$lib/types';
 
+// What this browser last learned from the server. Never kept on the server,
+// where one process answers every visitor.
+let lastKnown: User | null = null;
+
 export async function load({ fetch: skFetch }) {
+	const inBrowser = typeof window !== 'undefined';
 	try {
 		const sessionUser = await getSession(skFetch);
+		if (inBrowser) lastKnown = sessionUser.authenticated ? sessionUser : null;
 		return { user: sessionUser, error: null as string | null };
 	} catch (e) {
-		// Anonymous or session-expired. Surface as a soft "no user" so
-		// the page can still render the public-facing chrome.
-		return {
-			user: { authenticated: false } as User,
-			error: e instanceof Error ? e.message : 'session-load-failed',
-		};
+		const message = e instanceof Error ? e.message : 'session-load-failed';
+		// The server said "not signed in": that is a sign-out.
+		const status = (e as { status?: number }).status;
+		const refused = status === 401 || status === 403;
+		// A connection that failed or a server error says nothing about the
+		// session. Keep the person signed in as before. Nothing private is
+		// loaded because of this: every request still asks the server.
+		if (inBrowser && lastKnown && !refused) return { user: lastKnown, error: message };
+		if (inBrowser) lastKnown = null;
+		return { user: { authenticated: false } as User, error: message };
 	}
 }

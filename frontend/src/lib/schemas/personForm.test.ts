@@ -4,7 +4,7 @@
  * The schema mirrors the backend's PersonWriteSerializer — it exists
  * to short-circuit obvious client-side errors so the volunteer sees
  * the message inline instead of waiting on a 400 round-trip. These
- * tests pin the cross-field rules (gibberish rejection, enums, date
+ * tests pin the cross-field rules (text without letters, enums, date
  * format) and the per-field length caps.
  */
 
@@ -180,23 +180,23 @@ describe('validatePersonWriteRequest', () => {
 		expect(result.ok).toBe(true);
 	});
 
-	it('rejects pure-punctuation summary (gibberish guard)', () => {
+	it('rejects pure-punctuation summary (no real text)', () => {
 		const payload = basePayload();
 		payload.summary_narrative = '!!!??...---';
 		const result = validatePersonWriteRequest(payload);
 		expect(result.ok).toBe(false);
 		if (!result.ok) {
-			expect(result.errors.summary_narrative).toMatch(/gibberish/);
+			expect(result.errors.summary_narrative).toMatch(/does not look like text/);
 		}
 	});
 
-	it('rejects one-character-repeated summary (gibberish guard)', () => {
+	it('rejects one-character-repeated summary (no real text)', () => {
 		const payload = basePayload();
 		payload.summary_narrative = 'aaaaaaaaaa';
 		const result = validatePersonWriteRequest(payload);
 		expect(result.ok).toBe(false);
 		if (!result.ok) {
-			expect(result.errors.summary_narrative).toMatch(/gibberish/);
+			expect(result.errors.summary_narrative).toMatch(/does not look like text/);
 		}
 	});
 

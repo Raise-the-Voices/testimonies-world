@@ -28,19 +28,9 @@ export type {
 
 const API_BASE = `${base}/api`;
 
-/**
- * Default per-request timeout. Prevents a hung server from hanging
- * the UI indefinitely — every form's 4-way catch maps `status: 0` to
- * a friendly network / server error message, so a timeout shows up
- * to the user as "The server took too long to respond…" rather than
- * a frozen spinner.
- *
- * 30s is generous enough for slow connections / large payloads
- * (media uploads typically complete in 5-15s; we expect <5s for JSON
- * CRUD). Long-running uploads can override per-call via
- * `request(path, { timeoutMs: 0 })` to disable.
- */
+/** A request that hangs is stopped and reported; uploads get longer. */
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 // Error parsing is pure and SvelteKit-free — it lives in `api/errors.ts`
 // so vitest can import it in node mode and the orval `fetcher()` in
@@ -61,7 +51,6 @@ import {
 	ApiError,
 	parseApiErrorBody,
 	readErrorBody,
-	type FieldErrors,
 } from './api/errors';
 
 /**
@@ -83,127 +72,96 @@ function getCsrfToken(): string {
 	return match ? decodeURIComponent(match[1]) : '';
 }
 
+/**
+ * Send one API request and return the parsed body.
+ *
+ * Failures throw `ApiError`; status 0 means no answer arrived (network or
+ * timeout), so for a POST the server may still have saved the data. When the
+ * caller's own `signal` aborts, the browser's `AbortError` is thrown instead.
+ */
 export async function request<T>(
 	path: string,
 	options: RequestInit & {
+		/** SvelteKit's `fetch`, which forwards cookies during SSR. */
 		fetch?: typeof globalThis.fetch;
-		/**
-		 * Hard timeout in milliseconds. If the server doesn't respond
-		 * within this window the request is aborted and an `ApiError`
-		 * with `status: 0`, `statusText: 'timeout'` is thrown — caught
-		 * by the existing 4-way switch in every form as a network /
-		 * server failure.
-		 *
-		 * Default: `DEFAULT_REQUEST_TIMEOUT_MS` (30s). Pass `0` to
-		 * disable the timeout for long-running uploads.
-		 */
+		/** 0 turns the time limit off. */
 		timeoutMs?: number;
 	} = {},
 ): Promise<T> {
-	const url = `${API_BASE}${path}`;
+	const {
+		fetch: injectedFetch,
+		timeoutMs: customTimeout,
+		signal: callerSignal,
+		headers: callerHeaders,
+		...init
+	} = options;
+	const method = (init.method ?? 'GET').toUpperCase();
+	// The browser must set the multipart boundary itself.
+	const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
 
-	const method = (options.method ?? 'GET').toUpperCase();
-	const stateChanging = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
-
-// For FormData uploads we MUST NOT set Content-Type ourselves — the
-	// browser needs to add the multipart boundary header itself, and a
-	// caller-supplied Content-Type without a boundary would silently
-	// drop the file on the floor. Detect FormData and skip the default.
-	const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
-
-	const headers: Record<string, string> = isFormData
-		? { ...(options.headers as Record<string, string> | undefined) }
-		: {
-				'Content-Type': 'application/json',
-				...(options.headers as Record<string, string> | undefined),
-			};
-	if (stateChanging) {
+	const headers = new Headers(callerHeaders);
+	if (!isFormData && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+	if (method !== 'GET' && method !== 'HEAD') {
 		const csrf = getCsrfToken();
-		if (csrf) headers['X-CSRFToken'] = csrf;
+		if (csrf) headers.set('X-CSRFToken', csrf);
 	}
 
-	// SvelteKit's load functions pass a wrapped `fetch` that forwards
-	// cookies during SSR — the global fetch does NOT. Use the injected
-	// fetch when present (root +layout.ts is the only caller today);
-	// fall back to the global fetch for client-side calls where
-	// `credentials: 'include'` already handles cookies.
-	const doFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+	const timeoutMs = customTimeout ?? (isFormData ? UPLOAD_TIMEOUT_MS : DEFAULT_REQUEST_TIMEOUT_MS);
+	const controller = new AbortController();
+	let timedOut = false;
+	const timer =
+		timeoutMs > 0
+			? setTimeout(() => {
+					timedOut = true;
+					controller.abort();
+				}, timeoutMs)
+			: null;
+	const cancel = () => controller.abort();
+	if (callerSignal?.aborted) cancel();
+	else callerSignal?.addEventListener('abort', cancel);
 
-	// Timeout: race the fetch against a setTimeout. Aborting causes
-	// doFetch to reject with an AbortError, which we re-throw as a
-	// timeout ApiError below. `timeoutMs === 0` disables (used for
-	// long-running uploads where 30s isn't enough).
-	const timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
-	const timeoutController =
-		timeoutMs > 0 ? new AbortController() : null;
-	const timeoutId = timeoutController
-		? setTimeout(() => timeoutController.abort(), timeoutMs)
-		: null;
-
-	let res: Response;
 	try {
-		res = await doFetch(url, {
+		const doFetch = injectedFetch ?? globalThis.fetch.bind(globalThis);
+		const res = await doFetch(`${API_BASE}${path}`, {
 			credentials: 'include',
+			...init,
 			headers,
-			...options,
-			signal: timeoutController?.signal,
+			signal: controller.signal,
 		});
-	} catch (e) {
-		if (timeoutId) clearTimeout(timeoutId);
-		// Timeout aborts land here as DOMException('AbortError').
-		// Distinguish from a caller-supplied AbortSignal: if the
-		// timeout fired, surface as a friendly timeout message;
-		// otherwise (e.g. unmount-time abort) re-throw a generic
-		// network error.
-		const isTimeout =
-			timeoutController !== null &&
-			timeoutController.signal.aborted &&
-			e instanceof DOMException &&
-			e.name === 'AbortError';
-		if (isTimeout) {
-			throw new ApiError(
-				`The server took too long to respond (over ${Math.round(timeoutMs / 1000)}s). Please try again.`,
-				0,
-				'timeout',
-				{},
-				null,
-				[],
-				'',
-			);
+		if (res.ok) {
+			// A DELETE answers 204 with an empty body.
+			const text = await res.text();
+			return (text ? JSON.parse(text) : undefined) as T;
 		}
-		// Network / CORS / offline
+		const { body, contentType } = await readErrorBody(res);
+		const { message, fieldErrors, messages } = parseApiErrorBody(body, res.status, res.statusText);
+		throw new ApiError(
+			message,
+			res.status,
+			res.statusText,
+			fieldErrors,
+			body,
+			messages,
+			contentType,
+		);
+	} catch (e) {
+		if (e instanceof ApiError) throw e;
+		if (callerSignal?.aborted) throw e;
+		if (timedOut) {
+			throw new ApiError('The server took too long to answer. Please try again.', 0, 'timeout');
+		}
+		if (e instanceof SyntaxError) {
+			throw new ApiError("The server's answer could not be read. Please try again.", 0, 'unreadable');
+		}
 		throw new ApiError(
 			"Couldn't reach the server — check your connection and try again.",
 			0,
 			'network',
-			{},
-			null,
-			[],
-			'',
 		);
+	} finally {
+		if (timer) clearTimeout(timer);
+		callerSignal?.removeEventListener('abort', cancel);
 	}
-	if (timeoutId) clearTimeout(timeoutId);
-
-	if (res.ok) {
-		// DELETE responses are usually 204 No Content (empty body). Calling
-		// res.json() on an empty string throws "Unexpected end of JSON input"
-		// and the caller sees a fake ApiError even though the server processed
-		// the request. Read as text first; only parse if there's a body.
-		const text = await res.text();
-		return (text ? JSON.parse(text) : undefined) as T;
-	}
-
-	const { body, contentType } = await readErrorBody(res);
-	const { message, fieldErrors, messages } = parseApiErrorBody(body, res.status, res.statusText);
-	throw new ApiError(
-		message,
-		res.status,
-		res.statusText,
-		fieldErrors,
-		body,
-		messages,
-		contentType,
-	);
 }
 
 export async function getSession(
@@ -224,17 +182,7 @@ export async function getPerson(
 	id: number | string,
 	opts: { signal?: AbortSignal } = {},
 ): Promise<Person> {
-	// Parsed through Zod schema: dates become `Date` (not ISO strings),
-	// nullables are validated, drift in the wire shape is caught by
-	// `WireFormatError` at this boundary. See `src/lib/schemas/overlays.ts`.
-	const raw = await request<unknown>(`/persons/${id}/`, { signal: opts.signal });
-	const { PersonDetailSchema } = await import('./schemas/overlays');
-	const parsed = PersonDetailSchema.safeParse(raw);
-	if (!parsed.success) {
-		const { WireFormatError } = await import('./api/parser');
-		throw new WireFormatError(`/persons/${id}/`, parsed.error);
-	}
-	return parsed.data as unknown as Person;
+	return request<Person>(`/persons/${id}/`, { signal: opts.signal });
 }
 
 export async function getWatchdog(): Promise<Person[]> {
@@ -553,12 +501,7 @@ export async function deleteContact(id: number | string): Promise<void> {
 	});
 }
 
-/* --- Media -----------------------------------------------------------------
-   File uploads use multipart/form-data so the browser sets the boundary
-   correctly — we deliberately do NOT set Content-Type ourselves on these.
-   The generic request() helper detects FormData and strips its
-   Content-Type so the browser can supply the right multipart boundary.
-*/
+/* --- Media ---------------------------------------------------------------- */
 
 export async function getMedia(
 	params: Record<string, string> = {},
@@ -568,30 +511,7 @@ export async function getMedia(
 	return request<Paginated<Media> | Media[]>(`/media/${qs ? '?' + qs : ''}`, { signal: opts.signal });
 }
 
-export async function getMediaItem(id: number | string): Promise<Media> {
-	return request<Media>(`/media/${id}/`);
-}
-
-export async function uploadMedia(formData: FormData): Promise<Media> {
-	return request<Media>('/media/', {
-		method: 'POST',
-		body: formData,
-	});
-}
-
-export async function updateMedia(id: number | string, formData: FormData): Promise<Media> {
-	return request<Media>(`/media/${id}/`, {
-		method: 'PATCH',
-		body: formData,
-	});
-}
-
-/**
- * JSON body for media rows that carry no binary file — the link-only
- * volunteer flow. `MediaSerializer` accepts both multipart and
- * JSON, so this avoids the FormData round-trip when there is no
- * upload to perform.
- */
+/** Media the forms create is a link, so it travels as JSON. */
 export async function uploadMediaJson(payload: MediaPayloadJson): Promise<Media> {
 	return request<Media>('/media/', {
 		method: 'POST',
@@ -599,7 +519,10 @@ export async function uploadMediaJson(payload: MediaPayloadJson): Promise<Media>
 	});
 }
 
-export async function updateMediaJson(id: number | string, payload: MediaPayloadJson): Promise<Media> {
+export async function updateMediaJson(
+	id: number | string,
+	payload: Partial<MediaPayloadJson>,
+): Promise<Media> {
 	return request<Media>(`/media/${id}/`, {
 		method: 'PATCH',
 		body: JSON.stringify(payload),

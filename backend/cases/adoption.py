@@ -29,7 +29,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import CaseAdoption
+from .models import CaseAdoption, Person
 
 
 class AdoptionConflict(Exception):
@@ -87,22 +87,26 @@ def state_for(adoption, user, now=None):
     }
 
 
+def _lock(person):
+    """Adopting and releasing one case happen one after the other."""
+    list(Person.objects.select_for_update(no_key=True).filter(pk=person.pk).values_list('pk'))
+
+
 def adopt(person, user):
     """Adopt `person` for `user`, or renew it if `user` already holds it.
 
     Returns the CaseAdoption row. Raises AdoptionConflict when someone
     else holds it and it has not lapsed. A lapsed row is replaced.
     """
-    now = timezone.now()
     with transaction.atomic():
+        _lock(person)
+        now = timezone.now()
         row, created = CaseAdoption.objects.get_or_create(
             person=person,
             defaults={'user': user, 'adopted_at': now, 'renewed_at': now},
         )
         if created:
             return row
-        # Lock the row so two simultaneous adopters cannot both win.
-        row = CaseAdoption.objects.select_for_update().select_related('user').get(pk=row.pk)
         active = is_active(row, now)
         if active and row.user_id != user.pk:
             raise AdoptionConflict(row)
@@ -125,7 +129,8 @@ def release(person, user):
     staff. A lapsed row is held by nobody.
     """
     with transaction.atomic():
-        row = CaseAdoption.objects.select_for_update().filter(person=person).first()
+        _lock(person)
+        row = CaseAdoption.objects.filter(person=person).first()
         if row is None or not is_active(row):
             return False
         if row.user_id != user.pk and not user.is_staff:
@@ -139,12 +144,11 @@ def renew_for_report(report):
     if report.created_by_id is None:
         return
     now = timezone.now()
-    row = CaseAdoption.objects.filter(
+    # One UPDATE: the adoption may be released at the same moment.
+    CaseAdoption.objects.filter(
         person_id=report.person_id, user_id=report.created_by_id,
-    ).first()
-    if row is not None and is_active(row, now):
-        row.renewed_at = now
-        row.save(update_fields=['renewed_at'])
+        renewed_at__gt=now - timedelta(days=adoption_days()),
+    ).update(renewed_at=now)
 
 
 def adoptions_by_person(person_ids):

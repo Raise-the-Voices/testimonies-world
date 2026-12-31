@@ -19,7 +19,8 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from cases.models import AuditLog, DatePrecision, DisappearanceFile, Person
-from cases.permissions import IsAdvocateRole
+from cases.audit import record as record_audit
+from cases.permissions import IsAdvocate
 
 from .form import build_document, printed_text
 from .serializers import DisappearanceFileSerializer
@@ -72,7 +73,7 @@ class DisappearanceFileViewSet(viewsets.ViewSet):
     Every disappearance case is listed even before anyone has opened its file;
     the row is created on the first save.
     """
-    permission_classes = [IsAdvocateRole]
+    permission_classes = [IsAdvocate]
 
     def get_queryset(self):
         in_scope = Person.objects.filter(
@@ -130,21 +131,12 @@ class DisappearanceFileViewSet(viewsets.ViewSet):
         return response
 
     def _get_person(self, pk):
-        if not str(pk).isdigit():
+        if not str(pk).isdecimal():
             pk = None
         return get_object_or_404(self.get_queryset(), pk=pk)
 
-    def _client_ip(self, request):
-        forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
-        if forwarded:
-            return forwarded.split(',')[0].strip()
-        return request.META.get('REMOTE_ADDR')
-
     def _log(self, request, person, action, details=''):
-        AuditLog.objects.create(
-            user=request.user, action=action, target_type='disappearance_file',
-            target_id=person.pk, details=details, ip_address=self._client_ip(request),
-        )
+        record_audit(request, action, 'disappearance_file', person.pk, details)
 
     def _record(self, person):
         return getattr(person, 'disappearance_file', None) or DisappearanceFile(person=person)

@@ -1,150 +1,21 @@
-<!--
-  Toast — fixed-position notification container.
-
-  Renders the current toast (if any) from \$lib/toast.ts. Mounted
-  once in +layout.svelte so every page can fire showToast() and the
-  notification appears regardless of where the user navigated to.
-
-  When the toast carries a `details` payload (e.g. a form-submit
-  server response), the toast expands to show a collapsible JSON
-  viewer + a "Copy" button. The auto-dismiss timer is paused while
-  the viewer is expanded so the operator has time to read the JSON
-  before it disappears.
-
-  Layout: a max-width-anchored bottom-right card. The expanded
-  details section uses a separate column so the JSON scrolls
-  independently on long payloads.
--->
+<!-- The short notice of the moment, bottom right. Mounted once by the layout. -->
 <script lang="ts">
-	import { lift, rise } from '$lib/motion';
-	import { toast, dismissToast, type Toast } from '$lib/toast';
-
-	let current: Toast | null = $state(null);
-	let detailsOpen = $state(false);
-	let copyLabel = $state('Copy');
-	let resetCopyTimer: ReturnType<typeof setTimeout> | null = null;
-
-	$effect(() => {
-		const unsub = toast.subscribe((t) => {
-			current = t;
-			// Reset the viewer state when the toast changes so a
-			// success followed by an error doesn't leak open state.
-			detailsOpen = false;
-			copyLabel = 'Copy';
-		});
-		return unsub;
-	});
-
-	function onActionKey(e: KeyboardEvent, id: number): void {
-		// Dismiss on Escape when the toast is focused.
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			dismissToast();
-			void id;
-		}
-	}
-
-	function toggleDetails() {
-		detailsOpen = !detailsOpen;
-	}
-
-	// Pretty-print the details object as JSON for display.
-	function formatJson(details: Record<string, unknown> | undefined): string {
-		if (!details) return '';
-		try {
-			return JSON.stringify(details, null, 2);
-		} catch {
-			return String(details);
-		}
-	}
-
-	// Summary line: extract a few key fields for at-a-glance reading.
-	function summary(details: Record<string, unknown> | undefined): string {
-		if (!details) return '';
-		const parts: string[] = [];
-		if ('id' in details && details.id !== undefined && details.id !== null) {
-			parts.push(`#${String(details.id)}`);
-		}
-		if ('person' in details && details.person !== undefined && details.person !== null) {
-			parts.push(`case #${String(details.person)}`);
-		}
-		if ('created_at' in details && typeof details.created_at === 'string') {
-			parts.push(`created ${details.created_at}`);
-		}
-		return parts.join(' · ');
-	}
-
-	async function copyJson(details: Record<string, unknown> | undefined) {
-		const text = formatJson(details);
-		if (!text) return;
-		try {
-			await navigator.clipboard.writeText(text);
-			copyLabel = 'Copied ✓';
-			if (resetCopyTimer !== null) clearTimeout(resetCopyTimer);
-			resetCopyTimer = setTimeout(() => {
-				copyLabel = 'Copy';
-				resetCopyTimer = null;
-			}, 1800);
-		} catch {
-			// Clipboard API blocked (insecure context, permission denied).
-			// Fall back to selecting the pre so the user can ⌘C.
-			copyLabel = 'Press ⌘C';
-		}
-	}
+	import { lift } from '$lib/motion';
+	import { dismissToast, toast } from '$lib/toast';
 </script>
 
-{#if current}
-	<div
-		class="toast-container"
-		class:toast-container--with-details={current.details !== undefined}
-		role="status"
-		aria-live="polite"
-		aria-atomic="true"
-		transition:lift
-	>
-		<div class="toast toast-{current.variant}">
+<!-- The live region is always present: one added together with its text is
+     not announced by every screen reader. -->
+<div class="toast-container" role="status" aria-live="polite" aria-atomic="true">
+	{#if $toast}
+		<div class="toast toast-{$toast.variant}" transition:lift>
 			<div class="toast-main">
-				<div class="toast-message">
-					<span class="toast-message-text">{current.message}</span>
-					{#if current.details}
-						<span class="toast-summary">{summary(current.details)}</span>
-					{/if}
-				</div>
-				<div class="toast-actions">
-					{#if current.details}
-						<button
-							type="button"
-							class="row-action"
-							aria-expanded={detailsOpen}
-							onclick={toggleDetails}
-						>{detailsOpen ? 'Hide' : 'View response'}</button>
-					{/if}
-					<button
-						type="button"
-						class="chip-remove"
-						aria-label="Dismiss"
-						onclick={() => dismissToast()}
-						onkeydown={(e) => current && onActionKey(e, current.id)}
-					>×</button>
-				</div>
+				<span class="toast-message">{$toast.message}</span>
+				<button type="button" class="chip-remove" aria-label="Dismiss" onclick={dismissToast}>×</button>
 			</div>
-
-			{#if current.details && detailsOpen}
-				<div class="toast-details" transition:rise>
-					<div class="toast-details-header">
-						<span class="toast-details-label">JSON response</span>
-						<button
-							type="button"
-							class="row-action"
-							onclick={() => copyJson(current?.details)}
-						>{copyLabel}</button>
-					</div>
-					<pre class="toast-json"><code>{formatJson(current.details)}</code></pre>
-				</div>
-			{/if}
 		</div>
-	</div>
-{/if}
+	{/if}
+</div>
 
 <style>
 	.toast-container {
@@ -154,14 +25,7 @@
 		z-index: 200;
 		max-width: min(420px, calc(100vw - 2.5rem));
 		pointer-events: none;
-		transition: max-width var(--motion-duration-fast) var(--motion-ease-overlay);
 	}
-	/* When details are open, give the toast more room so the JSON
-	   block reads comfortably. */
-	.toast-container--with-details {
-		max-width: min(560px, calc(100vw - 2.5rem));
-	}
-
 	.toast {
 		display: flex;
 		flex-direction: column;
@@ -178,7 +42,7 @@
 
 	.toast-main {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		gap: 0.85rem;
 		padding: 0.85rem 1rem;
 	}
@@ -190,14 +54,8 @@
 		flex-direction: column;
 		gap: 0.15rem;
 	}
-	.toast-message-text {
+	.toast-message {
 		font-weight: 700;
-	}
-	.toast-summary {
-		font-size: 0.94rem;
-		color: var(--color-text-muted);
-		font-variant-numeric: tabular-nums;
-		font-weight: 500;
 	}
 
 	.toast-actions {
@@ -207,63 +65,21 @@
 		gap: 0.35rem;
 	}
 
-	/* === Details section (collapsible JSON) === */
-	.toast-details {
-		border-top: 1px solid var(--color-border-subtle);
-		background: var(--color-surface);
-		padding: 0.6rem 0.85rem 0.75rem 0.85rem;
-	}
-	.toast-details-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		margin-bottom: 0.45rem;
-	}
-	.toast-details-label {
-		font-size: 0.94rem;
-		font-weight: 700;
-		color: var(--color-text-muted);
-	}
-	.toast-json {
-		margin: 0;
-		padding: 0.65rem 0.75rem;
-		background: var(--color-bg-white);
-		border: 1px solid var(--color-border-light);
-		border-radius: var(--radius-control);
-		font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
-		font-size: 0.94rem;
-		line-height: 1.45;
-		color: var(--color-text);
-		max-height: 18rem;
-		overflow: auto;
-		white-space: pre;
-	}
-	.toast-json code {
-		font-family: inherit;
-	}
-
-	.toast-success .toast-message-text {
+	.toast-success .toast-message {
 		color: var(--color-success);
 	}
 
-	.toast-error .toast-message-text {
+	.toast-error .toast-message {
 		color: var(--color-danger);
 	}
 
-	.toast-warning .toast-message-text {
+	.toast-warning .toast-message {
 		color: var(--color-warn);
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.toast-container {
-			transition: none;
-		}
-	}
 
 	@media (max-width: 480px) {
-		.toast-container,
-		.toast-container--with-details {
+		.toast-container {
 			left: 0.85rem;
 			right: 0.85rem;
 			max-width: none;

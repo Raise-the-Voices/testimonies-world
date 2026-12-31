@@ -6,13 +6,16 @@ end-to-end behavior through the views + notifications module, because
 that's the surface that matters and that's where the rules live.
 """
 
-from datetime import date, timedelta
+from datetime import date
+from unittest import mock
 from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.db import connection
+from django.test import SimpleTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -21,7 +24,7 @@ from testimonies.test_base import BaseTestCase
 from .models import CaseworkRecord, Notification, UserPreference
 from . import notifications
 
-from cases.models import AuditLog
+from cases.models import AuditLog, Person
 
 
 User = get_user_model()
@@ -519,7 +522,7 @@ class CaseworkPermissionGateTests(SimpleTestCase):
     def test_casework_permission_classes_require_advocate(self):
         from rest_framework import permissions
 
-        from contacts.permissions import IsAdvocate
+        from cases.permissions import IsAdvocate
 
         from .views import CaseworkRecordViewSet
 
@@ -534,3 +537,116 @@ class CaseworkPermissionGateTests(SimpleTestCase):
             'assignment in casework/views.py silently overrides the '
             'first; see audit C-1.',
         )
+
+
+class DeliveryTests(BaseTestCase):
+    """The e-mail and in-app channels do what each person chose."""
+
+    def setUp(self):
+        self.author = make_user('author', in_group='Advocate')
+        self.reader = make_user('reader', in_group='Advocate')
+        self.record = CaseworkRecord.objects.create(
+            action_type='legal', description='d', date=date(2026, 1, 1),
+            performed_by=self.author)
+        self.client = APIClient()
+        self.client.force_login(self.reader)
+
+    def emit(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            notifications.emit_event(
+                notifications.build_create_event(self.record, self.author))
+        return Notification.objects.get(recipient=self.reader)
+
+    def test_a_failed_email_is_not_marked_as_sent(self):
+        with mock.patch('casework.notifications.send_mail', side_effect=OSError('down')) as send, \
+                self.assertLogs('casework.notifications', 'WARNING'):
+            row = self.emit()
+        self.assertFalse(send.call_args.kwargs['fail_silently'])
+        self.assertIsNone(row.emailed_at)
+
+    def test_nobody_without_an_address_is_marked(self):
+        nowhere = make_user('nowhere', in_group='Advocate')
+        type(nowhere).objects.filter(pk=nowhere.pk).update(email='')
+        self.emit()
+        self.assertIsNone(Notification.objects.get(recipient=nowhere).emailed_at)
+        self.assertIsNotNone(Notification.objects.get(recipient=self.reader).emailed_at)
+
+    def test_in_app_switched_off(self):
+        UserPreference.objects.filter(user=self.reader).update(notify_inapp=False)
+        self.assertIsNotNone(self.emit().emailed_at)
+        self.assertEqual(self.client.get('/api/notifications/').json()['count'], 0)
+        self.assertEqual(self.client.get('/api/notifications/unread-count/').json(), {'count': 0})
+        self.assertEqual(
+            self.client.get('/api/dashboard/').json()['summary']['unread_notifications'], 0)
+        # Neither when somebody opens one's own record.
+        UserPreference.objects.filter(user=self.author).update(notify_inapp=False)
+        self.client.get(f'/api/casework/{self.record.pk}/')
+        self.assertFalse(Notification.objects.filter(recipient=self.author).exists())
+
+    def test_records_name_their_cases_in_one_query(self):
+        def cost():
+            with CaptureQueriesContext(connection) as queries:
+                rows = self.client.get('/api/casework/').json()['results']
+            return len(queries), rows
+
+        def add(name):
+            person = Person.objects.create(
+                name=name, country='C', public_identity_level='anonymous')
+            self.record.persons.add(person)
+            return {'id': person.pk, 'name': name}
+
+        expected = [add('A')]
+        cost()
+        few, rows = cost()
+        self.assertEqual(rows[0]['person_names'], expected)
+        expected += [add('B'), add('C')]
+        CaseworkRecord.objects.create(
+            action_type='legal', description='d', date=date(2026, 1, 1)).persons.set(
+                Person.objects.all())
+        many, rows = cost()
+        self.assertEqual(many, few)
+        names = next(r for r in rows if r['id'] == self.record.pk)['person_names']
+        self.assertEqual(sorted(names, key=lambda n: n['id']), expected)
+        self.assertEqual(rows[0]['performed_by_name'] or rows[1]['performed_by_name'], 'author')
+
+    def test_who_did_it_and_for_whom(self):
+        """The username stands in for a missing name, for people with a role."""
+        for name, values in (('Open', {}), ('Draft', {'is_published': False}),
+                             ('Hidden', {'public_identity_level': 'anonymous'})):
+            self.record.persons.add(Person.objects.create(name=name, country='C', **values))
+        self.emit()
+
+        def row():
+            return self.client.get('/api/notifications/').json()['results'][0]
+
+        self.assertEqual(row()['actor_name'], 'author')
+        self.assertCountEqual(row()['casework_persons'], ['Open', 'Draft', 'Hidden'])
+        self.reader.groups.clear()
+        self.assertEqual(row()['actor_name'], '')
+        self.assertCountEqual(row()['casework_persons'], ['Open', 'Identity withheld'])
+
+    def test_names_in_the_email_are_safe(self):
+        person = Person.objects.create(name='A & <b>B</b>\nX', country='C')
+        self.record.persons.add(person)
+        event = notifications.build_create_event(self.record, self.author)
+        subject, _, html = notifications.render_email(event, site_base='https://a.example')
+        self.assertNotIn('\n', subject)
+        self.assertIn('A &amp; &lt;b&gt;', html)
+
+    def test_the_list_does_not_ask_per_record(self):
+        def cost():
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get('/api/casework/')
+            return len(queries)
+
+        self.client.get('/api/casework/')
+        few = cost()
+        for n in range(4):
+            record = CaseworkRecord.objects.create(
+                action_type='legal', description='d', date=date(2026, 1, 1),
+                performed_by=self.author)
+            row = notifications.record_seen_by(record, self.reader)
+            notifications.mark_read(row, self.author)
+        self.assertEqual(cost(), few)
+        self.assertEqual(
+            self.client.get(f'/api/casework/{record.pk}/').json()['seen_by'][0]['name'], 'reader')

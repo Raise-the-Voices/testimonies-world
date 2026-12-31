@@ -1,21 +1,11 @@
 #!/usr/bin/env bash
-# gen-dev-key.sh — print a fresh Fernet key for local dev.
+# gen-dev-key.sh — prints a new TESTIMONIALS_FERNET_KEY for backend/.env.
 #
-# Used by the dev fallback path in cases/testimonials/encryption.py
-# during the H-6 grace period (and beyond, for any developer who
-# runs without TESTIMONIALS_FERNET_KEY set).
+# On a server that already has a key, do not replace it: everything encrypted
+# with the old key would become unreadable. Keep a copy of a live key off the
+# server, because database backups do not contain it.
 #
-# Usage:
-#   ./scripts/gen-dev-key.sh
-#   # Then add the printed line to backend/.env:
-#   TESTIMONIALS_FERNET_KEY=<printed-line>
-#
-# Each developer should have their OWN key. Don't share — sharing a
-# dev key across machines defeats the per-host isolation.
-#
-# Production keys live in `/etc/testimonies-world/testimonials.key`
-# (mode 0600) and are rotated via `manage.py shell -c "...rotate..."`
-# — out of scope for this script.
+# Every developer makes their own.
 
 set -euo pipefail
 

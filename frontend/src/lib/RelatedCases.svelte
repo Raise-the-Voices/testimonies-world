@@ -13,12 +13,9 @@
   that appears only when it has something to say.
 -->
 <script lang="ts">
-	import { ApiError } from '$lib/api';
+	import { base } from '$app/paths';
 	import { personsRelatedRetrieve } from '$lib/api/generated/endpoints';
-	import type {
-		PersonList,
-		RelatedPersonsResponse,
-	} from '$lib/api/generated/endpoints.schemas';
+	import type { PersonList } from '$lib/api/generated/endpoints.schemas';
 	import StatusBadge from '$lib/StatusBadge.svelte';
 	import MediaImage from '$lib/MediaImage.svelte';
 	import { fade } from '$lib/motion';
@@ -32,46 +29,31 @@
 
 	let items = $state<PersonList[]>([]);
 	let loading = $state(true);
-	let errored = $state(false);
 
-	async function load() {
+	// Only the latest person's answer is shown.
+	let token = 0;
+	async function load(id: number) {
+		const mine = ++token;
 		loading = true;
-		errored = false;
 		try {
-			const res = await personsRelatedRetrieve(personId);
-			// The generated client returns { data: { results: PersonList[] } }
-			// because the @extend_schema declares a `results` field on
-			// the inline RelatedPersonsResponse serializer. Normalize
-			// defensively in case the schema shape evolves.
-			const body: RelatedPersonsResponse | PersonList[] = res.data;
-			items = Array.isArray(body?.results) ? body.results : (Array.isArray(body) ? body : []);
-		} catch (e) {
-			// Don't surface a hard error for the widget — a failed
-			// related-cases fetch shouldn't break the rest of the
-			// person detail page. Log + hide.
-			console.error('[RelatedCases] fetch failed:', e);
-			errored = true;
-			items = [];
+			const body: unknown = await personsRelatedRetrieve(id);
+			if (mine !== token) return;
+			items = Array.isArray(body) ? body : ((body as { results?: PersonList[] }).results ?? []);
+		} catch {
+			if (mine === token) items = [];
 		} finally {
-			loading = false;
+			if (mine === token) loading = false;
 		}
 	}
 
 	$effect(() => {
-		// Re-fetch whenever the person changes (Back/Forward navigation
-		// between person detail pages reuses the same component).
-		void personId;
-		void load();
+		void load(personId);
 	});
-
-	function personHref(id: number): string {
-		return `/persons/${id}`;
-	}
 </script>
 
 {#if loading}
 	<!-- Skeleton matching the real grid shape so layout doesn't jump -->
-	<section class="related-cases" aria-busy="true" aria-label="Loading related cases" transition:fade>
+	<section class="related-cases" aria-busy="true" aria-label="Loading related cases">
 		<h2 class="related-cases-title">Related cases</h2>
 		<div class="related-cases-grid">
 			{#each Array(3) as _, i (i)}
@@ -79,8 +61,8 @@
 			{/each}
 		</div>
 	</section>
-{:else if !errored && items.length > 0}
-	<section class="related-cases" aria-label="Related cases" transition:fade>
+{:else if items.length > 0}
+	<section class="related-cases" aria-label="Related cases" in:fade>
 		<header class="related-cases-header">
 			<h2 class="related-cases-title">Related cases</h2>
 			<p class="related-cases-subtitle">
@@ -89,7 +71,7 @@
 		</header>
 		<div class="related-cases-grid">
 			{#each items as person (person.id)}
-				<a class="related-card" href={personHref(person.id)} aria-label="Open case: {person.name}">
+				<a class="related-card" href="{base}/persons/{person.id}" aria-label="Open case: {person.name}">
 					{#if person.profile_image_url}
 						<MediaImage
 							class="related-card-thumb"
@@ -106,7 +88,7 @@
 						</span>
 					{/if}
 					<div class="related-card-body">
-						<span class="related-card-name">{person.name}</span>
+						<span class="related-card-name" dir="auto">{person.name}</span>
 						<span class="related-card-meta">
 							<span class="related-card-country">{person.country}</span>
 							{#if person.current_status}

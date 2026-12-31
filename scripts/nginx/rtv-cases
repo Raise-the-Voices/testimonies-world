@@ -13,8 +13,7 @@
 #
 # IMPORTANT: every Django route MUST have an explicit `location` block. If a
 # path falls through to the frontend catch-all (`location /`), the SvelteKit
-# server returns its own 404 — and admins get locked out. This is the bug
-# that motivated putting this file in the repo on 2026-08-27.
+# server returns its own 404 — and admins get locked out.
 #
 # IMPORTANT #2: this config is plain HTTP on :80. TLS is terminated upstream
 # (Cloudflare / Caddy on the hypervisor) for this domain. If you ever
@@ -40,6 +39,14 @@ map $http_upgrade $connection_upgrade {
     ''      close;
 }
 
+# Cache-Control for pages: what the app sends passes through unchanged. Only an
+# answer without the header (an nginx error page, for example) gets this one.
+# add_header with an empty value sends nothing.
+map $upstream_http_cache_control $page_cache_control {
+    ''      "private, no-cache, must-revalidate";
+    default "";
+}
+
 # ---------- HTTP entrypoint ----------
 server {
     listen 80;
@@ -55,7 +62,7 @@ server {
                application/x-javascript text/javascript image/svg+xml;
     gzip_min_length 1024;
 
-    # ---- Security headers (M6, 2026-09-18) -----------------------------
+    # ---- Security headers ----------------------------------------------
     # `always` so headers are emitted on 4xx/5xx responses too.
     # HSTS duplicated here vs Django's SECURE_HSTS_SECONDS — harmless
     # (browsers take the longest max-age); belt-and-braces so a future
@@ -101,56 +108,36 @@ server {
 
     # ---- auth-protected media (proxied to Django) ----
     # All media downloads go through gunicorn so the
-    # `serve_protected_media` view in cases/views.py can enforce the
-    # auth + Media.visibility tier check. The previous alias-based
-    # setup (`alias /opt/rtv-cases/backend/media/` + Cache-Control:
-    # public) let anyone with a guessed filename download sensitive
-    # evidence files. This is the only path to /media/<file> now; the
-    # Django-side handler returns 401 / 403 / 404 as appropriate.
+    # MediaDownloadView in cases/views.py can check who may see the file. Its
+    # Cache-Control (no-store) passes through unchanged. Never serve this folder with
+    # `alias`: anyone who guesses a filename could download evidence.
     location /media/ {
         proxy_pass http://rtv_cases_backend;
-        # Don't let nginx cache protected downloads — they are
-        # per-request authorization-gated and a 200 with `Cache-Control`
-        # would let the wrong user re-fetch on a 304.
-        proxy_set_header Host              $host;
-        proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-Host  $host;
-        proxy_hide_header Cache-Control;
-        proxy_hide_header Expires;
         proxy_buffering off;
     }
 
     # ---- public media (served straight off disk, no auth) ----
-    # The other half of the media split: PUBLIC_MEDIA_ROOT holds files
-    # that are public by definition — today only Person.profile_image.
-    # These are the images on the public /persons catalog, so they must
-    # load for anonymous visitors; routing them through the /media/ gate
-    # is what made every profile photo 401 and render as a broken image.
-    #
-    # Served by alias rather than proxied: no gunicorn hop, and nginx
-    # does conditional GETs and ranges for free. `alias` (not `root`)
-    # because the URL prefix (/public-media/) and the directory name
-    # (public_media) differ — with `root` nginx would look for
-    # .../public_media/public-media/profiles/x.jpg.
-    #
-    # Nothing sensitive may be written here. The auth-gated tree is
-    # /media/ above; see PUBLIC_MEDIA_ROOT in backend/testimonies/
-    # settings.py for the reasoning behind two roots.
+    # Django (cases/files.py) puts a file here only while its case, its report
+    # and the family's answers allow it, and takes it away when they no longer
+    # do. Nothing else may be written here. `alias`, not `root`, because the
+    # address and the folder are spelled differently.
     location /public-media/ {
         alias /opt/rtv-cases/backend/public_media/;
         access_log off;
 
-        # Filenames carry a Django-generated hash suffix on collision,
-        # but a re-upload can reuse a name, so this is a moderate TTL
-        # rather than the immutable year used for /_app/.
-        expires 7d;
-        add_header Cache-Control "public";
+        # Short: a photo the family withdrew must also leave browsers and the
+        # proxies in between. After an hour they ask again and get a 404.
+        add_header Cache-Control "public, max-age=3600, must-revalidate";
+        # A location with its own add_header inherits none, so repeat them.
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+        add_header X-Frame-Options            "DENY" always;
+        add_header X-Content-Type-Options     "nosniff" always;
+        add_header X-XSS-Protection           "0" always;
+        add_header Referrer-Policy            "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy         "geolocation=(), microphone=(), camera=()" always;
+        add_header Content-Security-Policy   "default-src 'self'; img-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; base-uri 'self'; object-src 'none'" always;
 
-        # Never hand back a directory index — a listing here would
-        # re-create the filename-enumeration problem the /media/ gate
-        # was introduced to close, even though these files are public.
+        # No list of files: names are random so that nobody can guess them.
         autoindex off;
 
         try_files $uri =404;
@@ -178,21 +165,8 @@ server {
     }
 
     # ---- /testimonies/_app/ ----
-    # SvelteKit emits HTML with relative asset paths (`<link
-    # href="./_app/...">`). When the page URL is /testimonies/, the
-    # browser resolves these to /testimonies/_app/... — NOT /_app/...
-    # So this is the URL the browser actually fetches, and the /_app/
-    # block above never matches the browser's requests.
-    #
-    # The canonical rsync in deploy.sh strips the `testimonies/` prefix
-    # and puts files at /var/www/cases/_app/, so we alias to that same
-    # dir. (The earlier alias pointed at /var/www/cases/testimonies/_app/
-    # which doesn't exist after a canonical rsync — every JS chunk 404'd
-    # and the smoke test missed it because the test fetched /_app/...
-    # instead of the prefixed URL the browser actually asks for.)
-    #
-    # Mirror security headers exactly as /_app/ does — nginx drops
-    # parent add_header when a child block declares its own.
+    # The address browsers use. deploy.sh copies build/client/testimonies/
+    # to /var/www/cases/, so the files are in /var/www/cases/_app/.
     location /testimonies/_app/ {
         alias /var/www/cases/_app/;
         access_log off;
@@ -208,13 +182,7 @@ server {
         try_files $uri =404;
     }
 
-    # /testimonies/robots.txt + /testimonies/sitemap.xml mirrors. Same
-    # rationale as /testimonies/_app/ — the prefixed layout puts these at
-    # /var/www/cases/testimonies/ when the wrong rsync runs, and the
-    # SvelteKit HTML references them under /testimonies/ when base is set.
-    location = /testimonies/robots.txt  { access_log off; alias /var/www/cases/testimonies/robots.txt; try_files $uri =404; }
-    location = /testimonies/sitemap.xml { access_log off; alias /var/www/cases/testimonies/sitemap.xml; try_files $uri =404; }
-
+    location = /testimonies/robots.txt { access_log off; alias /var/www/cases/robots.txt; }
     location = /favicon.ico { access_log off; try_files $uri =404; }
     location = /robots.txt  { access_log off; try_files $uri =404; }
 
@@ -238,6 +206,8 @@ server {
     location /accounts/ { proxy_pass http://rtv_cases_backend; }
     location /events/   { proxy_pass http://rtv_cases_backend; }
     location /embed/    { proxy_pass http://rtv_cases_backend; }
+    # The page Django sends people to after signing out.
+    location /logout/   { proxy_pass http://rtv_cases_backend; }
 
     # Mirror of the Django routes above, prefixed with the SPA base path.
     # The SvelteKit app is mounted at /testimonies/, and api.ts:28
@@ -247,28 +217,26 @@ server {
     # this mirror, every API call 404s with the SPA's HTML "Not Found"
     # body. proxy_pass keeps the /api/ prefix intact.
     location /testimonies/api/      { proxy_pass http://rtv_cases_backend/api/; }
-    location /testimonies/admin/    { proxy_pass http://rtv_cases_backend/admin; }
+    location /testimonies/admin/    { proxy_pass http://rtv_cases_backend/admin/; }
     location /testimonies/accounts/ { proxy_pass http://rtv_cases_backend/accounts/; }
     location /testimonies/events/   { proxy_pass http://rtv_cases_backend/events/; }
     location /testimonies/embed/    { proxy_pass http://rtv_cases_backend/embed/; }
-    # /media/ is now defined above (auth-protected proxy to Django).
+    location /testimonies/media/    { proxy_pass http://rtv_cases_backend/media/; }
 
-    # /testimonies/public-media/ — mirror of the disk-alias block above.
-    # The serializer builds URLs as
-    # `${SITE_URL}${PUBLIC_MEDIA_URL}/<name>` and `settings.SITE_URL`
-    # includes the /testimonies/ SPA mount, so the absolute URL the
-    # browser receives is
-    # `https://<host>/testimonies/public-media/profiles/<hash>.png`.
-    # The bare /public-media/ block above doesn't match that prefixed
-    # path (nginx matches the full URI), so without this mirror every
-    # uploaded image falls into `location /` → SvelteKit node → 404.
-    # `alias` (not `root`) because the URL prefix and the directory
-    # name differ, same reason as the bare block above.
+    # The address the API gives for public files: SITE_URL ends in /testimonies.
+    # Keep it the same as the /public-media/ block above.
     location /testimonies/public-media/ {
         alias /opt/rtv-cases/backend/public_media/;
         access_log off;
-        expires 7d;
-        add_header Cache-Control "public";
+        add_header Cache-Control "public, max-age=3600, must-revalidate";
+        # A location with its own add_header inherits none, so repeat them.
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+        add_header X-Frame-Options            "DENY" always;
+        add_header X-Content-Type-Options     "nosniff" always;
+        add_header X-XSS-Protection           "0" always;
+        add_header Referrer-Policy            "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy         "geolocation=(), microphone=(), camera=()" always;
+        add_header Content-Security-Policy   "default-src 'self'; img-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; base-uri 'self'; object-src 'none'" always;
         autoindex off;
         try_files $uri =404;
     }
@@ -292,30 +260,25 @@ server {
         # upgrades from the SvelteKit dev tooling / HMR.
         proxy_set_header Upgrade    $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
+        # A location with its own proxy_set_header inherits none.
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host  $host;
         proxy_read_timeout 60s;
 
-        # HTML must revalidate on every request. Without this, the
-        # browser caches index.html from the previous build, and on the
-        # next deploy the cached HTML still references the OLD asset
-        # hashes. The OLD chunks have been rsync --delete'd off disk
-        # → 404 HTML page → MIME type error → hydration fails → broken
-        # UI with a stuck skeleton. (This is the failure that hit prod
-        # on 2026-09-28 after the Sentry-removal rebuild.)
-        #
-        # `private` keeps any upstream CDN (Cloudflare) from caching
-        # per-user SSR responses across visitors. `no-cache` lets the
-        # browser keep the body cached but forces an If-None-Match
-        # revalidation; SvelteKit's adapter-node emits ETags, so a
-        # warm-cache visit costs a 304 (cheap). `must-revalidate` is
-        # the offline-fallback guard: once stale, the browser must
-        # never serve a cached copy without talking to the server.
-        #
-        # `/_app/` stays immutable (1y) above — every build's chunks
-        # are a different URL because the hash is in the filename, so
-        # the browser never asks the server for a stale chunk. Only
-        # the HTML needs revalidation.
-        proxy_hide_header Cache-Control;
-        add_header Cache-Control "private, no-cache, must-revalidate" always;
+        # Node names every script of a page in a Link header, over 4 KB on some
+        # pages. The default buffer answers 502 to that. The header is only a
+        # hint for loading; it stops here because the next proxy may have the
+        # same limit.
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+        proxy_hide_header Link;
+
+        # The app decides how a page may be stored: signed-in pages are
+        # no-store, so they do not come back with the Back button.
+        add_header Cache-Control $page_cache_control always;
 
         # nginx drops parent add_header when a child block declares
         # ANY add_header — re-declare every security header from the

@@ -1,5 +1,4 @@
 asgiref==3.12.1
-bleach==6.4.0
 cryptography==50.0.1
 Django==6.0.11
 django-allauth[socialaccount]==65.23.3

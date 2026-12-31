@@ -4,6 +4,8 @@
 	import { getDisappearanceFiles, type DisappearanceSummary } from '$lib/api';
 	import type { PageData } from './$types';
 	import LoginRequired from '$lib/LoginRequired.svelte';
+	import ErrorCard from '$lib/ErrorCard.svelte';
+	import { describeFailure } from '$lib/formError';
 	import StatusBadge from '$lib/StatusBadge.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -30,10 +32,12 @@
 	);
 
 	async function load() {
+		loading = true;
+		errorMsg = '';
 		try {
 			rows = await getDisappearanceFiles();
 		} catch (e) {
-			errorMsg = `Could not load the UN files. ${e instanceof Error ? e.message : ''}`;
+			errorMsg = (await describeFailure(e, 'load')).message;
 		}
 		loading = false;
 	}
@@ -49,10 +53,7 @@
 
 <div class="un-page">
 	{#if !allowed}
-		<LoginRequired
-			message="You must be logged in as an advocate to view UN files."
-			next="/un-files"
-		/>
+		<LoginRequired message="You must be logged in as an advocate to view UN files." />
 	{:else}
 		<header class="page-header">
 			<div>
@@ -65,13 +66,13 @@
 		</header>
 
 		{#if errorMsg}
-			<div class="error-banner" role="alert">{errorMsg}</div>
+			<ErrorCard title="The UN files could not be loaded" message={errorMsg} retry={load} headingLevel={2} />
 		{:else if loading}
-			<p class="muted">Loading...</p>
+			<p class="muted">Loading…</p>
 		{:else}
 			<p class="mb-1"><strong>{complete} of {rows.length}</strong> cases have all required information.</p>
 			<div class="filter-bar un-filters">
-				<input type="search" bind:value={search} placeholder="Search by name" aria-label="Search by name" />
+				<input type="search" dir="auto" bind:value={search} placeholder="Search by name" aria-label="Search by name" />
 				<select bind:value={show} aria-label="Show">
 					<option value="all">All cases</option>
 					<option value="incomplete">Something missing</option>
@@ -84,7 +85,7 @@
 				{#each visible as row (row.person_id)}
 					<li class="card record">
 						<div class="record-side">
-							<a href="{base}/un-files/{row.person_id}"><strong>{row.name}</strong></a>
+							<a href="{base}/un-files/{row.person_id}"><strong><bdi>{row.name}</bdi></strong></a>
 							<span class="small muted">{row.country}</span>
 							<StatusBadge status={row.current_status} />
 							{#if row.urgent}<span class="badge badge-detained">Urgent: last 3 months</span>{/if}

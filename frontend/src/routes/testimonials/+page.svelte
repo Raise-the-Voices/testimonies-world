@@ -1,213 +1,107 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { untrack } from 'svelte';
+	import { base } from '$app/paths';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { allPages } from '$lib/allPages';
-	import { base } from '$app/paths';
 	import { testimonialsList } from '$lib/api/generated/endpoints';
-	import {
-		TestimonialsListStatus,
-		type TestimonialPublic,
-	} from '$lib/api/generated/endpoints.schemas';
-	import { asPaginated } from '$lib/api/drfCompat';
+	import DateText from '$lib/DateText.svelte';
+	import { fade } from '$lib/motion';
 	import { isAdvocate, isVolunteer, user } from '$lib/session';
 	import Skeleton from '$lib/Skeleton.svelte';
-	import { sanitizeText } from '$lib/sanitize';
 	import TestimonialCard from '$lib/TestimonialCard.svelte';
-	import { fade } from '$lib/motion';
-	import type { Paginated } from '$lib/types';
+	import type { Testimonial } from '$lib/testimonials';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	// SSR-hydrated auth — see +layout.svelte for the full rationale.
 	let currentUser = $derived(data.user ?? $user);
 	let canReview = $derived(isAdvocate(currentUser));
-	// Being signed in is not a role: sign-up is open to anyone.
+	// Signing up is open to anyone, so an account alone is not a role.
 	let canSubmit = $derived(isVolunteer(currentUser));
 
-	// Read ?tab=<key> on mount so the post-action redirect from
-	// /testimonials/[id] lands on the matching tab (e.g. after a
-	// Reviewer approves, ?tab=published opens the published surface).
-	// Falls back to 'published' for any invalid value.
-	const VALID_TABS = ['published', 'mine', 'review', 'rejected'] as const;
-	type TabKey = (typeof VALID_TABS)[number];
-	function tabFromUrl(): TabKey {
-		const raw = page.url.searchParams.get('tab');
-		if (raw && (VALID_TABS as readonly string[]).includes(raw)) {
-			return raw as TabKey;
-		}
-		return 'published';
-	}
-	let activeTab = $state<TabKey>(tabFromUrl());
-	// Re-derive on URL change (afterNavigate covers cross-route; this
-	// effect handles in-page ?tab= shifts).
-	$effect(() => {
-		activeTab = tabFromUrl();
-	});
-
-	/* ---------------------------------------------------------------------------
-	   Tab model
-
-	   Each tab is one row in `CLIENT_TABS`. The config carries everything the
-	   template needs to render it (visibility, copy, status filter, empty-state
-	   CTA) so the markup can be a single {#each} / state-machine render rather
-	   than a cascade of per-tab branches. Adding a fourth tab is one row.
-
-	   The `published` tab is special: its data is SSR-baked into `data.testimonials`
-	   and so it doesn't share the client-tab state machine — it has its own
-	   short render branch.
-	   --------------------------------------------------------------------------- */
-	type ClientTabKey = Exclude<TabKey, 'published'>;
-	type ClientTabStatus =
-		| typeof TestimonialsListStatus.draft
-		| typeof TestimonialsListStatus.under_review
-		| typeof TestimonialsListStatus.rejected;
-
-	type TestimonialWithWorkflow = TestimonialPublic & {
-		readonly review_notes?: string;
-		readonly reviewed_at?: string | null;
-	};
-
-	// Defence-in-depth: reviewer notes are user-authored free text
-	// rendered with `white-space: pre-line` on the rejected tab. Svelte
-	// text-interpolation already escapes HTML, but we still funnel the
-	// value through the project's output sanitiser at the rendering
-	// boundary — a future migration to `{@html}` or Markdown rendering
-	// keeps the same safety guarantee. Per-row sanitisation (inside the
-	// `rejectedCard` snippet) so a rejected row never sees another row's
-	// notes by accident.
-	const safeReviewNotes = (t: TestimonialWithWorkflow): string =>
-		sanitizeText(t.review_notes);
-
-	type EmptyAction = { label: string; href: string };
-
-	type ClientTab = {
-		key: ClientTabKey;
+	type TabKey = 'mine' | 'review' | 'rejected';
+	interface Tab {
+		key: TabKey;
 		label: string;
-		status: ClientTabStatus;
+		status: 'draft' | 'under_review' | 'rejected';
 		visible: boolean;
 		errorMessage: string;
 		emptyMessage: string;
-		emptyAction?: EmptyAction;
-	};
-
-	const CLIENT_TABS = $derived<ClientTab[]>([
+		emptyAction?: { label: string; href: string };
+	}
+	const CLIENT_TABS: Tab[] = $derived([
 		{
 			key: 'mine',
-			label: 'My drafts',
-			status: TestimonialsListStatus.draft,
+			label: canReview ? 'Drafts' : 'My drafts',
+			status: 'draft',
 			visible: canSubmit,
-			errorMessage: 'Could not load your drafts',
-			emptyMessage: "You don't have any drafts yet.",
+			errorMessage: 'Could not load the drafts',
+			emptyMessage: 'There are no drafts.',
 			emptyAction: { label: 'Start one', href: `${base}/testimonials/new` },
 		},
 		{
 			key: 'review',
-			label: 'Review queue',
-			status: TestimonialsListStatus.under_review,
-			visible: canReview,
-			errorMessage: 'Could not load the review queue',
-			emptyMessage: 'The queue is empty. Nothing pending review.',
+			label: canReview ? 'Review queue' : 'In review',
+			status: 'under_review',
+			visible: canSubmit,
+			errorMessage: 'Could not load the testimonials in review',
+			emptyMessage: 'Nothing is waiting for review.',
 		},
 		{
 			key: 'rejected',
 			label: 'Rejected',
-			status: TestimonialsListStatus.rejected,
+			status: 'rejected',
 			visible: canSubmit,
 			errorMessage: 'Could not load rejected testimonials',
-			emptyMessage: 'Nothing has been rejected yet.',
+			emptyMessage: 'Nothing has been rejected.',
 		},
 	]);
 
-	/* ---------------------------------------------------------------------------
-	   Per-tab fetch state
-
-	   One state record replaces three sets of (list / loading / error / attempted)
-       state. Svelte 5 makes nested `$state` properties reactive, so
-       `tabState.mine.loading = true` propagates to badge counts and the render
-       branch without explicit invalidation.
-
-       The `attempted` sentinel gates re-fetches: the first call flips it true,
-       subsequent calls become no-ops. `afterNavigate` re-arms it on cross-route
-       nav so badges re-sync after, e.g., creating a new draft and returning.
-	   --------------------------------------------------------------------------- */
-	type TabState = {
-		list: TestimonialWithWorkflow[];
-		loading: boolean;
-		error: string | null;
-		attempted: boolean;
-	};
-	const newTabState = (): TabState => ({
-		list: [],
-		loading: false,
-		error: null,
-		attempted: false,
+	let activeTab = $derived.by(() => {
+		const asked = page.url.searchParams.get('tab');
+		return CLIENT_TABS.find((tab) => tab.key === asked)?.key ?? 'published';
 	});
-	let tabState = $state<Record<ClientTabKey, TabState>>({
+	function openTab(key: TabKey | 'published') {
+		void goto(key === 'published' ? `${base}/testimonials` : `?tab=${key}`, {
+			keepFocus: true,
+			noScroll: true,
+			replaceState: true,
+		});
+	}
+
+	interface TabState {
+		list: Testimonial[];
+		loading: boolean;
+		error: string;
+	}
+	const newTabState = (): TabState => ({ list: [], loading: false, error: '' });
+	let tabState = $state<Record<TabKey, TabState>>({
 		mine: newTabState(),
 		review: newTabState(),
 		rejected: newTabState(),
 	});
 
-	async function loadTab(key: ClientTabKey): Promise<void> {
-		const tab = CLIENT_TABS.find((t) => t.key === key);
-		if (!tab?.visible) return;
-		const s = tabState[key];
-		s.loading = true;
-		s.error = null;
+	async function loadTab(tab: Tab) {
+		const state = tabState[tab.key];
+		state.loading = true;
+		state.error = '';
 		try {
-			// orval-vs-DRF shape mismatch handled in drfCompat —
-			// see $lib/api/drfCompat.ts for the rationale.
-			s.list = await allPages(async (page) =>
-				asPaginated<TestimonialWithWorkflow>(
-					await testimonialsList({ status: tab.status, page }),
-				),
+			state.list = await allPages(
+				async (number) => await testimonialsList({ status: tab.status, page: number }),
 			);
 		} catch (e) {
-			s.error = e instanceof Error ? e.message : `${tab.errorMessage}.`;
+			state.error = (e as Error).message;
 		} finally {
-			s.loading = false;
+			state.loading = false;
 		}
 	}
 
-	/* ---------------------------------------------------------------------------
-	   Fetch orchestration
-
-	   Eagerly kick off fetchers for every visible client-tab as soon as auth
-	   is known so badge counts populate before the user ever clicks a tab.
-	   On logout, reset state so a fresh login refetches.
-	   --------------------------------------------------------------------------- */
+	// Loaded at once, because every tab shows how many it holds.
 	$effect(() => {
-		void currentUser.authenticated;
-
-		if (!currentUser.authenticated) {
-			for (const key of Object.keys(tabState) as ClientTabKey[]) {
-				const s = tabState[key];
-				s.list = [];
-				s.error = null;
-				s.attempted = false;
-			}
-			return;
-		}
-
-		for (const tab of CLIENT_TABS) {
-			if (!tab.visible) continue;
-			const s = tabState[tab.key];
-			if (s.attempted || s.loading) continue;
-			s.attempted = true;
-			loadTab(tab.key);
-		}
-	});
-
-	// Re-arm the one-shot sentinels on cross-route nav so cache refetches
-	// after, e.g., creating a new draft. Defense-in-depth: SvelteKit usually
-	// re-mounts +page.svelte on cross-route nav.
-	afterNavigate(({ from, to }) => {
-		if (from?.url.pathname !== to?.url.pathname) {
-			for (const key of Object.keys(tabState) as ClientTabKey[]) {
-				tabState[key].attempted = false;
-			}
-		}
+		void currentUser.username;
+		const visible = CLIENT_TABS.filter((tab) => tab.visible);
+		untrack(() => visible.forEach(loadTab));
 	});
 </script>
 
@@ -220,15 +114,7 @@
 	<meta property="og:type" content="website" />
 </svelte:head>
 
-{#snippet cardGrid(items: TestimonialPublic[], showStatus: boolean)}
-	<div class="testimonials-grid ruled-list">
-		{#each items as t, i (t.id)}
-			<TestimonialCard testimonial={t} {showStatus} index={i} />
-		{/each}
-	</div>
-{/snippet}
-
-{#snippet rejectedCard(t: TestimonialWithWorkflow)}
+{#snippet rejectedCard(t: Testimonial)}
 	<div class="rejected-card-wrap">
 		<TestimonialCard testimonial={t} showStatus />
 		{#if t.review_notes}
@@ -236,16 +122,10 @@
 				<header class="rejection-reason-header">
 					<span class="rejection-reason-label">Rejection reason</span>
 					{#if t.reviewed_at}
-						<time class="rejection-reason-date" datetime={t.reviewed_at}>
-							{new Date(t.reviewed_at).toLocaleDateString(undefined, {
-								year: 'numeric',
-								month: 'short',
-								day: 'numeric',
-							})}
-						</time>
+						<DateText value={t.reviewed_at} />
 					{/if}
 				</header>
-				<p class="rejection-reason-text">{safeReviewNotes(t)}</p>
+				<p class="rejection-reason-text" dir="auto">{t.review_notes}</p>
 			</aside>
 		{/if}
 	</div>
@@ -283,7 +163,7 @@
 					aria-selected={activeTab === tab.key}
 					aria-controls="testimonials-panel"
 					id="testimonials-tab-{tab.key}"
-					onclick={() => (activeTab = tab.key)}
+					onclick={() => openTab(tab.key)}
 				>
 					{tab.label}
 					<span class="count-pill">{tabState[tab.key].list.length}</span>
@@ -297,10 +177,10 @@
 			aria-selected={activeTab === 'published'}
 			aria-controls="testimonials-panel"
 			id="testimonials-tab-published"
-			onclick={() => (activeTab = 'published')}
+			onclick={() => openTab('published')}
 		>
 			Published
-			<span class="count-pill">{data.count ?? data.testimonials.length}</span>
+			<span class="count-pill">{data.count}</span>
 		</button>
 	</div>
 
@@ -310,8 +190,6 @@
 		id="testimonials-panel"
 		aria-labelledby={`testimonials-tab-${activeTab}`}
 	>
-		<!-- Keyed on the tab so switching sections crossfades the panel
-		     instead of snapping to the new content. -->
 		{#key activeTab}
 			<div class="testimonials-panel-body" in:fade>
 	{#if activeTab === 'published'}
@@ -333,7 +211,11 @@
 				{/if}
 			</div>
 		{:else}
-			{@render cardGrid(data.testimonials, false)}
+			<div class="testimonials-grid ruled-list">
+				{#each data.testimonials as t, i (t.id)}
+					<TestimonialCard testimonial={t} index={i} />
+				{/each}
+			</div>
 			{#if data.prevHref || data.nextHref}
 				<nav class="pagination" aria-label="Pagination">
 					{#if data.prevHref}
@@ -365,10 +247,7 @@
 					<button
 						type="button"
 						class="btn btn-secondary"
-						onclick={() => {
-							state.attempted = false;
-							loadTab(tab.key);
-						}}
+						onclick={() => loadTab(tab)}
 					>
 						Retry
 					</button>

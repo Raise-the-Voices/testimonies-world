@@ -1,208 +1,121 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
 	import { base } from '$app/paths';
-	import { goto } from '$app/navigation';
-	import { allPages } from '$lib/allPages';
-	import {
-		NOTIFICATION_MAX_PAGES,
-		getNotifications,
-		markOneRead,
-		markAllRead,
-		type Notification,
-	} from '$lib/notification';
-	import Skeleton from '$lib/Skeleton.svelte';
+	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
+	import DateText from '$lib/DateText.svelte';
+	import ErrorCard from '$lib/ErrorCard.svelte';
+	import { caseworkActionLabels } from '$lib/labels';
+	import LoginRequired from '$lib/LoginRequired.svelte';
+	import { markAllRead, markOneRead, type Notification } from '$lib/notification';
+	import { user } from '$lib/session';
+	import { showToast } from '$lib/toast';
+	import type { CaseworkActionType } from '$lib/types';
+	import { setFilters } from '$lib/urlFilters';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	let filter = $state<'all' | 'unread'>('all');
-	// SSR has populated `items` (or set `error`). `loading` starts
-	// false so there is no skeleton flash on the first paint.
-	let loading = $state(false);
-	let error = $state<string>(untrack(() => data.error ?? ''));
-	let items = $state<Notification[]>(untrack(() => data.notifications ?? []));
+	let unreadOnly = $derived(page.url.searchParams.get('show') === 'unread');
+	// Rows read on this page, until the next load.
+	let items = $derived(data.notifications);
+	let hasUnread = $derived(items.some((n) => !n.is_read));
+	let marking = $state(false);
 
-	async function load() {
-		loading = true;
-		error = '';
+	const failed = (e: unknown) =>
+		showToast(`Not marked as read. ${(e as Error).message}`, { variant: 'error' });
+
+	async function read(n: Notification) {
+		if (n.is_read) return;
 		try {
-			items = await allPages(
-				(page) => getNotifications({ unread: filter === 'unread', page }),
-				NOTIFICATION_MAX_PAGES,
-			);
-		} catch (e: unknown) {
-			error = e instanceof Error ? e.message : "Couldn't load notifications.";
-			items = [];
-		} finally {
-			loading = false;
+			await markOneRead(n.id);
+			items = items.map((row) => (row.id === n.id ? { ...row, is_read: true } : row));
+		} catch (e) {
+			failed(e);
 		}
 	}
 
-	onMount(() => {
-		// Recovery: if SSR returned an error (anonymous SSR hitting
-		// the endpoint before the layout's session hydrated, since the
-		// /api/notifications/ viewset requires auth), retry once now
-		// that the session cookie is in scope. If SSR succeeded,
-		// skip — the data is already in `items`.
-		if (data.error) void load();
-	});
-
-	// Re-fetch on filter change. The pre-migration code did this in
-	// both `onMount(load)` AND `$effect(() => { filter; load(); })`,
-	// which fired `load()` twice on first paint. With SSR having
-	// populated `items`, an additional unconditional first fetch is
-	// redundant. The `initialized` guard suppresses the very first
-	// $effect run (which always fires once after mount in Svelte 5)
-	// so subsequent effect runs correspond to actual filter changes.
-	let initialized = false;
-	$effect(() => {
-		filter; // track dependency
-		if (!initialized) {
-			initialized = true;
-			return;
-		}
-		void load();
-	});
-
-	async function onItem(n: Notification) {
-		if (!n.is_read) {
-			try {
-				await markOneRead(n.id);
-				n.is_read = true;
-			} catch {
-				/* ignore */
-			}
-		}
-		if (n.casework) goto(`${base}/casework/?id=${n.casework}`);
-	}
-
-	async function onMarkAll() {
+	async function readAll() {
+		marking = true;
 		try {
 			await markAllRead();
-			items = items.map((n) => ({ ...n, is_read: true }));
-		} catch {
-			/* ignore */
+			items = items.map((row) => ({ ...row, is_read: true }));
+		} catch (e) {
+			failed(e);
+		} finally {
+			marking = false;
 		}
 	}
 
 	function summary(n: Notification): string {
 		const actor = n.actor_name || 'Someone';
-		const persons = (n.casework_persons && n.casework_persons.length > 0)
-			? n.casework_persons.slice(0, 3).join(', ')
-			: 'a case';
+		const cases = n.casework_persons?.length ? n.casework_persons.slice(0, 3).join(', ') : 'a case';
+		const action = caseworkActionLabels[n.casework_action_type as CaseworkActionType]?.toLowerCase();
 		switch (n.kind) {
-		case 'record_created':
-			return `${actor} logged a new ${n.casework_action_type ?? 'record'} on ${persons}`;
-		case 'status_done':
-			return `${actor} marked a record done for ${persons}`;
-		case 'record_seen':
-			return `${actor} opened your casework record`;
-		default:
-			return `${actor} updated casework on ${persons}`;
+			case 'record_created':
+				return `${actor} added casework${action ? ` (${action})` : ''} for ${cases}`;
+			case 'status_done':
+				return `${actor} finished casework for ${cases}`;
+			case 'record_seen':
+				return `${actor} read your casework record`;
+			default:
+				return `${actor} updated casework for ${cases}`;
 		}
 	}
-
-	function formatTime(iso: string): string {
-		try {
-			return new Date(iso).toLocaleString(undefined, {
-				year: 'numeric',
-				month: 'short',
-				day: 'numeric',
-				hour: '2-digit',
-				minute: '2-digit',
-			});
-		} catch {
-			return iso;
-		}
-	}
-
-	const hasUnread = $derived(items.some((n) => !n.is_read));
 </script>
 
 <svelte:head>
 	<title>Notifications — Testimonies.world</title>
-	<meta name="description" content="Your notification feed — casework events from teammates, mentions, and platform updates." />
-	<meta property="og:description" content="Your notification feed — casework events from teammates, mentions, and platform updates." />
-	<meta property="og:type" content="website" />
-	<meta name="twitter:description" content="Your notification feed — casework events from teammates, mentions, and platform updates." />
+	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div>
+{#if !(data.user ?? $user).authenticated}
+	<LoginRequired message="Log in to see your notifications." />
+{:else}
 	<header class="page-header">
 		<h1>Notifications</h1>
 		{#if hasUnread}
-			<button type="button" class="btn btn-secondary" onclick={onMarkAll}>
-				Mark all read
-			</button>
+			<button type="button" class="btn btn-secondary" disabled={marking} onclick={readAll}>Mark all as read</button>
 		{/if}
 	</header>
 
-	<div class="text-tabs" role="tablist" aria-label="Filter notifications">
-		<button
-			type="button"
-			role="tab"
-			aria-selected={filter === 'all'}
-			onclick={() => (filter = 'all')}
-		>All</button>
-		<button
-			type="button"
-			role="tab"
-			aria-selected={filter === 'unread'}
-			onclick={() => (filter = 'unread')}
-		>Unread</button>
+	<div class="text-tabs" role="group" aria-label="Show">
+		<button type="button" aria-pressed={!unreadOnly} onclick={() => setFilters({ show: '' })}>All</button>
+		<button type="button" aria-pressed={unreadOnly} onclick={() => setFilters({ show: 'unread' })}>Unread</button>
 	</div>
 
-	{#if loading}
-		<div class="notif-skeleton" aria-busy="true" role="status" aria-label="Loading notifications">
-			<Skeleton variant="rect" height="3.2rem" />
-			<Skeleton variant="rect" height="3.2rem" />
-			<Skeleton variant="rect" height="3.2rem" />
-		</div>
-	{:else if error}
-		<div class="state-card state-error" role="alert">
-			<div class="state-icon state-icon-error" aria-hidden="true">!</div>
-			<h2 class="state-title">Couldn't load notifications</h2>
-			<p class="state-body">{error}</p>
-			<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
-		</div>
+	{#if data.error}
+		<ErrorCard title="The notifications could not be loaded" message={data.error} retry={invalidateAll} headingLevel={2} />
 	{:else if items.length === 0}
 		<div class="state-card state-empty">
-			<div class="state-icon state-icon-empty" aria-hidden="true">✓</div>
-			<h2 class="state-title">
-				{filter === 'unread' ? 'Nothing unread' : 'No notifications yet'}
-			</h2>
+			<h2 class="state-title">{unreadOnly ? 'Nothing unread' : 'No notifications yet'}</h2>
 			<p class="state-body">
-				{filter === 'unread'
-					? 'You are caught up. New casework activity will appear here.'
-					: 'New casework activity from your teammates will appear here.'}
+				News about casework appears here, unless you turned it off in
+				<a href="{base}/settings">your settings</a>.
 			</p>
 		</div>
 	{:else}
-		<section class="ruled-list" aria-label="Notifications">
+		<ul class="ruled-list" aria-label="Notifications">
 			{#each items as n (n.id)}
-				<article class:row-unread={!n.is_read}>
-					<button
-						type="button"
-						class="row-body"
-						onclick={() => onItem(n)}
-					>
-						<span class="row-text">{summary(n)}</span>
-						<span class="row-time">
-							<time datetime={n.created_at}>{formatTime(n.created_at)}</time>
+				<li class:row-unread={!n.is_read}>
+					{#snippet content()}
+						<span class="row-text" dir="auto">
+							{#if !n.is_read}<span class="sr-only">Unread:</span>{/if}
+							{summary(n)}
 						</span>
-					</button>
-				</article>
+						<span class="row-time"><DateText value={n.created_at} precision="time" /></span>
+					{/snippet}
+					{#if n.casework}
+						<a class="row-body" href="{base}/casework/new?id={n.casework}" onclick={() => read(n)}>{@render content()}</a>
+					{:else}
+						<button type="button" class="row-body" onclick={() => read(n)}>{@render content()}</button>
+					{/if}
+				</li>
 			{/each}
-		</section>
+		</ul>
 	{/if}
-</div>
+{/if}
 
 <style>
-	.notif-skeleton {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
 	.row-body {
 		position: relative;
 		display: flex;
@@ -214,7 +127,8 @@
 		background: none;
 		color: inherit;
 		font: inherit;
-		text-align: left;
+		text-align: start;
+		text-decoration: none;
 		cursor: pointer;
 	}
 	.row-body:hover .row-text {

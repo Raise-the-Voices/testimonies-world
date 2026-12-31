@@ -1,17 +1,17 @@
 # Frontend — Testimonies.world
 
-SvelteKit 2 + Svelte 5 SPA-style app. Lives at `/testimonies/` behind nginx on the demo VM and at the domain root in production.
+SvelteKit 2 + Svelte 5 app, served under `/testimonies/`.
 
-The main project README is at [`../README.md`](../README.md) — stack, data model, deployment live there. This README covers frontend-only concerns: setup, scripts, environment, architecture, and the API client.
+The main project README is at [`../README.md`](../README.md) — stack and data model live there. Deployment is in [`../docs/operations.md`](../docs/operations.md). This README covers frontend-only concerns: setup, scripts, environment, architecture, and the API client.
 
 ---
 
 ## Requirements
 
-- **Node 22.18+** (`.npmrc` sets `engine-strict=true`; npm refuses to install otherwise). `scripts/deploy.sh` bootstraps Node 22 via NodeSource on a fresh VM.
+- **Node 22.18+** (`.npmrc` sets `engine-strict=true`; npm refuses to install otherwise).
 - **npm** (ships with Node 22).
 
-No Python, Postgres, or Redis needed for frontend-only work — the dev server proxies `/testimonies/api/*` and `/testimonies/accounts/*` to the backend.
+The pages need a backend for their data. The dev server passes `/testimonies/api/*`, `/testimonies/accounts/*` and `/testimonies/public-media/*` on to it.
 
 ---
 
@@ -19,7 +19,7 @@ No Python, Postgres, or Redis needed for frontend-only work — the dev server p
 
 ```bash
 cd frontend
-npm install
+npm ci
 ```
 
 First install, or after any change to `package.json` / `package-lock.json`.
@@ -29,16 +29,13 @@ First install, or after any change to `package.json` / `package-lock.json`.
 ## Run locally
 
 ```bash
-PUBLIC_BASE_PATH=/testimonies npm run dev -- --host 0.0.0.0 --port 3040
+PUBLIC_BASE_PATH=/testimonies npm run dev -- --host 127.0.0.1 --port 3040
 ```
 
-- `PUBLIC_BASE_PATH=/testimonies` — matches the demo VM path so the dev server emits the same asset layout nginx expects in production. Leave off only if you are debugging the root-path build.
-- `--host 0.0.0.0 --port 3040` — listen on all interfaces (for sharing with the VM) on a non-default port (Vite's `:5173` collides with other dev tools).
+- `PUBLIC_BASE_PATH=/testimonies` — the same base path as the live site.
 - Open <http://localhost:3040/testimonies/>.
 
-The dev server proxies API traffic to `https://cases.raisethevoices.org` (the live prod backend) by default. See [Environment variables](#environment-variables) for `VITE_API_PROXY_TARGET`.
-
-The backend must be reachable for `/api/*` calls — either the live backend or your local one (`http://127.0.0.1:8040`). To run against a local backend, see the E2E setup below.
+Start the backend first, on `http://127.0.0.1:8040` (see the main README). `VITE_API_PROXY_TARGET` chooses another one. Do not point it at the live site: what you enter would be real.
 
 ---
 
@@ -48,15 +45,11 @@ The backend must be reachable for `/api/*` calls — either the live backend or 
 |---|---|---|---|
 | `PUBLIC_BASE_PATH` | build (`svelte.config.js`) | `frontend/.env.production` | SvelteKit `paths.base`. Single source of truth; CI exports it from `.env.production` before `npm run build`, and the systemd unit reads it via `EnvironmentFile=`. |
 | `ORIGIN` | prod server (`build/index.js`) | — | CSRF / cookie scoping. Must match the public origin (`https://cases.raisethevoices.org` in prod). |
-| `VITE_API_PROXY_TARGET` | dev (`vite.config.ts`) | `https://cases.raisethevoices.org` | Where the dev server proxies `/testimonies/api/*` and `/testimonies/accounts/*`. Set to `http://127.0.0.1:8040` to run against a local backend. |
-| `PUBLIC_SENTRY_DSN` | runtime (`hooks.server.ts`, `hooks.client.ts`) | `""` | Sentry project DSN. Empty disables Sentry (no-op init). |
-| `PUBLIC_SENTRY_ENV` | runtime | `development` | Sentry environment tag. |
-| `PUBLIC_SENTRY_RELEASE` | runtime | — | Sentry release tag. |
-| `PUBLIC_SENTRY_TRACES_SAMPLE_RATE` | runtime | `0` | Performance trace sampling. `0` disables; `0.0–1.0` enables for that fraction of sessions. |
+| `VITE_API_PROXY_TARGET` | dev (`vite.config.ts`) | `http://127.0.0.1:8040` | The backend the dev server passes requests on to. |
 
 `PUBLIC_*` vars are inlined into the client bundle at build time. Non-`PUBLIC` server-only vars go through `$env/dynamic/private`.
 
-PII is **never** sent to Sentry (`sendDefaultPii: false`) — the project handles sensitive human-rights data.
+The frontend sends nothing to Sentry or any other outside service.
 
 ---
 
@@ -90,8 +83,8 @@ frontend/
 │   ├── app.css              Design system tokens (single source of truth)
 │   ├── app.html             HTML shell
 │   ├── app.d.ts             Type ambient declarations
-│   ├── hooks.server.ts      Server-side Sentry init + handleError
-│   └── hooks.client.ts      Client-side Sentry init
+│   ├── hooks.server.ts      Error logging on the server
+│   └── hooks.client.ts      Error logging in the browser
 ├── static/                  Static assets (favicon, etc.)
 ├── tests/                   Playwright E2E specs
 ├── playwright.config.ts
@@ -131,9 +124,9 @@ File-based; `+page.svelte` is a page, `+page.ts` is its data loader, `+layout.sv
 
 - **Components** (`*.svelte`) — UI primitives and composite widgets: `Modal`, `Toast`, `StatusBadge`, `PersonCard`, `ViewToggle`, `FilterToolbar`, `ReportForm`, `TestimonialForm`, `MediaUploadModal`, `Icon`, etc.
 - **API client** (`api/`) — see [API client](#api-client) below.
-- **Schemas** (`schemas/`) — Zod schemas that parse generated OpenAPI types into richer runtime shapes (branded types, `Date`, `Decimal`).
+- **Schemas** (`schemas/`) — Zod schemas that check the forms before they are sent.
 - **Stores / state** — Svelte 5 runes-based modules: `session.ts`, `toast.ts`, `notification.ts`, `formError.ts`, `formFocus.ts`, `dataLoader.svelte.ts`.
-- **Utilities** — `sanitize.ts` (HTML), `submitDraft.ts` (auto-save drafts), `statusPresentation.ts`, `debounce.ts`, `types.ts`.
+- **Utilities** — `sanitize.ts` (user text), `submitDraft.ts` (auto-save drafts), `statusPresentation.ts`, `debounce.ts`, `types.ts`.
 - **Assets** (`assets/`) — fonts, images, anything bundled.
 
 ### Design system
@@ -160,9 +153,9 @@ The pipeline:
    - Forwarding session cookies (credentials).
    - Forwarding CSRF token on non-GET methods (`X-CSRFToken` from `csrftoken` cookie).
    - Prepending `base` (PUBLIC_BASE_PATH) to every URL — required for the `/testimonies/` sub-path deploy.
-   - Returning the `Response` so orval's own JSON parser handles the simple case and the Zod layer (`parser.ts`) can intercept for typed runtime shapes.
+   - Returning the parsed body, or throwing an `ApiError`. It uses the same `request()` as `src/lib/api.ts`.
 
-Custom error handling lives in `src/lib/api/errors.ts` + `handleError.ts`. Svelte 5 hooks for API calls live in `useApiCall.svelte.ts`.
+Custom error handling lives in `src/lib/api/errors.ts` + `handleError.ts`.
 
 When you change a serializer in the backend:
 
@@ -176,12 +169,11 @@ When you change a serializer in the backend:
 ## Production build
 
 ```bash
-PUBLIC_BASE_PATH="$(grep -E '^PUBLIC_BASE_PATH=' frontend/.env.production | cut -d= -f2-)" \
-ORIGIN=https://cases.raisethevoices.org \
-  npm run build
+PUBLIC_BASE_PATH=/testimonies npm run build
+PORT=3000 HOST=127.0.0.1 ORIGIN=http://127.0.0.1:3000 npm start
 ```
 
-`PUBLIC_BASE_PATH` comes from `frontend/.env.production` (single source of truth; also read by the systemd unit via `EnvironmentFile=`). `ORIGIN` must match the public origin so CSRF + cookies scope correctly. `scripts/deploy.sh` runs the build with these vars set and rsyncs `./build/client/testimonies/` (with the `./build/server/chunks/client` symlink trick for `@sveltejs/adapter-node 5.5.x`) to `/var/www/cases/`.
+The deploy workflow does the build, with `PUBLIC_BASE_PATH` from `.env.production`. The systemd unit reads the same file and sets `ORIGIN` to the public address, which SvelteKit compares when a form is sent. nginx serves the files of `build/client/testimonies/` from `/var/www/cases/`.
 
 ---
 
@@ -195,7 +187,7 @@ npm run gen:api:check        # API drift gate (CI)
 npm run audit:lh:build       # lighthouse audit against built bundle
 ```
 
-E2E (Playwright) — see [`playwright.config.ts`](playwright.config.ts) and [`tests/`](tests/). Set `VITE_API_PROXY_TARGET=http://127.0.0.1:8040` so E2E runs against the local backend.
+E2E (Playwright) — see [`playwright.config.ts`](playwright.config.ts) and [`tests/`](tests/). Run them only against a local site: they fill in and submit forms.
 
 ---
 
@@ -203,5 +195,6 @@ E2E (Playwright) — see [`playwright.config.ts`](playwright.config.ts) and [`te
 
 - **No hardcoded paths or IDs.** All paths flow through `$app/paths` (or the generated orval client's `base`).
 - **No raw `fetch` in components.** Use the generated API client so CSRF, cookies, and error handling stay consistent.
-- **Sanitize user-supplied HTML** with `src/lib/sanitize.ts` (isomorphic-dompurify). Untrusted narrative goes through `sanitizeNarrative` before render.
+- **User text stays plain text.** Render it with `{value}`, which Svelte escapes, never with `{@html}`. `sanitizeText` in `src/lib/sanitize.ts` turns a missing value into an empty string.
+- **New packages go into `devDependencies`.** The build includes those. A package in `dependencies` stays outside the build, and the server has no `node_modules`. CI starts the build without them.
 - **Status / type enums** are mirrored from `backend/cases/models.py`. When the backend adds a value, update `statusPresentation.ts` + any UI badge map in the consuming component.

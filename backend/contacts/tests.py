@@ -115,10 +115,8 @@ class SoftDeleteTests(BaseTestCase):
 
     def test_double_delete_rejected(self):
         self.client.delete(f'/api/contacts/{self.contact.pk}/')
-        # Second DELETE: the viewset rejects with 403 (PermissionDenied)
-        # because the row is already tombstoned.
         res = self.client.delete(f'/api/contacts/{self.contact.pk}/')
-        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.status_code, 404)
 
 
 class AuditLogTests(BaseTestCase):
@@ -185,16 +183,13 @@ class AuditLogTests(BaseTestCase):
         self.client.delete(f'/api/contacts/{c.pk}/')  # soft-delete via API
         self.assertIsNotNone(Contact.objects.get(pk=c.pk).deleted_at)
 
-        # Attempt to undelete via PATCH. The serializer silently
-        # drops the read-only field. Use format='json' so `null` is
-        # serialized correctly instead of triggering APIClient's
-        # form-encoded "Cannot encode None" error.
+        # A deleted contact cannot be edited at all.
         res = self.client.patch(
             f'/api/contacts/{c.pk}/',
             {'deleted_at': None},
             format='json',
         )
-        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.status_code, 404)
         self.assertIsNotNone(Contact.objects.get(pk=c.pk).deleted_at)
 
     def test_retrieve_writes_viewed_audit_row(self):

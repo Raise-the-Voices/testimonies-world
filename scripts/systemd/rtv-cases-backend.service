@@ -1,15 +1,5 @@
-# /etc/systemd/system/rtv-cases-backend.service
-#
-# Canonical content for the rtv-cases-backend systemd unit. Deployed
-# automatically by scripts/deploy.sh to /etc/systemd/system/ and
-# reloaded via `sudo systemctl daemon-reload && sudo systemctl restart
-# rtv-cases-backend`.
-#
-# IMPORTANT: --bind MUST be 127.0.0.1:8040 — nginx proxies /api/* to
-# that exact socket (see scripts/nginx/rtv-cases `upstream
-# rtv_cases_backend`). On 2026-08-30 the on-host unit had
-# 127.0.0.1:8000 due to a paste/install mistake, which made every
-# nginx → backend request return 502. This file pins the right value.
+# Installed by scripts/deploy.sh. The address must stay 127.0.0.1:8040, the
+# one nginx passes requests to (scripts/nginx/rtv-cases).
 
 [Unit]
 Description=RTV Cases Django backend
@@ -28,25 +18,24 @@ Group=deploy
 WorkingDirectory=/opt/rtv-cases/backend
 Environment=PYTHONUNBUFFERED=1
 EnvironmentFile=/opt/rtv-cases/backend/.env
+# The other settings are in backend/gunicorn.conf.py.
 ExecStart=/opt/rtv-cases/backend/.venv/bin/gunicorn \
-    testimonies.wsgi:application \
+    --config gunicorn.conf.py \
     --bind 127.0.0.1:8040 \
-    --workers 2 \
-    --worker-class gthread \
-    --access-logfile - \
-    --error-logfile -
+    testimonies.wsgi:application
 Restart=always
 RestartSec=5
-# Same restart-storm cap as declared in [Unit] above.
-# Explicit journal routing (also the default for simple services, but
-# pinned here so a future maintainer changing the gunicorn logfile
-# flags above won't accidentally break log collection).
 StandardOutput=journal
 StandardError=journal
-MemoryMax=512M
+# Cleaning one large photo can take several hundred MB. Above MemoryHigh the
+# service is slowed down, above MemoryMax one worker is killed. OOMPolicy keeps
+# the other one answering while gunicorn replaces it.
+MemoryHigh=896M
+MemoryMax=1G
+OOMPolicy=continue
 CPUQuota=100%
 
-# Audit M-12: systemd hardening, mirroring rtv-cases-db-backup.service.
+# Limits what the process can reach if it is taken over.
 #   - NoNewPrivileges: refuse setuid/setgid binary execution.
 #   - PrivateTmp: nothing in /tmp leaks across processes.
 #   - ProtectSystem=strict: the filesystem is read-only except for

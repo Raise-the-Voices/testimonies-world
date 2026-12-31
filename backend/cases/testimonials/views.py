@@ -31,6 +31,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from cases.models import AuditLog, Testimonial, TestimonialTag
+from cases.roles import request_is_advocate, request_is_team
+from cases.viewsets import CaseModelViewSet
 
 from .permissions import (
     CanEditOwnOrReview,
@@ -47,7 +49,7 @@ from .serializers import (
 )
 
 
-class TestimonialViewSet(viewsets.ModelViewSet):
+class TestimonialViewSet(CaseModelViewSet):
     """Read + write API for testimonials.
 
     Public list / detail read uses `TestimonialPublicSerializer` for
@@ -68,8 +70,10 @@ class TestimonialViewSet(viewsets.ModelViewSet):
       source / precise_location   CanViewEncryptedSource (Advocate+)
     """
 
+    audit_target = 'testimonial'
+    ordering_fields = ['published_at', 'incident_date']
     queryset = Testimonial.objects.select_related(
-        'person', 'report',
+        'person', 'report__person',
         'submitted_by', 'reviewed_by', 'approved_by', 'published_by',
     ).prefetch_related('tags')
     # No class-level permission_classes — every action is gated in
@@ -113,14 +117,10 @@ class TestimonialViewSet(viewsets.ModelViewSet):
                     ' - `?status=draft` narrows to the requester\'s '
                     'OWN drafts for any authenticated user ("My drafts" '
                     'semantic).\n'
-                    ' - `?status=under_review`, `?status=rejected`, '
-                    'and `?status=published` widen for Advocate+ '
-                    'so the Review queue / Rejected tab / Published '
-                    'list surface actually shows the whole org.\n'
-                    ' - Volunteers on any non-DRAFT status get a '
-                    'defensive narrow to their own rows.\n'
-                    ' - Anonymous callers get PUBLISHED-only '
-                    'regardless of the value.\n'
+                    ' - `?status=published` lists every published row '
+                    'for everybody.\n'
+                    ' - Any other status lists all rows for Advocate+ '
+                    'and only the requester\'s own rows for others.\n'
                     'Unknown values fall through to the role-based '
                     'default (no narrowing).'
                 ),
@@ -132,96 +132,24 @@ class TestimonialViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        # Honor an explicit ?status=<value> URL filter — pin the
-        # intersection with role-based scoping so the front-end tabs
-        # ("My drafts", "Review queue") actually mean what they say.
-        # The viewset has no filter_backends configured (DRF's
-        # built-in SearchFilter / OrderingFilter are off), so a
-        # query param alone is ignored — without an explicit branch
-        # here, a volunteer's /api/testimonials/?status=under_review
-        # call would fall through to the role-based scoping below
-        # and return every row. Honoring the param explicitly is
-        # what makes the front-end tabs narrow correctly.
-        #
-        # Scope-by-status policy:
-        #   ?status=published              → only PUBLISHED rows (any
-        #                                   viewer, including anon)
-        #   ?status=<other> for Advocate+  → only rows at that status
-        #   ?status=<other> for Volunteer  → only rows at that status
-        #                                   AND authored by the user
-        #                                   (otherwise a Volunteer
-        #                                   hitting ?status=draft
-        #                                   could see another
-        #                                   volunteer's drafts — same
-        #                                   privacy leak we pinned
-        #                                   in PublicPayloadMaskingTests)
-        #   ?status=<unknown>             → silently falls through to
-        #                                   the role-based union below;
-        #                                   invalid values shouldn't
-        #                                   500 the client.
-        status_param = self.request.query_params.get('status')
-        valid_statuses = {choice for choice, _ in Testimonial.Status.choices}
-        if status_param and status_param in valid_statuses:
-            user = self.request.user
-            # Per-status scope policy. Two distinct cases:
-            #
-            #   DRAFT — narrow to OWN rows for any authenticated user.
-            #     "My drafts" is semantically "MY drafts". Advocate+
-            #     don't get a privileged view of every other user's
-            #     in-flight drafts through this endpoint; they use
-            #     `?status=under_review` (the Review queue) for that.
-            #     Widening this for staff would either show every
-            #     user's drafts mixed in (cluttered) or force the
-            #     front-end to client-side clear (always empty for
-            #     staff, contradicting the principle that "My X"
-            #     means "my X, not the world's").
-            #
-            #   under_review / rejected / published — widen for
-            #     Advocate+ so the Review queue / Rejected tab /
-            #     Published list surface actually shows what's
-            #     in flight across the whole org. Narrow for
-            #     Volunteer (defensive — they shouldn't be able to
-            #     enumerate other users' in-flight rows).
-            if user.is_authenticated:
-                is_advocate_plus = user.is_staff or user.groups.filter(
-                    name='Advocate'
-                ).exists()
-                if status_param == Testimonial.Status.DRAFT:
-                    return qs.filter(created_by=user, status=status_param)
-                if is_advocate_plus:
-                    return qs.filter(status=status_param)
-                # Volunteer on a non-DRAFT status: defensive narrow.
-                return qs.filter(created_by=user, status=status_param)
-            # Anonymous + explicit status: only PUBLISHED is safe to
-            # surface — every other status is private and would leak
-            # the existence of unpublished rows. Falling through to
-            # the union below for non-PUBLISHED keeps the privacy
-            # posture tight without 400-ing the client.
-            if status_param == Testimonial.Status.PUBLISHED:
-                return qs.filter(status=Testimonial.Status.PUBLISHED)
-        # No status param (or unknown value) — apply role-based
-        # default scoping. Anonymous viewers only see Published
-        # testimonials. Source / location masking happens in the
-        # serializer — source_visible is computed from
-        # source_visibility — so we don't filter on source_visibility
-        # here.
-        if not self.request.user.is_authenticated:
-            return qs.filter(status=Testimonial.Status.PUBLISHED)
-        # Authenticated non-staff viewers (volunteers) see only the
-        # rows they themselves authored, PLUS every published row.
-        # Without this filter, a fresh volunteer's "My drafts" tab
-        # on /testimonials/ would hand back every other user's
-        # in-flight drafts — a real privacy leak we caught when
-        # vol2 (a brand-new volunteer) received user 5's draft rows
-        # in their list payload. Staff (admin / advocate) see the
-        # full queue so the review workflow is unblocked.
         user = self.request.user
-        if user.is_staff or user.groups.filter(name='Advocate').exists():
-            return qs
-        return qs.filter(
-            Q(created_by=user)
-            | Q(status=Testimonial.Status.PUBLISHED)
-        )
+        advocate = request_is_advocate(self.request)
+        published = Q(status=Testimonial.Status.PUBLISHED)
+        if not request_is_team(self.request):
+            # The family said no to publication after this was published.
+            published &= ~Q(person__consent_public_publication='no')
+            published &= ~Q(report__person__consent_public_publication='no')
+        own = Q(created_by=user) if user.is_authenticated else Q(pk__in=[])
+
+        wanted = self.request.query_params.get('status')
+        if self.action != 'list' or wanted not in Testimonial.Status.values:
+            return qs if advocate else qs.filter(own | published)
+        if wanted == Testimonial.Status.PUBLISHED:
+            return qs.filter(published)
+        if wanted == Testimonial.Status.DRAFT or not advocate:
+            # "My drafts" are one's own, for advocates too.
+            qs = qs.filter(own)
+        return qs.filter(status=wanted)
 
     def get_serializer_class(self):
         user = self.request.user
@@ -233,23 +161,8 @@ class TestimonialViewSet(viewsets.ModelViewSet):
             return TestimonialInternalSerializer
         return TestimonialPublicSerializer
 
-    # -- Audit helpers (mirror PersonViewSet) ----------------------------
-
-    def _client_ip(self) -> str | None:
-        xff = self.request.META.get('HTTP_X_FORWARDED_FOR')
-        if xff:
-            return xff.split(',')[0].strip()
-        return self.request.META.get('REMOTE_ADDR')
-
-    def _audit(self, action: str, instance: Testimonial, details: str = '') -> None:
-        AuditLog.objects.create(
-            user=self.request.user if self.request.user.is_authenticated else None,
-            action=action,
-            target_type='testimonial',
-            target_id=instance.pk,
-            details=details,
-            ip_address=self._client_ip(),
-        )
+    def is_private_row(self, instance):
+        return instance.status != Testimonial.Status.PUBLISHED
 
     # -- create / update ------------------------------------------------
 
@@ -263,7 +176,6 @@ class TestimonialViewSet(viewsets.ModelViewSet):
         self._audit(AuditLog.Action.EDITED, instance, 'updated')
 
     def perform_destroy(self, instance):
-        # Capture provenance BEFORE delete (audit row is the only trace).
         self._audit(
             AuditLog.Action.DELETED, instance,
             f'slug={instance.slug}; status={instance.status}; '
@@ -316,7 +228,7 @@ class TestimonialViewSet(viewsets.ModelViewSet):
         published_by / published_at (the publication stamp) in the
         same transition so the audit trail records both.
         """
-        notes = (request.data.get('review_notes') or '').strip()
+        notes = self._review_notes()
         return self._transition(
             request, pk,
             from_states=[Testimonial.Status.UNDER_REVIEW],
@@ -337,7 +249,7 @@ class TestimonialViewSet(viewsets.ModelViewSet):
     )
     def reject(self, request, pk=None):
         """under_review → rejected. Notes required (reason)."""
-        notes = (request.data.get('review_notes') or '').strip()
+        notes = self._review_notes()
         if not notes:
             raise ValidationError({
                 'review_notes': 'A reason is required when rejecting.',
@@ -365,6 +277,12 @@ class TestimonialViewSet(viewsets.ModelViewSet):
             extra_fields={'archived_at': timezone.now()},
         )
 
+    def _review_notes(self):
+        notes = self.request.data.get('review_notes') or ''
+        if not isinstance(notes, str):
+            raise ValidationError({'review_notes': 'Not a valid string.'})
+        return notes.strip()
+
     def _transition(self, request, pk, *, from_states, to_state,
                     action_name, extra_fields=None):
         """Shared transition runner — enforces state machine + audit row.
@@ -378,20 +296,8 @@ class TestimonialViewSet(viewsets.ModelViewSet):
         `/approve/` calls cannot both pass the `from_states` guard.
         """
         with transaction.atomic():
-            # Lock the row for the duration of the transition. SQLite
-            # (the test default) ignores select_for_update; on Postgres
-            # (prod) it acquires a row-level lock and serializes
-            # concurrent transitions on the same id.
-            try:
-                instance = Testimonial.objects.select_for_update().get(
-                    pk=self.get_object().pk,
-                )
-            except Exception:
-                # Fall back to the unlocked row if the DB doesn't
-                # support select_for_update (sqlite for tests). The
-                # transaction.atomic() still gives us rollback
-                # semantics for the audit + state save below.
-                instance = self.get_object()
+            self.lock_row()
+            instance = self.get_object()
             if instance.status not in from_states:
                 raise ValidationError({
                     'status': f'Cannot {action_name} from '
@@ -407,12 +313,8 @@ class TestimonialViewSet(viewsets.ModelViewSet):
             # volunteer). Approve/reject/archive keep their own
             # reviewer-only gate and do not enforce authorship here.
             if action_name == 'submit':
-                user = request.user
-                is_staff_or_advocate = (
-                    user.is_staff
-                    or user.groups.filter(name='Advocate').exists()
-                )
-                if not is_staff_or_advocate and instance.created_by_id != user.id:
+                if (not request_is_advocate(request)
+                        and instance.created_by_id != request.user.id):
                     raise PermissionDenied(
                         'You can only submit drafts you authored.'
                     )
@@ -503,7 +405,7 @@ class TestimonialTagViewSet(viewsets.ModelViewSet):
     """Lookup-table CRUD for testimonial tags.
 
     Read-open to anyone (tags are public taxonomy); writes require
-    Advocate or staff (mass-assignment guard per SYSTEM_RULES §5 —
+    Advocate or staff (mass-assignment guard —
     `is_published`-style gates don't apply here but the principle of
     \"server controls metadata\" does, and creating a tag shouldn't be
     free for any random authenticated user).

@@ -33,3 +33,6 @@ SYSTEM_RULES.md
 backend/cases/management/commands/seed_demo.py
 
 .env
+
+# Rollback copies made by scripts/deploy.sh
+.deploy/

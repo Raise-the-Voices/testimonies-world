@@ -17,32 +17,33 @@ Why a separate viewset and not @action on PersonViewSet?
 
 Role scoping (matches the existing repo convention):
   staff     — sees all activity, all casework, full summary
-  advocate  — sees all casework (CaseworkRecordViewSet.get_queryset
-              returns all rows for authenticated users per
-              casework/views.py:34), their own activity plus
+  advocate  — sees all casework, their own activity plus
               casework-tagged activity for context
   volunteer — sees only their own activity and their own casework
+  no role   — reported as `volunteer`, sees public cases and no casework
 """
-from django.db.models import Count, Max, Q
+from django.db.models import Count, Q
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import permissions, serializers, viewsets
 from rest_framework.response import Response
 
-from .models import AuditLog, CaseCategory, Person
+from .attention import STALE_AFTER_DAYS, stale_cases
+from .audit import add_target_labels
+from .models import AuditLog
+from .publication import Publication
+from .roles import is_advocate, is_team
 from .serializers import PersonListSerializer
-from .visibility import media_prefetch, reports_prefetch, visible_reports
+from .visibility import (
+    can_view_private, reports_prefetch, visible_persons, visible_reports,
+)
 from casework.models import CaseworkRecord, Notification
 
 
 def _scope_for(user) -> str:
-    """Coarse role label — kept as a string so the frontend can branch
-    on it without re-implementing the role logic. Mirrors the helpers in
-    frontend/src/lib/session.ts."""
+    """Role label for the frontend."""
     if user.is_staff:
         return 'staff'
-    if user.groups.filter(name='Advocate').exists():
-        return 'advocate'
-    return 'volunteer'
+    return 'advocate' if is_advocate(user) else 'volunteer'
 
 
 def _by_status_counts(qs):
@@ -63,7 +64,7 @@ def _activity_qs(user):
     volunteers see only their own activity."""
     if user.is_staff:
         return AuditLog.objects.all()
-    if user.groups.filter(name='Advocate').exists():
+    if is_advocate(user):
         return AuditLog.objects.filter(
             Q(user=user) | Q(target_type='casework')
         )
@@ -71,15 +72,12 @@ def _activity_qs(user):
 
 
 def _casework_qs(user):
-    """CaseworkRecord rows visible to this user. The repo convention
-    (casework/views.py:34) is that CaseworkRecordViewSet returns all
-    rows to any authenticated user; the dashboard matches that for
-    staff and advocate, but scopes to performed_by=user for
-    volunteers so the "my open casework" tile is meaningful rather
-    than an aggregate count of work they aren't doing."""
-    if user.is_staff or user.groups.filter(name='Advocate').exists():
+    """All casework for advocates and staff, a volunteer's own otherwise."""
+    if is_advocate(user):
         return CaseworkRecord.objects.all()
-    return CaseworkRecord.objects.filter(performed_by=user)
+    if is_team(user):
+        return CaseworkRecord.objects.filter(performed_by=user)
+    return CaseworkRecord.objects.none()
 
 
 class DashboardViewSet(viewsets.GenericViewSet):
@@ -114,7 +112,7 @@ class DashboardViewSet(viewsets.GenericViewSet):
                             name='DashboardSummary',
                             fields={
                                 'open_cases': serializers.IntegerField(
-                                    help_text='Published persons count.'
+                                    help_text='All cases this user may see.'
                                 ),
                                 'my_open_casework': serializers.IntegerField(
                                     help_text=(
@@ -126,10 +124,9 @@ class DashboardViewSet(viewsets.GenericViewSet):
                                 'unread_notifications': serializers.IntegerField(),
                                 'stale_cases': serializers.IntegerField(
                                     help_text=(
-                                        'Watchdog count: persons needing '
-                                        'attention, capped at 50 by the '
-                                        'underlying /api/persons/watchdog/ '
-                                        'action.'
+                                        'Open public cases without a report in '
+                                        f'the last {STALE_AFTER_DAYS} days, or '
+                                        'without any report.'
                                     ),
                                 ),
                             },
@@ -189,6 +186,8 @@ class DashboardViewSet(viewsets.GenericViewSet):
                                 'action': serializers.CharField(),
                                 'target_type': serializers.CharField(),
                                 'target_id': serializers.IntegerField(),
+                                'target_label': serializers.CharField(
+                                    help_text='Name of the person, or empty.'),
                                 'details': serializers.CharField(),
                                 'ip_address': serializers.CharField(
                                     allow_null=True,
@@ -215,12 +214,9 @@ class DashboardViewSet(viewsets.GenericViewSet):
         user = request.user
 
         # Summary tiles ------------------------------------------------------------
-        # "Total cases" tile mirrors the Cases page header count, which
-        # for an authenticated user includes drafts (no is_published
-        # filter applied to the authenticated queryset in
-        # PersonViewSet.get_queryset, cases/views.py:319).
-        open_cases = Person.objects.count()
-        published_qs = Person.objects.filter(is_published=True)
+        # The same count as the header of the Cases page.
+        open_cases = visible_persons(request).count()
+        published_qs = visible_persons(request).filter(is_published=True)
 
         my_open_casework = _casework_qs(user).filter(
             status__in=[CaseworkRecord.Status.OPEN, CaseworkRecord.Status.IN_PROGRESS],
@@ -228,34 +224,12 @@ class DashboardViewSet(viewsets.GenericViewSet):
 
         unread_notifications = Notification.objects.filter(
             recipient=user, is_read=False,
-        ).count()
-
-        # "Stale cases" = published persons currently needing attention
-        # (i.e., NOT released and NOT deceased — the same exclusion the
-        # /api/persons/watchdog/ action uses, cases/views.py:230). The
-        # watchdog action slices the *list* to 50; we want the *count*
-        # of the full backlog so the dashboard tile reflects reality.
-        stale_cases = (
-            Person.objects.filter(is_published=True)
-            .exclude(current_status__in=['released', 'deceased'])
-            .count()
-        )
+        ).exclude(digest_key=Notification.EMAIL_ONLY).count()
 
         # Recent items -------------------------------------------------------------
-        # `recent_persons`: last 5 published persons the user can see.
-        # Anyone authenticated can read published persons, so no role
-        # scoping needed. `profile_image` is an ImageField on the same
-        # row, not a relation — no select_needed, but the rest of
-        # PersonListSerializer walks `created_by` (FK), `categories`
-        # (M2M) and `media_files` (reverse FK via get_profile_image_url).
-        # Prefetch all three so the 5-row render is one batched
-        # query per relation instead of 5 × 3 = 15 follow-up queries.
         recent_persons_qs = (
-            Person.objects
-            .filter(is_published=True)
-            .select_related('created_by')
-            .prefetch_related(
-                'categories', media_prefetch(request), reports_prefetch(request))
+            published_qs
+            .prefetch_related('categories', reports_prefetch(request))
             .order_by('-updated_at')[:5]
         )
         recent_persons_data = PersonListSerializer(
@@ -266,24 +240,20 @@ class DashboardViewSet(viewsets.GenericViewSet):
         # files). We deliberately avoid the full ReportSerializer to
         # keep the dashboard payload small — the user clicks through to
         # the person detail page to see the full report.
-        recent_reports = list(
-            visible_reports(request).select_related('person', 'created_by')
-            .order_by('-created_at')[:5]
-            .values(
-                'id', 'person_id', 'person__name',
-                'date_start', 'source_type', 'is_private',
-            )
-        )
         recent_reports_data = [
             {
-                'id': r['id'],
-                'person': r['person_id'],
-                'person_name': r['person__name'],
-                'date_start': r['date_start'],
-                'source_type': r['source_type'],
-                'is_private': r['is_private'],
+                'id': report.pk,
+                'person': report.person_id,
+                'person_name': (
+                    report.person.name if can_view_private(request)
+                    else Publication(report.person).display_name
+                ),
+                'date_start': report.date_start,
+                'source_type': report.source_type,
+                'is_private': report.is_private,
             }
-            for r in recent_reports
+            for report in visible_reports(request).select_related('person')
+            .order_by('-created_at')[:5]
         ]
 
         # `recent_casework`: scoped to the user by the helper above.
@@ -316,33 +286,22 @@ class DashboardViewSet(viewsets.GenericViewSet):
         ]
 
         # `activity`: last 10 AuditLog rows scoped by role.
-        activity_data = list(
-            _activity_qs(user)
-            .select_related('user')
-            .order_by('-timestamp')[:10]
-            .values(
-                'id', 'timestamp', 'user__username',
-                'action', 'target_type', 'target_id', 'details', 'ip_address',
-            )
-        )
         activity_data = [
             {
-                'id': row['id'],
-                'timestamp': row['timestamp'],
-                'user': row['user__username'],
-                'action': row['action'],
-                'target_type': row['target_type'],
-                'target_id': row['target_id'],
-                'details': row['details'] or '',
-                'ip_address': row['ip_address'],
+                'id': row.pk,
+                'timestamp': row.timestamp,
+                'user': row.user.username if row.user else None,
+                'action': row.action,
+                'target_type': row.target_type,
+                'target_id': row.target_id,
+                'target_label': row.target_label,
+                'details': row.details,
+                'ip_address': row.ip_address,
             }
-            for row in activity_data
+            for row in add_target_labels(
+                request,
+                _activity_qs(user).select_related('user').order_by('-timestamp')[:10])
         ]
-
-        # Category counts — also from /api/persons/statistics/, for the
-        # status-breakdown widget and any future category breakdown.
-        # Cheap because CaseCategory has a small row count.
-        # (Kept as a hook for v2; not in the response shape yet.)
 
         return Response({
             'scope': _scope_for(user),
@@ -350,7 +309,7 @@ class DashboardViewSet(viewsets.GenericViewSet):
                 'open_cases': open_cases,
                 'my_open_casework': my_open_casework,
                 'unread_notifications': unread_notifications,
-                'stale_cases': stale_cases,
+                'stale_cases': stale_cases().count(),
             },
             'recent_persons': recent_persons_data,
             'recent_reports': recent_reports_data,

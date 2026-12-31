@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { user, isAdvocate } from '$lib/session';
 	import Icon from '$lib/Icon.svelte';
-import Skeleton from '$lib/Skeleton.svelte';
+	import Skeleton from '$lib/Skeleton.svelte';
 	import { drop } from '$lib/motion';
 	import {
 		getUnreadCount,
@@ -18,6 +18,8 @@ import Skeleton from '$lib/Skeleton.svelte';
 	let items = $state<Notification[]>([]);
 	let open = $state(false);
 	let loading = $state(false);
+	let failed = $state(false);
+	let buttonRef = $state<HTMLButtonElement | null>(null);
 	let panelRef = $state<HTMLElement | null>(null);
 
 	async function refresh() {
@@ -26,24 +28,15 @@ import Skeleton from '$lib/Skeleton.svelte';
 			items = [];
 			return;
 		}
+		// The bell keeps what it had when a request fails, and says so.
 		try {
-			const c = await getUnreadCount();
-			unread = c.count;
+			const [count, page] = await Promise.all([getUnreadCount(), getNotifications({})]);
+			unread = count.count;
+			items = Array.isArray(page) ? (page as Notification[]) : (page.results ?? []);
+			failed = false;
 		} catch (e) {
-			// D.4 partial — silent failure here means the bell
-			// shows the wrong unread count, but a 5xx is not a
-			// user-blocking problem. Log so silent failures show
-			// up in dev tools; the API will retry on the next
-			// poll.
-			console.error('Bell: getUnreadCount failed', e);
-			unread = 0;
-		}
-		try {
-			const r = await getNotifications({});
-			items = Array.isArray(r) ? (r as Notification[]) : (r.results ?? []);
-		} catch (e) {
-			console.error('Bell: getNotifications failed', e);
-			items = [];
+			console.error('Bell: loading notifications failed', e);
+			failed = true;
 		}
 	}
 
@@ -68,35 +61,30 @@ import Skeleton from '$lib/Skeleton.svelte';
 		return () => document.removeEventListener('mousedown', onDocClick);
 	});
 
+	function onKeydown(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || !open) return;
+		open = false;
+		buttonRef?.focus();
+	}
+
 	async function toggle() {
 		open = !open;
-		if (open && unread > 0) {
-			// Refresh so the latest items appear at the top.
-			loading = true;
-			await refresh();
-			loading = false;
-		}
+		if (!open) return;
+		loading = items.length === 0;
+		await refresh();
+		loading = false;
 	}
 
 	async function onItemClick(n: Notification) {
-		if (!n.is_read) {
-			try {
-				await markOneRead(n.id);
-				n.is_read = true;
-				unread = Math.max(0, unread - 1);
-			} catch (e) {
-				// Optimistic update is intentional, but a real
-				// 5xx should be visible. Revert the optimistic
-				// state so the bell doesn't lie about the unread
-				// count.
-				console.error('Bell: markOneRead failed', e);
-				n.is_read = false;
-				unread = unread + 1;
-			}
-		}
 		open = false;
-		if (n.casework) {
-			goto(`${base}/casework/?id=${n.casework}`);
+		if (n.casework) void goto(`${base}/casework/new?id=${n.casework}`);
+		if (n.is_read) return;
+		try {
+			await markOneRead(n.id);
+			items = items.map((item) => (item.id === n.id ? { ...item, is_read: true } : item));
+			unread = Math.max(0, unread - 1);
+		} catch (e) {
+			console.error('Bell: markOneRead failed', e);
 		}
 	}
 
@@ -142,11 +130,14 @@ import Skeleton from '$lib/Skeleton.svelte';
 	}
 </script>
 
+<svelte:window onkeydown={onKeydown} />
+
 {#if isAdvocate($user)}
 	<div class="bell-wrap" bind:this={panelRef}>
 		<button
 			type="button"
 			class="bell-btn"
+			bind:this={buttonRef}
 			aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
 			aria-expanded={open}
 			onclick={toggle}
@@ -173,6 +164,11 @@ import Skeleton from '$lib/Skeleton.svelte';
 							<Skeleton variant="rect" width="100%" height="3.2rem" />
 							<Skeleton variant="rect" width="100%" height="3.2rem" />
 						</div>
+					{:else if failed}
+						<p class="bell-empty" role="alert">
+							Could not load your notifications.
+							<button type="button" class="bell-link" onclick={refresh}>Try again</button>
+						</p>
 					{:else if items.length === 0}
 						<p class="bell-empty">No notifications yet.</p>
 					{:else}
@@ -344,6 +340,16 @@ import Skeleton from '$lib/Skeleton.svelte';
 		color: var(--color-primary);
 	}
 
+	/* On a phone the panel hangs from the header, not from the button. */
+	@media (max-width: 767px) {
+		.bell-wrap {
+			position: static;
+		}
+		.bell-panel {
+			top: 100%;
+			right: 1rem;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.bell-btn {
 			transition: none;

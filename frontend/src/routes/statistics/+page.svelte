@@ -22,7 +22,7 @@
 	const medicalLabels: Record<string, string> = {
 		unknown: 'Unknown',
 		healthy: 'Healthy',
-		health_concerns: 'Health Concerns',
+		health_concerns: 'Health concerns',
 		critical: 'Critical',
 		deceased: 'Deceased',
 	};
@@ -98,7 +98,6 @@
 	<meta name="description" content="Platform-wide statistics — total cases, country distribution, status breakdown. A snapshot of the work." />
 	<meta property="og:description" content="Platform-wide statistics — total cases, country distribution, status breakdown. A snapshot of the work." />
 	<meta property="og:type" content="website" />
-	<meta name="twitter:description" content="Platform-wide statistics — total cases, country distribution, status breakdown. A snapshot of the work." />
 </svelte:head>
 
 <div class="statistics-page">
@@ -119,18 +118,13 @@
 			</div>
 		{:else if stats}
 			<div class="total-badge">
-				<!-- The count-up writes into .total-number-digits. The static
-				     fallback carries the number for readers without scripting;
-				     .sr-only carries it for screen readers, so the value is
-				     announced once either way. -->
 				<span class="total-number">
 					<span
 						class="total-number-digits"
 						aria-hidden="true"
 						style="min-width: {String(stats.total).length}ch"
 						use:countUp={{ value: stats.total, when: 'visible' }}
-					></span>
-					<span class="total-number-fallback" aria-hidden="true">{stats.total}</span>
+					>{stats.total}</span>
 					<span class="sr-only">{stats.total} total cases</span>
 				</span>
 				<span class="total-label" aria-hidden="true">Total cases</span>
@@ -149,7 +143,7 @@
 		<ErrorState error={error} title="Could not load statistics" onRetry={loadStats} />
 	{:else if stats}
 		<div class="stats-grid">
-			<StatisticsCard variant="section" title="By Status" meta="{sortedByStatus.length} categories" revealIndex={0}>
+			<StatisticsCard variant="section" title="By Status" meta="{sortedByStatus.length} statuses" revealIndex={0}>
 				{#if sortedByStatus.length > 0}
 					<ul class="stat-list">
 						{#each sortedByStatus as [key, count] (key)}
@@ -165,7 +159,7 @@
 				{#if countries.length > 0}
 					<ul class="stat-list">
 						{#each countries as [country, count] (country)}
-							<StatRow label={country} {count} {total} />
+							<StatRow label={country || 'Not given'} {count} {total} />
 						{/each}
 					</ul>
 				{:else}
@@ -227,16 +221,9 @@
 		color: var(--color-primary);
 		font-variant-numeric: tabular-nums;
 	}
+	/* As wide as the final number, so counting moves nothing. */
 	.total-number-digits {
-		display: none;
-	}
-	@media (scripting: enabled) {
-		.total-number-fallback {
-			display: none;
-		}
-		.total-number-digits {
-			display: inline-block;
-		}
+		display: inline-block;
 	}
 	.total-label {
 		color: var(--color-text-muted);

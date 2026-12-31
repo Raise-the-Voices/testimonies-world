@@ -1,544 +1,226 @@
+<!-- Add a casework record, or edit one with `?id=`. -->
 <script lang="ts">
 	import { base } from '$app/paths';
-	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
-	import { user, isAdvocate, loadSession } from '$lib/session';
-	import {
-		createCasework,
-		getCaseworkRecord,
-		updateCasework,
-		ApiError,
-	} from '$lib/api';
-	import { classifyFormError, reportFormError, type FormErrorKind } from '$lib/formError';
-	import { focusFirstFormError } from '$lib/formFocus';
-	import Skeleton from '$lib/Skeleton.svelte';
+	import { page } from '$app/state';
+	import { createCasework, getCasework, getCaseworkRecord, updateCasework } from '$lib/api';
+	import { createOnce } from '$lib/createOnce';
+	import ErrorCard from '$lib/ErrorCard.svelte';
+	import { describeFailure, invalidForm, type FormFailure } from '$lib/formError';
+	import FormErrorBanner from '$lib/FormErrorBanner.svelte';
+	import FormField from '$lib/FormField.svelte';
+	import { focusFirstInvalid } from '$lib/formFocus';
+	import Icon from '$lib/Icon.svelte';
+	import { caseworkActionLabels, caseworkStatusLabels } from '$lib/labels';
+	import LoginRequired from '$lib/LoginRequired.svelte';
 	import PersonMultiPicker from '$lib/PersonMultiPicker.svelte';
+	import { rememberName } from '$lib/personNames.svelte';
+	import { isAdvocate, user } from '$lib/session';
+	import Skeleton from '$lib/Skeleton.svelte';
+	import { showToast } from '$lib/toast';
+	import type { CaseworkActionType, CaseworkRecord, CaseworkStatus } from '$lib/types';
+	import { warnBeforeLeaving } from '$lib/unsavedChanges';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	// SSR-hydrated auth (see +layout.svelte for the full rationale).
-	let currentUser = $derived(data.user ?? $user);
-	let saving = $state(false);
-	let refreshing = $state(false);
-	let loading = $state(true);
-	let loadError = $state('');
-	let formError = $state('');
-	let formErrorKind = $state<FormErrorKind>('generic');
-	let errors = $state<Record<string, string>>({});
-	let selectedPersons: number[] = $state([]);
+	let allowed = $derived(isAdvocate(data.user ?? $user));
+	let recordId = $derived(Number(page.url.searchParams.get('id')) || null);
+	let title = $derived(recordId === null ? 'New casework record' : 'Edit casework record');
 
-	// Edit mode: when ?id=X is present, we load and PATCH instead of POST.
-	// Reactive so Back/Forward between ?id=5 and ?id=7 re-hydrates the form.
-	let recordId: number | null = $derived.by(() => {
-		const raw = $page.url.searchParams.get('id');
-		if (!raw) return null;
-		const n = Number(raw);
-		return Number.isFinite(n) && n > 0 ? n : null;
-	});
-	const isEdit = $derived(recordId !== null);
+	const MAX = 5000;
+	const FIELDS = ['action_type', 'date', 'status', 'description', 'next_steps', 'notes', 'persons'];
 
-	let actionType = $state('outreach');
-	let description = $state('');
-	let date = $state(new Date().toISOString().split('T')[0]);
-	let status = $state('open');
-	let nextSteps = $state('');
-	let notes = $state('');
-
-	const MAX_FIELD = 5000;
-
-	const actionLabels: Record<string, string> = {
-		outreach: 'Outreach',
-		legal_filing: 'Legal Filing',
-		media: 'Media',
-		advocacy: 'Advocacy',
-		investigation: 'Investigation',
-		other: 'Other',
+	/** Today where the person is, not in UTC. */
+	const today = () => {
+		const now = new Date();
+		return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 	};
+	const empty = () => ({
+		action_type: 'outreach' as CaseworkActionType,
+		date: today(),
+		status: 'open' as CaseworkStatus,
+		description: '',
+		next_steps: '',
+		notes: '',
+		persons: [] as number[],
+	});
+	let form = $state(empty());
+	let loaded = $state(JSON.stringify(empty()));
 
-	const validActions = new Set(Object.keys(actionLabels));
-	const validStatuses = new Set(['open', 'in_progress', 'done']);
+	let stage = $state<'loading' | 'failed' | 'ready'>('loading');
+	let loadError = $state('');
+	let saving = $state(false);
+	let failure = $state<FormFailure | null>(null);
+	let errors = $derived(failure?.fieldErrors ?? {});
+	let formEl: HTMLFormElement | null = $state(null);
 
-	// Refetch-guard token: Back/Forward between ?id=5 and ?id=7 must not
-	// let a slow response for 5 clobber the form populated for 7.
-	let loadToken = 0;
+	warnBeforeLeaving(() => stage === 'ready' && JSON.stringify(form) !== loaded);
 
-	async function load() {
-		const token = ++loadToken;
-		loadError = '';
-		if (recordId === null) {
-			// edit → create: clear stale fields.
-			actionType = 'outreach';
-			description = '';
-			date = new Date().toISOString().split('T')[0];
-			status = 'open';
-			nextSteps = '';
-			notes = '';
-			selectedPersons = [];
-			loading = false;
-			return;
-		}
-		loading = true;
-		try {
-			const r = await getCaseworkRecord(recordId);
-			if (token !== loadToken) return;
-			actionType = r.action_type;
-			description = r.description;
-			date = r.date;
-			status = r.status;
-			nextSteps = r.next_steps ?? '';
-			notes = r.notes ?? '';
-			selectedPersons = Array.isArray(r.persons) ? r.persons.slice() : [];
-		} catch (e: unknown) {
-			if (token !== loadToken) return;
-			if (e instanceof ApiError && e.status === 404) {
-				loadError = 'That record no longer exists.';
-			} else if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-				loadError = "You don't have permission to edit this record.";
-			} else {
-				loadError = e instanceof Error ? e.message : "Couldn't load this record.";
+	// Back and Forward between two records must not show the slower answer.
+	let token = 0;
+	async function load(id: number | null) {
+		const mine = ++token;
+		failure = null;
+		let values = empty();
+		if (id !== null) {
+			stage = 'loading';
+			try {
+				const r = await getCaseworkRecord(id);
+				r.person_names?.forEach(rememberName);
+				values = {
+					action_type: r.action_type,
+					date: r.date,
+					status: r.status,
+					description: r.description,
+					next_steps: r.next_steps ?? '',
+					notes: r.notes ?? '',
+					persons: r.persons ?? [],
+				};
+			} catch (e) {
+				const { message } = await describeFailure(e, 'load');
+				if (mine !== token) return;
+				loadError = message;
+				stage = 'failed';
+				return;
 			}
-		} finally {
-			if (token === loadToken) loading = false;
+			if (mine !== token) return;
 		}
+		form = values;
+		loaded = JSON.stringify(values);
+		stage = 'ready';
 	}
-
-	// Re-fetch whenever the route or its ?id= param changes. $effect
-	// dedupes unchanged deps, so first-mount + reactive on subsequent nav.
 	$effect(() => {
-		void recordId;
-		void load();
+		if (allowed) void load(recordId);
 	});
 
-	/** Remove a field's error — fires on every input so users see instant feedback when they fix it. */
-	function clearError(field: string) {
-		if (errors[field]) {
-			const next = { ...errors };
-			delete next[field];
-			errors = next;
-		}
-		// Also clear the top-level banner once the user is editing again.
-		if (formError) formError = '';
-	}
+	const once = createOnce<Record<string, unknown>, CaseworkRecord>(
+		createCasework,
+		async (body) => {
+			const answer = await getCasework({ ordering: '-created_at' });
+			const rows = Array.isArray(answer) ? answer : answer.results;
+			return rows.find((row) => row.description === body.description && row.date === body.date);
+		},
+		(row, body) => updateCasework(row.id, body),
+	);
 
-	/** Map server error field names → our form's field ids (DRF uses snake_case). */
-	function mapServerField(name: string): string {
-		if (name === 'action_type' || name === 'date' || name === 'status' ||
-			name === 'description' || name === 'next_steps' || name === 'notes' ||
-			name === 'persons') {
-			return name;
-		}
-		return name; // unknown fields stay as-is — they surface at top
-	}
-
-	/** Run client-side validation. Returns a map of field → message; empty if all good. */
-	function validate(): Record<string, string> {
-		const e: Record<string, string> = {};
-		if (!actionType) e.action_type = 'Pick the type of action.';
-		else if (!validActions.has(actionType))
-			e.action_type = 'That action type isn’t recognized.';
-
-		if (!date) e.date = 'Pick a date for this action.';
-		else {
-			const d = new Date(date);
-			if (Number.isNaN(d.getTime())) e.date = 'That doesn’t look like a valid date.';
-		}
-
-		if (!status) e.status = 'Pick a status.';
-		else if (!validStatuses.has(status)) e.status = 'That status isn’t recognized.';
-
-		const descTrim = description.trim();
-		if (!descTrim) e.description = 'Tell us what happened — even one sentence helps.';
-		else if (descTrim.length > MAX_FIELD)
-			e.description = `Trim this down — please keep it under ${MAX_FIELD.toLocaleString()} characters.`;
-
-		if (nextSteps.length > MAX_FIELD)
-			e.next_steps = `Trim this down — please keep it under ${MAX_FIELD.toLocaleString()} characters.`;
-		if (notes.length > MAX_FIELD)
-			e.notes = `Trim this down — please keep it under ${MAX_FIELD.toLocaleString()} characters.`;
-
-		return e;
-	}
-
-	function focusFirstError(errs: Record<string, string>) {
-		focusFirstFormError(errs, {
-			order: ['action_type', 'date', 'status', 'description', 'next_steps', 'notes'],
-		});
-	}
-
-	async function refreshSession() {
-		refreshing = true;
-		try {
-			await loadSession();
-		} finally {
-			refreshing = false;
-		}
-	}
-
-	async function handleSubmit() {
-		errors = {};
-		formError = '';
-
-		const v = validate();
-		if (Object.keys(v).length > 0) {
-			errors = v;
-			focusFirstError(v);
+	async function save() {
+		if (saving) return;
+		const problems: Record<string, string> = {};
+		if (!form.date) problems.date = 'Choose the day of this action.';
+		if (!form.description.trim()) problems.description = 'Describe what was done. One sentence is enough.';
+		for (const key of ['description', 'next_steps', 'notes'] as const)
+			if (form[key].length > MAX) problems[key] = `Shorten this to ${MAX.toLocaleString('en')} characters.`;
+		if (Object.keys(problems).length > 0) {
+			failure = invalidForm(problems);
+			await focusFirstInvalid(formEl ?? undefined);
 			return;
 		}
-
 		saving = true;
+		failure = null;
 		try {
-			const payload = {
-				action_type: actionType,
-				description: description.trim(),
-				date,
-				status,
-				next_steps: nextSteps.trim(),
-				notes: notes.trim(),
-				persons: selectedPersons,
+			const body = {
+				...$state.snapshot(form),
+				description: form.description.trim(),
+				next_steps: form.next_steps.trim(),
+				notes: form.notes.trim(),
 			};
-			if (recordId !== null) {
-				await updateCasework(recordId, payload);
-				// replaceState: true so Back from the list doesn't return to
-				// a stale form with the record we just saved.
-				await goto(`${base}/casework?saved=1`, { replaceState: true });
-			} else {
-				await createCasework(payload);
-				await goto(`${base}/casework?saved=1`, { replaceState: true });
-			}
-		} catch (e: unknown) {
-			// Centralized classification — see $lib/formError for the full
-			// validation / auth / network / server / generic contract.
-			const shape = classifyFormError(e);
-			formErrorKind = shape.kind;
-			formError = shape.message;
-
-			if (shape.kind === 'validation' && shape.fieldErrors) {
-				// Map server snake_case keys → the form's element ids
-				// (kept here, not in the utility, because the mapping is
-				// form-specific — different forms use different ids).
-				const mapped: Record<string, string> = {};
-				for (const [k, msg] of Object.entries(shape.fieldErrors)) {
-					mapped[mapServerField(k)] = msg;
-				}
-				errors = mapped;
-				focusFirstError(mapped);
-			} else {
-				// Non-validation failures clear any stale field-level
-				// errors so a red border doesn't linger from a prior
-				// submit attempt that the user has since fixed.
-				errors = {};
-			}
-
-			// Transient toast for non-validation failures. The helper
-			// no-ops on `kind === 'validation'`, so we don't double-
-			// report field problems with a banner + toast.
-			reportFormError(e);
+			if (recordId === null) await once.create(body);
+			else await updateCasework(recordId, body);
+			loaded = JSON.stringify(form);
+			showToast('The record is saved.', { variant: 'success' });
+			await goto(`${base}/casework`, { replaceState: true });
+		} catch (e) {
+			failure = await describeFailure(e);
+			await focusFirstInvalid(formEl ?? undefined);
 		} finally {
-			// Reset regardless of success/failure so the submit button
-			// never gets stuck disabled.
 			saving = false;
 		}
 	}
-
-	// Live counts for character counters
-	const descCount = $derived(description.length);
-	const nextCount = $derived(nextSteps.length);
-	const notesCount = $derived(notes.length);
 </script>
 
 <svelte:head>
-	<title>{isEdit ? 'Edit' : 'New'} Casework Record — Testimonies.world</title>
-	<meta name="description" content="Log a new advocacy action — call, filing, meeting — so the next advocate can pick up where you left off." />
-	<meta property="og:description" content="Log a new advocacy action — call, filing, meeting — so the next advocate can pick up where you left off." />
-	<meta property="og:type" content="website" />
-	<meta name="twitter:description" content="Log a new advocacy action — call, filing, meeting — so the next advocate can pick up where you left off." />
+	<title>{title} — Testimonies.world</title>
+	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <div class="form-narrow">
-	{#if !isAdvocate(currentUser)}
-		<LoginRequired
-			message="You must be logged in as an advocate to {isEdit ? 'edit' : 'create'} casework records."
-			next="/casework"
-		/>
-	{:else if loading}
-		<header class="form-header">
-			<h1>{isEdit ? 'Edit' : 'New'} Casework Record</h1>
-			<p class="form-intro">
-				<Skeleton variant="text" width="60%" height="1rem" />
-			</p>
-		</header>
-	{:else if loadError}
-		<div class="state-card state-error" role="alert">
-			<h2 class="state-title">Couldn't load this record</h2>
-			<p class="state-body">{loadError}</p>
-			<div class="state-actions">
-				<a href="{base}/casework" class="btn btn-primary">Back to casework</a>
-			</div>
-		</div>
+	{#if !allowed}
+		<LoginRequired message="You must be logged in as an advocate to work on casework records." />
 	{:else}
 		<header class="form-header">
-			<h1>{isEdit ? 'Edit' : 'New'} Casework Record</h1>
-			<p class="form-intro">
-				{#if isEdit}
-					Update the details below. Changes are saved when you click <em>Save changes</em>.
-				{:else}
-					Log an advocacy action — outreach, a legal filing, media engagement, or anything
-					else you’ve done for a case. Only the <em>description</em> is required; link the
-					person(s) it concerns at the bottom.
-				{/if}
-			</p>
+			<a class="back-link" href="{base}/casework">← Back to casework</a>
+			<h1>{title}</h1>
 		</header>
 
-		<!-- ============== Top-level error banner (only auth / server / unknown) ============== -->
-		{#if formError}
-			<div
-				class="form-error-banner form-error-{formErrorKind}"
-				role="alert"
-				aria-live="assertive"
-			>
-				<div class="form-error-body">
-					<p class="form-error-message">{formError}</p>
-					{#if formErrorKind === 'auth'}
-						<div class="form-error-actions">
-							<button
-								type="button"
-								class="btn btn-secondary"
-								onclick={refreshSession}
-								disabled={refreshing}
-							>
-								{refreshing ? 'Refreshing…' : 'Refresh session'}
-							</button>
-							<a
-								href="{base}/accounts/google/login/?next={base}/casework/new"
-								class="btn"
-							>
-								Log in again
-							</a>
-						</div>
-					{/if}
+		{#if stage === 'loading'}
+			<div role="status" aria-label="Loading the record"><Skeleton variant="card" /></div>
+		{:else if stage === 'failed'}
+			<ErrorCard title="The record could not be opened" message={loadError} retry={() => load(recordId)} headingLevel={2} />
+		{:else}
+			<form bind:this={formEl} onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
+				<section class="form-section" aria-labelledby="sec-action">
+					<h2 id="sec-action" class="form-section-title">The action</h2>
+					<p class="form-section-desc">
+						<span class="private-mark"><Icon name="lock" size={15} /></span>
+						Only advocates and admins can read casework.
+					</p>
+					<div class="form-grid">
+						<FormField id="action_type" label="Type of action" error={errors.action_type}>
+							{#snippet children(a)}
+								<select {...a} bind:value={form.action_type}>
+									{#each Object.entries(caseworkActionLabels) as [value, label] (value)}<option {value}>{label}</option>{/each}
+								</select>
+							{/snippet}
+						</FormField>
+						<FormField id="date" label="Date" required error={errors.date}>
+							{#snippet children(a)}<input {...a} type="date" bind:value={form.date} />{/snippet}
+						</FormField>
+						<FormField id="status" label="Status" error={errors.status}>
+							{#snippet children(a)}
+								<select {...a} bind:value={form.status}>
+									{#each Object.entries(caseworkStatusLabels) as [value, label] (value)}<option {value}>{label}</option>{/each}
+								</select>
+							{/snippet}
+						</FormField>
+					</div>
+					<PersonMultiPicker
+						label="Cases this is about"
+						inputId="casework-persons"
+						value={form.persons}
+						onChange={(ids) => (form.persons = ids)}
+						error={errors.persons}
+					/>
+				</section>
+
+				<section class="form-section" aria-labelledby="sec-text">
+					<h2 id="sec-text" class="form-section-title">What happened</h2>
+					<div class="field-stack">
+						<FormField
+							id="description"
+							label="Description"
+							required
+							error={errors.description}
+							help="What was done, with whom, and the result."
+							count={{ used: form.description.length, max: MAX }}
+						>
+							{#snippet children(a)}<textarea {...a} rows="5" bind:value={form.description} dir="auto"></textarea>{/snippet}
+						</FormField>
+						<FormField id="next_steps" label="Next steps" error={errors.next_steps} count={{ used: form.next_steps.length, max: MAX }}>
+							{#snippet children(a)}<textarea {...a} rows="4" bind:value={form.next_steps} dir="auto"></textarea>{/snippet}
+						</FormField>
+						<FormField id="notes" label="Internal notes" error={errors.notes} count={{ used: form.notes.length, max: MAX }}>
+							{#snippet children(a)}<textarea {...a} rows="4" bind:value={form.notes} dir="auto"></textarea>{/snippet}
+						</FormField>
+					</div>
+				</section>
+
+				<FormErrorBanner {failure} shownFields={FIELDS} />
+				<div class="form-actions">
+					<button type="submit" class="btn" disabled={saving}>{saving ? 'Saving…' : recordId === null ? 'Add record' : 'Save changes'}</button>
+					<a href="{base}/casework" class="btn btn-secondary">Cancel</a>
 				</div>
-				<button
-					type="button"
-					class="form-error-dismiss"
-					aria-label="Dismiss error"
-					onclick={() => (formError = '')}
-				>×</button>
-			</div>
+			</form>
 		{/if}
-
-		<form onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} novalidate>
-			<!-- ============== Section 1: Action Details ============== -->
-			<section class="form-section" aria-labelledby="sec-action">
-				<h2 id="sec-action" class="form-section-title">
-					Action Details
-				</h2>
-				<p class="form-section-desc">What kind of action, when, and where it stands.</p>
-
-				<div class="form-grid">
-					<div class="field" class:has-error={errors.action_type}>
-						<label for="action_type">Action Type</label>
-						<select
-							id="action_type"
-							bind:value={actionType}
-							onchange={() => clearError('action_type')}
-							aria-invalid={errors.action_type ? 'true' : 'false'}
-							aria-describedby={errors.action_type ? 'action_type-error' : 'action_type-help'}
-						>
-							{#each Object.entries(actionLabels) as [value, label]}
-								<option {value}>{label}</option>
-							{/each}
-						</select>
-						{#if errors.action_type}
-							<p class="field-error" id="action_type-error" role="alert">{errors.action_type}</p>
-						{:else}
-							<p class="field-help" id="action_type-help">What category of advocacy was this?</p>
-						{/if}
-					</div>
-
-					<div class="field" class:has-error={errors.date}>
-						<label for="date">Date</label>
-						<input
-							id="date"
-							type="date"
-							bind:value={date}
-							oninput={() => clearError('date')}
-							aria-invalid={errors.date ? 'true' : 'false'}
-							aria-describedby={errors.date ? 'date-error' : 'date-help'}
-						/>
-						{#if errors.date}
-							<p class="field-error" id="date-error" role="alert">{errors.date}</p>
-						{:else}
-							<p class="field-help" id="date-help">When the action took place — defaults to today.</p>
-						{/if}
-					</div>
-
-					<div class="field" class:has-error={errors.status}>
-						<label for="status">Status</label>
-						<select
-							id="status"
-							bind:value={status}
-							onchange={() => clearError('status')}
-							aria-invalid={errors.status ? 'true' : 'false'}
-							aria-describedby={errors.status ? 'status-error' : 'status-help'}
-						>
-							<option value="open">Open</option>
-							<option value="in_progress">In Progress</option>
-							<option value="done">Done</option>
-						</select>
-						{#if errors.status}
-							<p class="field-error" id="status-error" role="alert">{errors.status}</p>
-						{:else}
-							<p class="field-help" id="status-help">Open while it’s still pending; done when complete.</p>
-						{/if}
-					</div>
-				</div>
-			</section>
-
-			<!-- ============== Section 2: What Happened? ============== -->
-			<section class="form-section" aria-labelledby="sec-description">
-				<h2 id="sec-description" class="form-section-title">
-					What Happened?
-				</h2>
-				<p class="form-section-desc">
-					A clear description of the action taken — what was done, with whom, and the outcome.
-				</p>
-
-				<div class="field" class:has-error={errors.description}>
-					<label for="description">
-						Description <span class="required-mark" aria-hidden="true">*</span>
-					</label>
-					<textarea
-						id="description"
-						bind:value={description}
-						oninput={() => clearError('description')}
-						required
-						aria-required="true"
-						aria-invalid={errors.description ? 'true' : 'false'}
-						aria-describedby={[
-							errors.description ? 'description-error' : 'description-help',
-							'description-counter',
-						]
-							.filter(Boolean)
-							.join(' ')}
-						rows="5"
-						placeholder="What action was taken or needs to be taken?"
-					></textarea>
-					<div class="field-meta">
-						{#if errors.description}
-							<p class="field-error" id="description-error" role="alert">{errors.description}</p>
-						{:else}
-							<p class="field-help" id="description-help">
-								Concrete details help the next advocate pick up where you left off.
-							</p>
-						{/if}
-						<p
-							id="description-counter"
-							class="field-counter"
-							class:over={descCount > MAX_FIELD}
-						>
-							{descCount.toLocaleString()} / {MAX_FIELD.toLocaleString()}
-						</p>
-					</div>
-				</div>
-			</section>
-
-			<!-- ============== Section 3: Follow-up ============== -->
-			<section class="form-section" aria-labelledby="sec-followup">
-				<h2 id="sec-followup" class="form-section-title">
-					Follow-up
-				</h2>
-				<p class="form-section-desc">What’s next, plus any private notes for fellow advocates.</p>
-
-				<div class="form-grid">
-					<div class="field" class:has-error={errors.next_steps}>
-						<label for="next_steps">Next Steps</label>
-						<textarea
-							id="next_steps"
-							bind:value={nextSteps}
-							oninput={() => clearError('next_steps')}
-							rows="4"
-							placeholder="What should happen next?"
-							aria-invalid={errors.next_steps ? 'true' : 'false'}
-							aria-describedby={errors.next_steps ? 'next_steps-error' : 'next_steps-help'}
-						></textarea>
-						<div class="field-meta">
-							{#if errors.next_steps}
-								<p class="field-error" id="next_steps-error" role="alert">{errors.next_steps}</p>
-							{:else}
-								<p class="field-help" id="next_steps-help">
-									Open tasks or follow-ups — visible to fellow advocates.
-								</p>
-							{/if}
-							<p
-								class="field-counter"
-								class:over={nextCount > MAX_FIELD}
-							>
-								{nextCount.toLocaleString()} / {MAX_FIELD.toLocaleString()}
-							</p>
-						</div>
-					</div>
-
-					<div class="field" class:has-error={errors.notes}>
-						<label for="notes">Internal Notes</label>
-						<textarea
-							id="notes"
-							bind:value={notes}
-							oninput={() => clearError('notes')}
-							rows="4"
-							placeholder="Anything sensitive only advocates should see"
-							aria-invalid={errors.notes ? 'true' : 'false'}
-							aria-describedby={errors.notes ? 'notes-error' : 'notes-help'}
-						></textarea>
-						<div class="field-meta">
-							{#if errors.notes}
-								<p class="field-error" id="notes-error" role="alert">{errors.notes}</p>
-							{:else}
-								<p class="field-help" id="notes-help">
-									Private to the casework team — never shown publicly.
-								</p>
-							{/if}
-							<p
-								class="field-counter"
-								class:over={notesCount > MAX_FIELD}
-							>
-								{notesCount.toLocaleString()} / {MAX_FIELD.toLocaleString()}
-							</p>
-						</div>
-					</div>
-				</div>
-			</section>
-
-			<!-- ============== Section 4: Linked Persons ============== -->
-			<section class="form-section" aria-labelledby="sec-persons">
-				<h2 id="sec-persons" class="form-section-title">
-					Linked Persons
-				</h2>
-				<p class="form-section-desc">
-					Select the case file(s) this action relates to. Skip if not yet linked to a person.
-				</p>
-
-				<PersonMultiPicker
-					value={selectedPersons}
-					onChange={(ids) => (selectedPersons = ids)}
-					inputId="casework-persons"
-					label="Linked Persons"
-				/>
-			</section>
-
-			<!-- Submit -->
-			<div class="form-actions">
-				<a href="{base}/casework" class="btn btn-secondary">Cancel</a>
-				<button type="submit" class="btn" disabled={saving}>
-					{#if saving}
-						<span class="spinner" aria-hidden="true"></span>
-						Saving…
-					{:else}
-						{isEdit ? 'Save changes' : 'Create Record'}
-					{/if}
-				</button>
-			</div>
-		</form>
 	{/if}
 </div>

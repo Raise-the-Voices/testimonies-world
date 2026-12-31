@@ -1,37 +1,7 @@
 <!--
-  MediaImage — image renderer with a robust external-host fallback.
-
-  Two distinct ways a `<img src={...}>` for an external Media URL
-  produces a broken icon on the page:
-
-    1. The host hotlink-protects or returns non-image content. The
-       notable one for this project is x.com (formerly Twitter): most
-       of the imported `Media.url` values are status-page URLs
-       (https://x.com/i/status/<id>) that return HTML, not an image
-       binary. Even the photo-path URLs (https://x.com/<user>/status/
-       <id>/photo/1) require a Referer header Twitter only sends to
-       its own origin, and our Referrer-Policy: same-origin header
-       (set globally by Django's SecurityMiddleware) intentionally
-       strips it. The browser gets HTML back and the <img> tag can't
-       render it.
-
-    2. The URL is a valid image but the network/CORS request fails
-       (deleted tweet, expired CDN URL, etc.). The browser fires
-       `onerror` on the <img>.
-
-  Instead of waiting for `onerror` and only catching (2), this
-  component inspects the URL at render time and short-circuits the
-  request entirely for hosts in HOSTILE_HOSTS. For everything else it
-  tries the image; if the image errors, it swaps to a fallback card
-  with a link to the source URL.
-
-  The fallback is a styled <a> card showing the source domain and a
-  "view →" affordance. Clicking it opens the original URL in a new
-  tab — so the user always gets a working link, never a dead icon.
-
-  Used in:
-    - persons/[id]/+page.svelte (media gallery)
-    - any other surface that renders external `Media.url` as <img>
+	A picture that may not load: a link to the address takes its place, so
+	nobody meets a broken image. Sites known never to serve a picture itself
+	are not asked at all.
 -->
 <script lang="ts">
 	import { fade } from '$lib/motion';
@@ -39,19 +9,14 @@
 	interface Props {
 		src: string;
 		alt: string;
-		/** Optional description shown as the link's title attribute. */
+		/** Shown as the link's title. */
 		description?: string;
-		/** CSS class(es) applied to whichever element ends up rendering. */
 		class?: string;
 		loading?: 'lazy' | 'eager';
 		decoding?: 'async' | 'sync' | 'auto';
-		/** Hint to the browser about which images to prioritize. Maps to
-		 *  the `fetchpriority` HTML attribute (auto | high | low). */
 		fetchpriority?: 'auto' | 'high' | 'low';
 		width?: string | number;
 		height?: string | number;
-		/** Optional override for the hostile-host check. */
-		fallbackHosts?: string[];
 	}
 
 	let {
@@ -64,61 +29,42 @@
 		fetchpriority,
 		width,
 		height,
-		fallbackHosts,
 	}: Props = $props();
 
-	// Toggle when the underlying <img> fires onerror. Resets when
-	// src changes (the {showFallback && ...} block re-renders on src
-	// change because Svelte 5's $derived re-evaluates its deps).
-	let failed = $state(false);
+	/** They answer with a web page, even at an address that ends in "photo". */
+	const NEVER_A_PICTURE = ['x.com', 'twitter.com'];
 
-	// Hosts we know never serve a renderable image binary. Keep this
-	// conservative — only add when an import path is verified to never
-	// resolve to image content.
-	const DEFAULT_HOSTILE_HOSTS = [
-		'x.com',
-		'twitter.com',
-		// Tweet status pages (not image CDN paths — those can work).
-		// The hostname check is enough; we don't pattern-match paths.
-	];
-
-	function isHostileUrl(url: string, hostile: string[]): boolean {
-		if (!url) return false;
+	const hostOf = (url: string): string => {
 		try {
-			const u = new URL(url, window.location.href);
-			const host = u.hostname.toLowerCase();
-			return hostile.some(
-				(h) => host === h || host.endsWith('.' + h),
-			);
-		} catch {
-			return false;
-		}
-	}
-
-	let showFallback = $derived(
-		failed || isHostileUrl(src, fallbackHosts ?? DEFAULT_HOSTILE_HOSTS),
-	);
-
-	function domainOf(url: string): string {
-		try {
-			return new URL(url, window.location.href).hostname.replace(
-				/^www\./,
-				'',
-			);
+			return new URL(url, globalThis.location?.href ?? 'http://localhost').hostname.replace(/^www\./, '');
 		} catch {
 			return url;
 		}
-	}
+	};
+	const host = $derived(hostOf(src));
 
-	function handleError() {
-		failed = true;
-	}
+	let failedSrc = $state('');
+	let img = $state<HTMLImageElement | null>(null);
+
+	// Listened to from here: Svelte writes an `onerror` attribute into the
+	// server's HTML, which the content policy blocks. The picture may have
+	// failed before this runs.
+	$effect(() => {
+		if (!img) return;
+		const element = img;
+		const address = src;
+		const fail = () => (failedSrc = address);
+		if (element.complete && element.naturalWidth === 0) fail();
+		element.addEventListener('error', fail);
+		return () => element.removeEventListener('error', fail);
+	});
+
+	const showFallback = $derived(
+		failedSrc === src || NEVER_A_PICTURE.some((h) => host === h || host.endsWith(`.${h}`)),
+	);
 </script>
 
 {#if showFallback}
-	<!-- The swap crossfades: the broken image fades out while the
-	     fallback fades in. Same pattern as the dashboard's skeleton →
-	     content swap. -->
 	<a
 		href={src}
 		target="_blank"
@@ -128,11 +74,12 @@
 		data-testid="media-fallback"
 		transition:fade
 	>
-		<span class="media-fallback-domain">{domainOf(src)}</span>
+		<span class="media-fallback-domain">{host}</span>
 		<span class="media-fallback-icon" aria-hidden="true">↗</span>
 	</a>
 {:else}
 	<img
+		bind:this={img}
 		{src}
 		{alt}
 		class={klass}
@@ -141,7 +88,6 @@
 		{fetchpriority}
 		{width}
 		{height}
-		onerror={handleError}
 		data-testid="media-image"
 		transition:fade
 	/>

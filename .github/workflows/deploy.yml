@@ -1,251 +1,147 @@
 name: Deploy to production
 
-# Two triggers, both gated on CI being green:
+# Runs after CI has passed for a push to main, and deploys exactly the commit
+# CI tested. A manual run (Actions > Deploy to production > Run workflow) can
+# deploy any commit of main, also when CI is red or to go back to an older one.
 #
-#   1. `push` to main            — the normal flow. Branch protection on
-#      main requires the `backend`, `frontend-tests`, and `backend-pg`
-#      checks to pass before a PR can merge, so a push here already
-#      implies CI green. The `if:` on the job below re-verifies it
-#      defensively (branch protection can be bypassed by admins).
-#
-#   2. `workflow_run` from CI    — fires after the CI workflow completes
-#      on main. This is the cross-workflow gate: even if someone bypasses
-#      branch protection or force-pushes, the CI workflow must report
-#      `success` for this deploy to run. Without this trigger, a direct
-#      push to main with red CI would silently deploy.
-#
-#   3. `workflow_dispatch`       — a manual deploy, for when the site is
-#      down and the fix is already on main. It skips the CI gate; both
-#      jobs still declare the `production` environment, so whatever
-#      protection rules that environment carries apply to it as well.
-#
-# The triggers share the same concurrency group, so a push-to-main
-# event and a `workflow_run` event arriving back-to-back collapse into
-# one in-flight deploy rather than racing each other.
+# What happens on the server is in scripts/deploy.sh. Secrets, rollback and
+# first-time checks are in docs/operations.md.
 on:
-  push:
-    branches: [main]
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit id from main. Empty deploys the newest one.
+        required: false
+        default: ''
 
-# Two deploys to prod must NEVER run in parallel. `cancel-in-progress:
-# false` means a second deploy waits for the first to finish — safer than
-# cancelling a half-deployed prod. Group key includes the workflow name
-# so this doesn't collide with any future staging deploy.
-concurrency:
-  group: deploy-prod-${{ github.workflow }}
-  cancel-in-progress: false
-
-# Permissions: minimal — the deploy reads the repo and talks to the VM
-# over SSH with a deploy key. No token, no contents write.
 permissions:
   contents: read
 
 jobs:
-  # ----- build -----------------------------------------------------------
-  # Builds the SvelteKit frontend in CI instead of on the prod VM. CI is
-  # already Node 22; pushing the build off-host removes the Node-version
-  # bootstrap, the `npm ci` cost, and the orval/engine-strict class of
-  # deploy failures that hit prod in 2026-09.
   build:
+    name: Build frontend
+    # A pull request from a fork can come from a branch named main too, so the
+    # event and the repository are checked as well.
     if: >-
-      github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
-
-    # The `production` GitHub Environment (configured in repo Settings →
-    # Environments) gives us a required-reviewer gate for emergency
-    # bypass (when CI is red during an active outage) and environment-
-    # scoped secrets. Build doesn't need secrets, but pinning the env
-    # here ties deploys to the same required-review workflow for both
-    # jobs.
-    environment:
-      name: production
-      url: https://cases.raisethevoices.org/testimonies/
-
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install frontend dependencies
-        run: cd frontend && npm ci
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
 
-      # PUBLIC_BASE_PATH controls both the runtime base + the build's
-      # output directory layout (svelte.config.js reads it at config-
-      # load time and sets `paths.base`). The value comes from
-      # frontend/.env.production (single source of truth; also read by
-      # the systemd unit via EnvironmentFile=). We export it here so
-      # svelte.config.js sees it during its pre-Vite load. If the file
-      # is missing or empty, fail loudly — silent drift has caused
-      # repeated 404 storms.
-      - name: Build SvelteKit with prod base path
+      # The systemd unit reads the same file, so the base path of the build
+      # and of the running server cannot differ.
+      - name: Build
+        working-directory: frontend
         run: |
-          cd frontend
-          if [ ! -s .env.production ]; then
-            echo "::error::frontend/.env.production missing or empty"
-            exit 1
-          fi
-          export PUBLIC_BASE_PATH="$(grep -E '^PUBLIC_BASE_PATH=' .env.production | cut -d= -f2- | tr -d '"')"
-          if [ -z "$PUBLIC_BASE_PATH" ]; then
-            echo "::error::PUBLIC_BASE_PATH not set in frontend/.env.production"
-            exit 1
-          fi
+          set -a
+          . ./.env.production
+          set +a
+          : "${PUBLIC_BASE_PATH:?not set in frontend/.env.production}"
           npm run build
 
-      # `if-no-files-found: error` makes a missing build fail loudly
-      # instead of producing an empty scp payload that would 404 every
-      # /testimonies/_app/ request on prod. Retention 7d matches the
-      # typical rollback window — old artifacts are deleted by GitHub
-      # automatically.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: frontend-build
           path: frontend/build
           retention-days: 7
           if-no-files-found: error
 
-  # ----- deploy ----------------------------------------------------------
-  # Pulls the build artifact, scps it to the VM, then runs deploy.sh.
-  # The SSH step mirrors what was inline before: a narrowly-scoped
-  # `git checkout origin/main -- <paths>` refreshes the source on the
-  # VM without `git reset --hard` (which is the structural cause of
-  # the autostash + settings.py-merge-conflict class of failures). We
-  # do NOT touch frontend/build/ on the VM via git — it's gitignored;
-  # the artifact is the source of truth.
   deploy:
+    name: Deploy
     needs: build
-    if: >-
-      github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
-
+    # One deploy at a time, and a running one is never cancelled. This is set on
+    # the job, so a run that is skipped cannot take the place of one that waits.
+    # The script skips a commit older than the live one. It has the name the
+    # workflow before this one used, so the two never run together.
+    concurrency:
+      group: deploy-prod-${{ github.workflow }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
     environment:
       name: production
       url: https://cases.raisethevoices.org/testimonies/
-
-    runs-on: ubuntu-latest
     steps:
-      - name: Download frontend build artifact
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: frontend-build
           path: frontend-build
 
-      - name: Push build to VM over SSH
+      - name: Deploy over SSH
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-        # Plain ssh/scp, not appleboy/scp-action + appleboy/ssh-action.
-        # Those actions download a helper binary (drone-scp, drone-ssh)
-        # from a GitHub release on every run; when that release CDN
-        # answers 504 the deploy fails before it reaches the VM — which
-        # is what happened on 2026-11-08, twice, with the site already
-        # down. The runner has OpenSSH built in, so the deploy depends
-        # on nothing but the runner image.
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+          # Going back to an older commit is only done when a person names it.
+          FORCE: ${{ inputs.commit && '1' || '0' }}
         run: |
           set -euo pipefail
           umask 077
-          trap 'rm -f /tmp/deploy_key /tmp/frontend-build.tar.gz' EXIT
-          printf '%s' "$DEPLOY_KEY" | tr -d '\r' > /tmp/deploy_key
+          keys=$(mktemp -d)
+          trap 'rm -rf "${keys:?}"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$keys/id"
 
-          # One tarball instead of a tree of scp calls: the client
-          # bundle is hundreds of small files and scp opens a
-          # connection per file. The archive is unpacked into the path
-          # deploy.sh reads — /tmp/frontend-build-incoming/client/... —
-          # so the layout is the one deploy.sh's INCOMING_FRONTEND
-          # check expects.
-          tar -czf /tmp/frontend-build.tar.gz -C frontend-build .
+          options=(-i "$keys/id" -p "${DEPLOY_PORT:-22}"
+                   -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20
+                   -o ServerAliveInterval=30 -o ServerAliveCountMax=4
+                   -o UserKnownHostsFile="$keys/known_hosts")
+          if [ -n "$DEPLOY_HOST_KEY" ]; then
+            printf '%s\n' "$DEPLOY_HOST_KEY" | tr -d '\r' > "$keys/known_hosts"
+            options+=(-o StrictHostKeyChecking=yes)
+          else
+            echo "::warning::The secret DEPLOY_HOST_KEY is not set, so the identity of the server is not verified."
+            options+=(-o StrictHostKeyChecking=accept-new)
+          fi
+          # shellcheck disable=SC2029
+          server() { ssh "${options[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "$@"; }
 
-          # /tmp instead of /opt: the SSH user (DEPLOY_USER) can't
-          # mkdir -p under /opt/ on prod without sudo, and this step
-          # runs before the one that can sudo. /tmp is world-writable,
-          # so the directory is created with zero per-machine setup,
-          # and it only has to live for the length of this step.
-          ssh -i /tmp/deploy_key -p "${DEPLOY_PORT:-22}" \
-            -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            'rm -rf /tmp/frontend-build-incoming && mkdir -p /tmp/frontend-build-incoming'
-          scp -i /tmp/deploy_key -P "${DEPLOY_PORT:-22}" \
-            -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes \
-            /tmp/frontend-build.tar.gz \
-            "$DEPLOY_USER@$DEPLOY_HOST:/tmp/frontend-build.tar.gz"
-          ssh -i /tmp/deploy_key -p "${DEPLOY_PORT:-22}" \
-            -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            'tar -xzf /tmp/frontend-build.tar.gz -C /tmp/frontend-build-incoming && rm -f /tmp/frontend-build.tar.gz'
+          incoming=$(server 'mktemp -d /tmp/rtv-frontend.XXXXXXXX')
+          [[ "$incoming" =~ ^/tmp/rtv-frontend\.[A-Za-z0-9]+$ ]] || { echo "unexpected answer: $incoming"; exit 1; }
+          tar -czf - -C frontend-build . | server "tar -xzf - -C '$incoming'"
 
-      - name: Run deploy.sh on VM
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-        run: |
+          # The heredoc is quoted: everything in it runs on the server.
+          server "bash -s -- '$COMMIT' '$incoming' '$FORCE'" <<'REMOTE'
           set -euo pipefail
-          umask 077
-          trap 'rm -f /tmp/deploy_key' EXIT
-          printf '%s' "$DEPLOY_KEY" | tr -d '\r' > /tmp/deploy_key
-          # The script below runs on the VM, not here: the heredoc is
-          # quoted, so nothing in it is expanded by this shell — `$` and
-          # `$(...)` are the VM's to evaluate.
-          ssh -i /tmp/deploy_key -p "${DEPLOY_PORT:-22}" \
-            -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes \
-            "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE'
-            set -e
-
-            cd /opt/rtv-cases
-
-            # Take ownership of /opt/rtv-cases for this run. The SSH
-            # user (DEPLOY_USER) does not own the repo on prod — so
-            # `git fetch`/`git checkout` would otherwise fail with
-            # "Permission denied" on .git/FETCH_HEAD or any tracked
-            # file in the checkout list below. sudo is passwordless
-            # for this user. Idempotent — a no-op once ownership
-            # already matches.
-            sudo chown -R "$(whoami)" /opt/rtv-cases
-
-            # Mark the deploy checkout as a safe.directory for whatever
-            # user we end up as. Git 2.35.2+ refuses to operate on a
-            # repo owned by a different UID unless explicitly
-            # allowlisted — the deploy user doesn't own
-            # /opt/rtv-cases on prod, so `git fetch`/`git reset` would
-            # otherwise fail with "detected dubious ownership" (run
-            # #216, 2026-09-21). Narrow path keeps the allowlist
-            # minimal.
-            git config --global --add safe.directory /opt/rtv-cases
-
-            # Source refresh: narrow, never `reset --hard`. Untracked
-            # host files (backend/.env, any vetted per-host tweaks)
-            # are preserved. frontend/build/ is gitignored and is
-            # overwritten by the artifact scp step, not by git.
-            git fetch origin main
-            git checkout origin/main -- \
-              backend/requirements.txt \
-              backend/cases/ \
-              backend/casework/ \
-              backend/contacts/ \
-              backend/testimonies/ \
-              backend/manage.py \
-              frontend/.env.production \
-              scripts/backup_db.sh \
-              scripts/deploy.sh \
-              scripts/nginx/rtv-cases \
-              scripts/systemd/
-
-            bash scripts/deploy.sh
+          commit="$1"; incoming="$2"; force="$3"
+          script=$(mktemp)
+          trap 'rm -rf "${incoming:?}" "${script:?}"' EXIT
+          cd /opt/rtv-cases
+          # git refuses to work in a repository that belongs to another user.
+          sudo chown "$(id -un)" /opt/rtv-cases
+          sudo chown -R "$(id -un)" /opt/rtv-cases/.git
+          git fetch --quiet origin main
+          git show "$commit:scripts/deploy.sh" > "$script"
+          if ! grep -q DEPLOY_SHA "$script"; then
+            echo "This commit is from before deploys could name one. Revert the change on main instead." >&2
+            exit 1
+          fi
+          DEPLOY_SHA="$commit" INCOMING_FRONTEND="$incoming" FORCE="$force" bash "$script" < /dev/null
           REMOTE

@@ -20,17 +20,14 @@ via `./scripts/gen-dev-key.sh`. A missing key raises
 `ImproperlyConfigured` at first encrypt/decrypt, not a silent
 decryption by anyone with repo read.
 
-If you find yourself adding a fallback path here, stop — the audit
-(H-6) and the upgrade plan (`UPGRADE_PLAN.md §1.5`) both explicitly
-forbid it. The path was a privacy leak by construction: every
+If you find yourself adding a fallback path here, stop. The path was a privacy leak by construction: every
 ``source_encrypted`` row written under it was decryptable by any
 operator with repository read.
 """
 
-import warnings
 from functools import lru_cache
 
-from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+from cryptography.fernet import Fernet, MultiFernet
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 

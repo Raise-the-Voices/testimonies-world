@@ -1,20 +1,6 @@
 <!--
-  ActivityItem - one row in an activity-feed list.
-
-  Matches the dashboard's "Recent activity" widget geometry:
-    [user] [action] [target] ........ [when]
-
-  Used by:
-    - /dashboard - the 5-row "Recent activity" widget (no target link,
-      no secondary line).
-    - /dashboard/audit-logs - the full audit log list, where each
-      entry has a clickable target (when the URL pattern is known)
-      and a secondary line showing details + IP.
-
-  Lives outside any .dashboard-page scope so both surfaces pick up
-  the same styling. The component owns the .activity-item /
-  .activity-feed styles so callers don't have to redefine them.
-
+  ActivityItem: one row of an activity list, "who did what to which record",
+  with the time opposite. Used by the dashboard and the audit log.
 -->
 <script lang="ts">
 	interface Props {
@@ -28,8 +14,10 @@
 		action: string;
 		/** Audit target type, e.g. "person", "report", "media". */
 		targetType: string;
-		/** Audit target id (numeric). */
+		/** Audit target id; 0 stands for a whole list. */
 		targetId: number;
+		/** Name of the person the record is about, when the server sends it. */
+		targetLabel?: string | null;
 		/** When set, the target renders as a link to this URL.
 		 *  When null/undefined, target is a plain span. */
 		targetHref?: string | null;
@@ -46,11 +34,20 @@
 		action,
 		targetType,
 		targetId,
+		targetLabel = null,
 		targetHref = null,
 		when,
 		secondary = null,
 	}: Props = $props();
 
+	const WORDS: Record<string, string> = {
+		person: 'case',
+		casework: 'casework record',
+		caseworkrecord: 'casework record',
+		familyrelationship: 'family link',
+		auditlog: 'audit log entry',
+	};
+	const target = $derived(WORDS[targetType.toLowerCase()] ?? targetType.replace(/_/g, ' '));
 </script>
 
 <li class="activity-item">
@@ -59,13 +56,9 @@
 			<span class="activity-user">{user ?? '—'}</span>
 			<span class="activity-action">{action}</span>
 			{#if targetHref}
-				<a href={targetHref} class="activity-target activity-target-link">
-					{targetType} <span class="target-id">#{targetId}</span>
-				</a>
+				<a href={targetHref} class="activity-target activity-target-link">{@render record()}</a>
 			{:else}
-				<span class="activity-target">
-					{targetType} <span class="target-id">#{targetId}</span>
-				</span>
+				<span class="activity-target">{@render record()}</span>
 			{/if}
 		</span>
 		{#if secondary}
@@ -74,6 +67,10 @@
 	</div>
 	<span class="activity-when">{when}</span>
 </li>
+
+{#snippet record()}
+	{#if targetId === 0}{target} list{:else}{target} {#if targetLabel}<bdi>{targetLabel}</bdi>{:else}{targetId}{/if}{/if}
+{/snippet}
 
 <style>
 	.activity-item {

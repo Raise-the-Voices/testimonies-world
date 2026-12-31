@@ -1,119 +1,80 @@
-"""Signal handlers for the cases app.
+"""Keeps stored files in step with the rows, whoever changes them: the API,
+the admin or a command. The rules are in `cases.files`."""
 
-Right now: keep ``Media.file`` in sync with ``Media.visibility`` —
-when a volunteer changes a record's visibility tier, the underlying
-file has to move between buckets (PUBLIC_MEDIA_ROOT / MEDIA_ROOT /
-SENSITIVE_MEDIA_ROOT) or the on-disk layout drifts from the DB.
-
-This signal complements the routing storage in ``cases.storage``:
-the storage dispatches NEW uploads to the right bucket at save
-time (via ``_media_upload_path``); the signal handles the case
-where someone changes visibility AFTER upload.
-"""
-
-from __future__ import annotations
-
-import logging
-import shutil
 from pathlib import Path
 
-from django.db.models.signals import pre_save
+from django.core.signals import request_finished, request_started
+from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
-from cases.models import Media
-from cases.storage import (
-    PROTECTED_PREFIX,
-    PUBLIC_PREFIX,
-    SENSITIVE_PREFIX,
-    media_storage_router,
-)
+from . import files
+from .models import Media, Person, Report
+from .storage import media_storage_router, profile_storage_router
 
-
-log = logging.getLogger(__name__)
-
-
-def _expected_prefix(visibility: str) -> str:
-    """Map visibility tier → the path prefix that the routing storage
-    uses for files at that tier. Kept in sync with
-    ``Media._media_upload_path``."""
-    if visibility == Media.Visibility.SENSITIVE:
-        return SENSITIVE_PREFIX
-    if visibility == Media.Visibility.PUBLIC:
-        return PUBLIC_PREFIX
-    return PROTECTED_PREFIX
-
-
-def _move_file(old_name: str, new_name: str) -> str:
-    """Move a file between storage buckets on disk. Returns the new
-    relative name. Errors are logged but not raised — a missing file
-    is a soft failure (the row will keep its record, the next
-    restructure_media run can clean up).
-    """
-    storage = media_storage_router()
-    if not storage.exists(old_name):
-        log.warning("Media: cannot move %s → %s; source missing on disk", old_name, new_name)
-        return new_name
-
-    old_path = Path(storage.path(old_name))
-    new_path = Path(storage.path(new_name))
-    new_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # shutil.move across filesystems falls back to copy+unlink; the
-    # three roots all live on the same filesystem (MEDIA_ROOT,
-    # PUBLIC_MEDIA_ROOT, SENSITIVE_MEDIA_ROOT are sibling dirs under
-    # BASE_DIR per settings.py) so this is a same-filesystem rename
-    # and stays atomic.
-    shutil.move(str(old_path), str(new_path))
-    log.info("Media: moved %s → %s", old_name, new_name)
-    return new_name
+_FIELDS = {
+    Media: ('file', 'original_file', media_storage_router),
+    Person: ('profile_image', 'profile_image_original', profile_storage_router),
+}
 
 
 @receiver(pre_save, sender=Media)
-def move_media_file_on_visibility_change(sender, instance, **kwargs):
-    """Move the underlying file when ``Media.visibility`` flips between
-    tiers.
+@receiver(pre_save, sender=Person)
+@receiver(pre_save, sender=Report)
+def notice_new_file(sender, instance, raw=False, update_fields=None, **kwargs):
+    instance._replaced_files = ()
+    instance._before = None
+    if raw:
+        return
+    if instance.pk:
+        instance._before = sender.objects.filter(pk=instance.pk).first()
+    if sender is Report:
+        return
+    field, original_field, _ = _FIELDS[sender]
+    if update_fields is not None and field not in update_fields:
+        return
+    file = getattr(instance, field)
+    if sender is Media and file and not file._committed:
+        # Stored names are random; keep the real one for the download.
+        instance.original_name = Path(file.name).name[:255]
+    old = instance._before and getattr(instance._before, field)
+    if not old:
+        return
+    if (not file or file._committed) and (file.name or '') in (old.name, instance.loaded_file):
+        # Nobody chose another file. The stored one may have moved since this
+        # instance was read, for example by the save of its case.
+        setattr(instance, field, old.name)
+        setattr(instance, original_field, getattr(instance._before, original_field))
+        return
+    instance._replaced_files = (old.name, getattr(instance._before, original_field))
+    setattr(instance, original_field, None)
 
-    No-op for new rows (instance.pk is None) — the upload-to
-    callable in the model handles the bucket choice for first save.
-    """
-    if not instance.pk:
-        return
-    if not instance.file:
-        return
 
-    try:
-        old = Media.objects.get(pk=instance.pk)
-    except Media.DoesNotExist:
+@receiver(post_save, sender=Media)
+@receiver(post_save, sender=Person)
+@receiver(post_save, sender=Report)
+def settle_files(sender, instance, raw=False, **kwargs):
+    if raw:
         return
+    files.settle_after_save(instance, instance._before)
+    if sender is not Report:
+        instance.remember_file()
+        files.retire_after_commit(_FIELDS[sender][2](), instance._replaced_files)
 
-    if old.visibility == instance.visibility:
-        return
 
-    old_name = old.file.name if old.file else None
-    new_name = instance.file.name if instance.file else None
-    if not old_name or not new_name:
-        return
-    if old_name == new_name:
-        # The user uploaded a new file in the same path slot; no move
-        # needed — the new file is already in the right bucket.
-        return
+@receiver(post_delete, sender=Media)
+@receiver(post_delete, sender=Person)
+def keep_deleted_files(sender, instance, **kwargs):
+    field, original_field, storage = _FIELDS[sender]
+    file = getattr(instance, field)
+    files.retire_after_commit(
+        storage(), [file.name if file else '', getattr(instance, original_field)])
 
-    # Ensure the new path has the right visibility prefix. The form
-    # might have written to uploads/... even though visibility is
-    # sensitive, because the visibility field on the form was set
-    # before the file picker committed. Re-prefix to match the
-    # current visibility.
-    expected_prefix = _expected_prefix(instance.visibility)
-    if not new_name.startswith(expected_prefix):
-        # Strip the existing prefix from new_name and re-apply the
-        # expected one. The file already landed somewhere on disk;
-        # we move it to the correct bucket.
-        for p in (PROTECTED_PREFIX, PUBLIC_PREFIX, SENSITIVE_PREFIX):
-            if new_name.startswith(p):
-                stripped = new_name[len(p):]
-                break
-        else:
-            stripped = new_name  # unusual; leave as-is and move
-        new_prefixed = expected_prefix + stripped
-        moved_name = _move_file(new_name, new_prefixed)
-        instance.file.name = moved_name
+
+@receiver(request_started)
+def start_tracking_files(sender, **kwargs):
+    files.begin_tracking()
+
+
+@receiver(request_finished)
+def drop_files_of_rolled_back_changes(sender, **kwargs):
+    files.drop_unclaimed()

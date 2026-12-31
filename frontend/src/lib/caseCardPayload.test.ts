@@ -73,6 +73,18 @@ describe('buildCardDataFromPayload', () => {
 		]);
 	});
 
+	it('speaks of an abduction only for a disappearance', () => {
+		expect(labels(makePayload({ status: 'ongoing_enforced_disappearance' }))).toContain('Place of abduction');
+		const rows = labels(makePayload({ status: 'detained' }));
+		expect(rows).toEqual(expect.arrayContaining(['Date taken', 'Time taken', 'Place taken', 'Taken by']));
+		expect(rows.join()).not.toMatch(/abduct/i);
+	});
+
+	it('prints no place when none is recorded', () => {
+		const incident = { ...makePayload().incident, place: null };
+		expect(labels(makePayload({ incident }))).not.toContain('Place of abduction');
+	});
+
 	it('prints the residence as the place and the country', () => {
 		const data = buildCardDataFromPayload(makePayload());
 		expect(data.rows.find((r) => r.label === 'Residence (R/O)')?.value).toBe(

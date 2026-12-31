@@ -19,25 +19,20 @@
 		"audit:lh:build": "PUBLIC_BASE_PATH=/testimonies npm run build && bash ../scripts/audit-lighthouse.sh http://localhost:4173/testimonies/"
 	},
 	"devDependencies": {
+		"@fontsource/pt-sans": "^5.3.0",
+		"@fontsource/pt-serif": "^5.3.1",
 		"@playwright/test": "^1.63.0",
-		"@sveltejs/adapter-auto": "^7.0.0",
+		"@sveltejs/adapter-node": "^5.5.8",
 		"@sveltejs/kit": "^2.50.2",
 		"@sveltejs/vite-plugin-svelte": "^6.2.4",
 		"@testing-library/svelte": "^5.4.2",
+		"html-to-image": "^1.11.13",
 		"orval": "^7.21.0",
 		"svelte": "^5.57.1",
 		"svelte-check": "^4.4.2",
 		"typescript": "^5.9.3",
 		"vite": "^7.3.1",
-		"vitest": "^5.0.0"
-	},
-	"dependencies": {
-		"@fontsource/pt-sans": "^5.3.0",
-		"@fontsource/pt-serif": "^5.3.1",
-		"@sveltejs/adapter-node": "^5.5.4",
-		"decimal.js": "^10.6.0",
-		"html-to-image": "^1.11.13",
-		"isomorphic-dompurify": "^2.36.0",
+		"vitest": "^5.0.0",
 		"zod": "^4.5.4"
 	}
 }

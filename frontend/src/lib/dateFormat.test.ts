@@ -4,7 +4,8 @@ import {
 	formatMonthYear,
 	isoToMonthYear,
 	monthYearToIsoDate,
-	isValidMonthYear,
+	formatDate,
+	formatDateTime,
 } from './dateFormat';
 
 describe('dateFormat', () => {
@@ -17,7 +18,7 @@ describe('dateFormat', () => {
 			expect(formatMonthYear('2024-03')).toBe('Mar 2024');
 		});
 
-		it('accepts a Date — the shape the Zod boundary produces', () => {
+		it('accepts a Date', () => {
 			expect(formatMonthYear(new Date('2026-01-15T00:00:00Z'))).toBe('Jan 2026');
 		});
 
@@ -39,7 +40,7 @@ describe('dateFormat', () => {
 			expect(isoToMonthYear('2024-03-14')).toBe('2024-03');
 		});
 
-		it('accepts a Date — the shape the Zod boundary produces', () => {
+		it('accepts a Date', () => {
 			expect(isoToMonthYear(new Date('2026-01-15T00:00:00Z'))).toBe('2026-01');
 		});
 
@@ -67,28 +68,12 @@ describe('dateFormat', () => {
 		});
 	});
 
-	describe('isValidMonthYear', () => {
-		it('treats empty as valid (optional field)', () => {
-			expect(isValidMonthYear('')).toBe(true);
-		});
-
-		it('accepts YYYY-MM', () => {
-			expect(isValidMonthYear('2024-03')).toBe(true);
-		});
-
-		it('rejects full ISO dates and other shapes', () => {
-			expect(isValidMonthYear('2024-03-01')).toBe(false);
-			expect(isValidMonthYear('2024-3')).toBe(false);
-			expect(isValidMonthYear('2024/03')).toBe(false);
-		});
-	});
-
 	describe('formatEditorialDate', () => {
 		it('spells the month out', () => {
 			expect(formatEditorialDate('2026-03-14')).toBe('14 March 2026');
 		});
 
-		it('accepts a Date — the shape the Zod boundary produces', () => {
+		it('accepts a Date', () => {
 			expect(formatEditorialDate(new Date('2026-03-14T00:00:00Z'))).toBe('14 March 2026');
 		});
 
@@ -106,5 +91,27 @@ describe('dateFormat', () => {
 		it('does not shift the day across time zones', () => {
 			expect(formatEditorialDate(new Date('2026-01-01T00:00:00Z'))).toBe('1 January 2026');
 		});
+	});
+});
+
+describe('formatDate', () => {
+	it('keeps the day of a plain date in every time zone', () => {
+		const zone = process.env.TZ;
+		try {
+			for (const tz of ['America/New_York', 'UTC', 'Asia/Tokyo']) {
+				process.env.TZ = tz;
+				expect(formatDate('2026-03-01')).toBe('1 Mar 2026');
+			}
+			process.env.TZ = 'America/New_York';
+			expect(formatDate('2026-03-01T02:00:00Z')).toBe('28 Feb 2026');
+			expect(formatDateTime('2026-03-01T02:05:00Z')).toBe('28 Feb 2026, 21:05');
+		} finally {
+			if (zone === undefined) delete process.env.TZ;
+			else process.env.TZ = zone;
+		}
+	});
+
+	it('gives an empty text for anything unreadable', () => {
+		for (const bad of [null, undefined, '', 'soon', 'xTy']) expect(formatDate(bad)).toBe('');
 	});
 });

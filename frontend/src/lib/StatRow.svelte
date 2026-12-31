@@ -34,17 +34,12 @@
 <li class="stat-row">
 	<span class="stat-row-label" title={label}>{label}</span>
 	<span class="stat-row-count" aria-label="{count} cases">
-		<!-- The count-up writes into .stat-row-count-digits. The static
-		     fallback carries the number for readers without scripting;
-		     .sr-only carries it for screen readers, so the value is
-		     announced once either way. -->
 		<span
 			class="stat-row-count-digits"
 			aria-hidden="true"
 			style="min-width: {String(count).length}ch"
 			use:countUp={{ value: count, when: 'visible' }}
-		></span>
-		<span class="stat-row-count-fallback" aria-hidden="true">{count}</span>
+		>{count}</span>
 		<span class="sr-only">{count} cases</span>
 	</span>
 	<span class="stat-row-bar" aria-hidden="true">
@@ -81,24 +76,9 @@
 		line-height: 1;
 		flex: 0 0 auto;
 	}
-	/* The count-up writes into .stat-row-count-digits. Until scripting
-	   runs, the static fallback shows the number; with scripting the
-	   fallback is hidden and the animated slot takes over. The slot
-	   reserves the final width (min-width, set inline from the value) so
-	   the count causes no layout shift. */
-	.stat-row-count-fallback {
-		display: inline;
-	}
+	/* As wide as the final number, so counting moves nothing. */
 	.stat-row-count-digits {
-		display: none;
-	}
-	@media (scripting: enabled) {
-		.stat-row-count-fallback {
-			display: none;
-		}
-		.stat-row-count-digits {
-			display: inline-block;
-		}
+		display: inline-block;
 	}
 	.stat-row-bar {
 		grid-column: 1 / -1;

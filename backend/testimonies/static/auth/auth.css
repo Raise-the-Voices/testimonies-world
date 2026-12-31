@@ -8,6 +8,20 @@
    a frontend rebuild.
    ========================================================================== */
 
+/* From this server: nobody else learns who opens a sign-in page. */
+@font-face {
+    font-family: 'PT Sans';
+    font-weight: 400;
+    font-display: swap;
+    src: url('fonts/pt-sans-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'PT Sans';
+    font-weight: 700;
+    font-display: swap;
+    src: url('fonts/pt-sans-latin-700-normal.woff2') format('woff2');
+}
+
 :root {
     --color-primary: #25646a;
     --color-primary-light: #477c81;

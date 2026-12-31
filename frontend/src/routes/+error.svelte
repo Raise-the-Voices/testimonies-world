@@ -1,20 +1,6 @@
 <!--
-  Top-level SvelteKit error boundary. Catches anything a child
-  load() / +layout.ts / server route throws and renders an
-  ErrorCard with retry + back actions instead of SvelteKit's
-  bare default page.
-
-  Why this exists:
-    - SSR failures (e.g. backend 502 / 5xx cascading into the
-      layout session load) previously surfaced as a plain
-      "500 Internal Error" page with no recovery path.
-    - On the demo VM we saw the SvelteKit Node upstream
-      intermittently 502; nginx shows a hard error and the
-      user's only recourse was a hard refresh.
-    - With this page, SSR failures render a styled card with
-      "Try again" (re-runs the load chain) and "Back to home"
-      (escape hatch). Even when the server is down the page
-      never presents an unwinnable error state.
+  Shown for every page that fails to load: a 404 says so, a server failure can
+  be tried again, and both offer a way out.
 -->
 <script lang="ts">
 	import { page } from '$app/stores';
@@ -22,14 +8,9 @@
 	import { invalidateAll } from '$app/navigation';
 	import ErrorCard from '$lib/ErrorCard.svelte';
 
-	let { error }: { error: { message?: string } } = $props();
-
-	// SvelteKit attaches a `status` to the page store on error.
-	// 5xx → likely transient (retry makes sense). 4xx → unlikely to
-	// resolve on retry; show back-link + skip retry button so the
-	// user doesn't bang their head against a permanent failure.
+	// A server failure or a request limit passes; a missing page does not.
 	const status = $derived(($page.status as number) ?? 500);
-	const isTransient = $derived(status >= 500);
+	const isTransient = $derived(status >= 500 || status === 429);
 
 	const title = $derived(
 		status === 404
@@ -38,22 +19,30 @@
 				? "You don't have access to this page"
 				: status === 401
 					? 'Please sign in to continue'
-					: 'Something went wrong loading this page'
+					: status === 429
+						? 'Too many visits at once'
+						: 'Something went wrong loading this page'
 	);
 
 	const kind = $derived(
 		status === 401 || status === 403
 			? 'auth'
-			: status >= 500
+			: isTransient
 				? 'server'
 				: 'generic'
 	);
 
-	const message = $derived(
-		error?.message
-			? `The page hit an unexpected error: ${error.message}.`
-			: 'The page hit an unexpected error.'
-	);
+	// Our own load functions explain themselves; "Not Found" is SvelteKit's.
+	const message = $derived.by(() => {
+		const given = $page.error?.message;
+		if (status === 404) {
+			return given && !given.startsWith('Not')
+				? given
+				: 'The address may be wrong, or the page may have moved.';
+		}
+		if (status === 429) return 'Please wait a minute and try again.';
+		return given ?? 'The page hit an unexpected error.';
+	});
 
 	function retry() {
 		// Re-run the chain. invalidateAll re-runs every load function

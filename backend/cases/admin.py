@@ -1,5 +1,8 @@
 from django.contrib import admin
 
+from .admin_access import (
+    AuditedAdminMixin, LockedWhileSaving, MediaForm, PersonForm, ReportAdminForm, TierMixin,
+)
 from .models import (
     AuditLog,
     CaseCategory,
@@ -12,22 +15,27 @@ from .models import (
 )
 
 
-class ReportInline(admin.TabularInline):
+class ReportInline(TierMixin, admin.TabularInline):
     model = Report
+    form = ReportAdminForm
     extra = 0
     fields = ['source_type', 'source_attribution', 'date_start', 'narrative', 'is_private']
     show_change_link = True
 
 
-class MediaInline(admin.TabularInline):
+class MediaInline(TierMixin, admin.TabularInline):
     model = Media
+    form = MediaForm
+    volunteers_see = {'visibility__in': ('public', 'restricted')}
     fk_name = 'person'
     extra = 0
     fields = ['media_type', 'visibility', 'description', 'file', 'url']
 
 
 @admin.register(Person)
-class PersonAdmin(admin.ModelAdmin):
+class PersonAdmin(LockedWhileSaving, TierMixin, AuditedAdminMixin, admin.ModelAdmin):
+    audit_target = 'person'
+    form = PersonForm
     list_display = ['name', 'country', 'current_status', 'medical_status',
                     'quality_tier', 'authoritative_source', 'is_published', 'updated_at']
     list_filter = ['current_status', 'medical_status', 'quality_tier',
@@ -42,6 +50,17 @@ class PersonAdmin(admin.ModelAdmin):
         ('Identity', {
             'fields': ['name', 'legal_name', 'aliases', 'country',
                        'ethnicity', 'gender', 'date_of_birth', 'profile_image']
+        }),
+        ('What the family allows us to publish', {
+            'fields': ['consent_documentation', 'consent_public_publication',
+                       'public_identity_level', 'public_location_level',
+                       'photograph_public', 'information_restricted_from_publication',
+                       'public_summary'],
+            'description': 'Record the answers as they were given. The public site follows '
+                           'them as soon as you save. Leave a question blank when '
+                           'nobody asked it yet. Published testimonials about this person '
+                           'stay public unless the answer to publication is "no": '
+                           'check them too.'
         }),
         ('Status', {
             'fields': ['current_status', 'medical_status', 'medical_notes']
@@ -79,7 +98,9 @@ class PersonAdmin(admin.ModelAdmin):
 
 
 @admin.register(Report)
-class ReportAdmin(admin.ModelAdmin):
+class ReportAdmin(LockedWhileSaving, TierMixin, AuditedAdminMixin, admin.ModelAdmin):
+    audit_target = 'report'
+    form = ReportAdminForm
     list_display = ['person', 'source_type', 'date_start', 'is_private', 'created_at']
     list_filter = ['source_type', 'is_private', 'date_start']
     search_fields = ['person__name', 'narrative', 'source_attribution']
@@ -93,7 +114,10 @@ class ReportAdmin(admin.ModelAdmin):
 
 
 @admin.register(Media)
-class MediaAdmin(admin.ModelAdmin):
+class MediaAdmin(LockedWhileSaving, TierMixin, AuditedAdminMixin, admin.ModelAdmin):
+    audit_target = 'media'
+    form = MediaForm
+    volunteers_see = {'visibility__in': ('public', 'restricted')}
     list_display = ['__str__', 'media_type', 'visibility', 'created_at']
     list_filter = ['media_type', 'visibility']
     raw_id_fields = ['person', 'report']
@@ -105,7 +129,8 @@ class CaseCategoryAdmin(admin.ModelAdmin):
 
 
 @admin.register(FamilyRelationship)
-class FamilyRelationshipAdmin(admin.ModelAdmin):
+class FamilyRelationshipAdmin(AuditedAdminMixin, admin.ModelAdmin):
+    audit_target = 'relationship'
     list_display = ['person_a', 'relationship_type', 'person_b']
     raw_id_fields = ['person_a', 'person_b']
 
@@ -128,7 +153,8 @@ class AuditLogAdmin(admin.ModelAdmin):
 
 
 @admin.register(DisappearanceFile)
-class DisappearanceFileAdmin(admin.ModelAdmin):
+class DisappearanceFileAdmin(AuditedAdminMixin, admin.ModelAdmin):
+    audit_target = 'disappearance_file'
     list_display = ['person', 'disappearance_date', 'family_consent', 'updated_at']
     list_filter = ['family_consent', 'perpetrator_type']
     search_fields = ['person__name', 'given_names', 'family_names']

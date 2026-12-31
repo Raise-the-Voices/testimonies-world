@@ -7,9 +7,10 @@
 #              must be set before 'npm run build'); runs the full
 #              build including the adapter-node compile.
 #   runtime  — node:22-alpine; copies build/ + package.json +
-#              node_modules; applies the deploy.sh:115-117
-#              symlink trick via the entrypoint --link-only
-#              step at build time; runs 'node build/index.js'.
+#              node_modules; runs 'node build/index.js'.
+#
+# NOT READY TO USE: scripts/docker/ is outside this build context, see
+# docker-compose.yml.
 #
 # orval is a devDep that runs at 'gen:api' time, not at
 # 'build' time — the production npm run build is just vite
@@ -62,13 +63,6 @@ COPY --from=builder /app/node_modules /app/node_modules
 RUN addgroup -S app && adduser -S app -G app \
     && chown -R app:app /app
 USER app
-
-# Preserve the deploy.sh:115-117 symlink trick. The runtime
-# image re-applies the symlink at start (scripts/docker/
-# entrypoint-frontend.sh), but we also apply it at build
-# time so the image's working state matches what deploy.sh
-# produces on the host.
-RUN scripts/docker/entrypoint-frontend.sh --link-only
 
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

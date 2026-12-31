@@ -67,8 +67,7 @@ const args = [
 ];
 
 // The minimal environment. Anything not listed here is *intentionally*
-// absent — re-adding vars requires updating CI_CD_TROUBLESHOOTING.md
-// with the reason.
+// absent. Say why in a comment when you add one.
 const childEnv = {
 	PATH: process.env.PATH || '/usr/bin:/bin',
 	HOME: process.env.HOME || '/tmp',

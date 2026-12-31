@@ -3,7 +3,7 @@ The cases that need a voice — the stale, open cases, as the public card says.
 
 Mounted at GET /api/persons/attention/ via an @action on PersonViewSet in
 backend/cases/views.py. It answers {"count": N, "entries": [...]}: every
-qualifying case (or the first `?limit=N` of them), most urgent first, and
+qualifying case (or the first `?limit=N`, at most 500), most urgent first, and
 `count` is the total whatever the limit. It is the list shape of the Case
 Information Card: the same projection the public case page publishes, one
 entry per case, with how long the case has been without a report.
@@ -31,8 +31,8 @@ Why this exists next to /api/persons/watchdog/
 THE STALENESS RULE
   "N days since last report" counts from the most recent PUBLIC report's
   `date_start` — the date the incident happened, which is what the
-  existing `days_since_last_report` property and serializer field already
-  use (cases/serializers.py). It is a DateField on purpose: a case that
+  `days_since_last_report` serializer field already uses
+  (cases/serializers.py). It is a DateField on purpose: a case that
   has not had news for 90 days is 90 days stale whether or not somebody
   wrote it down this morning.
 
@@ -64,14 +64,15 @@ from datetime import timedelta
 
 from django.db.models import F, Max, Q
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiResponse, inline_serializer
 from rest_framework import serializers
 
 from . import adoption
-from .card.serializers import build_card_payload
+from .card.serializers import public_location
 from .models import Person
-from .permissions import has_volunteer_role
-
+from .publication import Publication, internal_report_q, public_q, report_is_internal
+from .serializers import days_since
+from .statuses import ENDED_STATUSES
+from .visibility import can_view_private
 
 # How long a case may go without a report before it is shown as stale,
 # and before it is shown as seriously stale. These are the two words the
@@ -79,6 +80,9 @@ from .permissions import has_volunteer_role
 # word can never drift apart.
 STALE_AFTER_DAYS = 30
 SERIOUS_AFTER_DAYS = 90
+
+# The most entries one answer carries.
+MAX_LIMIT = 500
 
 SEVERITY_OK = 'ok'
 SEVERITY_WARN = 'warn'
@@ -99,24 +103,6 @@ def severity_for(days):
     if days >= STALE_AFTER_DAYS:
         return SEVERITY_WARN
     return SEVERITY_OK
-
-
-def days_since_last_report(person):
-    """How many days since the case's last PUBLIC report.
-
-    `date_start` is the date the incident happened. The count is over
-    public reports only, so it is the same staleness the public case
-    page shows.
-    """
-    latest = None
-    for report in person.reports.all():
-        if report.is_private or not report.date_start:
-            continue
-        if latest is None or report.date_start > latest:
-            latest = report.date_start
-    if latest is None:
-        return None
-    return (timezone.now().date() - latest).days
 
 
 class AttentionEntrySerializer(serializers.Serializer):
@@ -141,33 +127,24 @@ class AttentionEntrySerializer(serializers.Serializer):
 
 
 def build_attention_entry(person, request=None, adoption_row=None):
-    """The entry for one case, as the public card publishes it.
-
-    The name, the status, the location and the withheld list all come
-    from `build_card_payload` — the same rules the public Case
-    Information Card uses — so a dashboard and a shared poster never
-    disagree about what a case publishes.
-
-    `adoption_row` is the case's CaseAdoption, or None.
-    """
-    payload = build_card_payload(person, request=request)
-    days = days_since_last_report(person)
-    withheld = payload.get('withheld') or []
-    user = getattr(request, 'user', None)
-    held = adoption.state_for(adoption_row, user)
-    # The adopter's name goes to a signed-in volunteer only, and never
-    # next to a case that withholds anything.
-    if withheld or not has_volunteer_role(user):
+    """The entry for one case. `adoption_row` is its CaseAdoption, or None."""
+    case = Publication(person)
+    days = days_since(
+        r.date_start for r in person.reports.all() if not report_is_internal(r))
+    held = adoption.state_for(adoption_row, getattr(request, 'user', None))
+    # The adopter's name goes to the team only, and never next to a case
+    # that withholds anything.
+    if case.withheld or not can_view_private(request):
         held['adopter_name'] = None
     return {
         'id': person.pk,
-        'display_name': payload.get('title'),
-        'status': payload.get('status'),
-        'status_label': payload.get('status_label'),
-        'location': payload.get('location'),
+        'display_name': case.display_name,
+        'status': person.current_status,
+        'status_label': person.get_current_status_display(),
+        'location': public_location(case),
         'days_since_last_report': days,
         'severity': severity_for(days),
-        'withheld': withheld,
+        'withheld': case.withheld,
         **held,
     }
 
@@ -185,31 +162,31 @@ def attention_queryset(queryset):
     """
     return (
         queryset
-        .filter(is_published=True)
-        .exclude(current_status__in=['released', 'deceased'])
+        .filter(public_q())
+        .exclude(current_status__in=ENDED_STATUSES)
         .annotate(last_report_date=Max(
             'reports__date_start',
-            filter=Q(reports__is_private=False),
+            filter=~internal_report_q('reports__'),
         ))
         .order_by(F('last_report_date').asc(nulls_first=True), 'pk')
     )
 
 
-def attention_limit(request):
-    """How many cases the caller asked for, or None for all of them.
+def stale_cases():
+    """Open public cases without a report in STALE_AFTER_DAYS, or without any."""
+    cutoff = timezone.now().date() - timedelta(days=STALE_AFTER_DAYS)
+    return attention_queryset(Person.objects.all()).filter(
+        Q(last_report_date__isnull=True) | Q(last_report_date__lte=cutoff))
 
-    Every qualifying case is returned unless `?limit=N` asks for fewer. A
-    missing, unreadable or non-positive limit is no limit: a caller that
-    sends nonsense gets the whole list, never an empty one.
-    """
-    raw = request.query_params.get('limit')
+
+def attention_limit(request):
+    """How many cases to return. A missing or unreadable `?limit=` is the
+    maximum, never an empty list."""
     try:
-        limit = int(raw) if raw is not None else None
-    except (TypeError, ValueError):
-        return None
-    if limit is None or limit < 1:
-        return None
-    return limit
+        limit = int(request.query_params.get('limit', ''))
+    except ValueError:
+        return MAX_LIMIT
+    return min(limit, MAX_LIMIT) if limit > 0 else MAX_LIMIT
 
 
 def attention_entries(request, queryset):
@@ -226,13 +203,7 @@ def attention_entries(request, queryset):
     if request.query_params.get('adopted') == '1':
         persons = adopted_by(persons, request.user)
     count = persons.count()
-    limit = attention_limit(request)
-    if limit is not None:
-        persons = persons[:limit]
-    # prefetch AFTER the slice so Django walks the reports of the rows that
-    # are actually returned, not of every open case. The staleness count
-    # reads `person.reports.all()`.
-    persons = list(persons.prefetch_related('reports'))
+    persons = list(persons[:attention_limit(request)].prefetch_related('reports'))
     rows = adoption.adoptions_by_person([p.pk for p in persons])
     return [
         build_attention_entry(p, request=request, adoption_row=rows.get(p.pk))

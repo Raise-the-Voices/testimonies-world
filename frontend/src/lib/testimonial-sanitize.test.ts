@@ -13,7 +13,6 @@ import { describe, it, expect } from 'vitest';
 import {
 	isCorruptConflictText,
 	safeText,
-	safeTextOr,
 	isEmptyAfterSanitization,
 } from './testimonial-sanitize';
 
@@ -71,22 +70,6 @@ describe('safeText', () => {
 		expect(safeText('A witness reported a conflict on March 14.')).toBe(
 			'A witness reported a conflict on March 14.',
 		);
-	});
-});
-
-describe('safeTextOr', () => {
-	it('returns fallback when input is empty after sanitization', () => {
-		expect(safeTextOr(null, 'Untitled case')).toBe('Untitled case');
-		expect(safeTextOr('', 'Untitled case')).toBe('Untitled case');
-		// Pure conflict block (markers on own lines) → safeText returns
-		// '' → safeTextOr substitutes the fallback.
-		expect(safeTextOr('<<<<<<< HEAD\n=======\n>>>>>>> branch', 'Untitled case'))
-			.toBe('Untitled case');
-	});
-
-	it('returns the sanitized value when non-empty', () => {
-		expect(safeTextOr('Detention in Erbil', 'Untitled case'))
-			.toBe('Detention in Erbil');
 	});
 });
 

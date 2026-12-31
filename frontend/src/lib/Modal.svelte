@@ -1,31 +1,12 @@
 <!--
-	Generic modal shell — overlay + dialog chrome + accessibility.
+	A dialog over the page: keeps the focus inside, locks scrolling, closes with
+	Escape or a click beside it, and gives the focus back.
 
-	Responsibilities (single source of truth across <MediaUploadModal>,
-	<ConfirmModal>, and any future dialog):
-	  - Escape-to-close (when `dismissable`)
-	  - Backdrop click-to-close (when `dismissable`)
-	  - Body scroll lock while open
-	  - Focus trap: focus first focusable on open, return focus to trigger
-	    on close, trap Tab / Shift+Tab inside the dialog
-	  - role="dialog" or role="alertdialog" for screen readers
-
-	Parent components compose their own body via the `children` snippet.
-	For more elaborate layouts (custom header / footer), pass
-	`header` / `footer` snippets. The title prop is used as
-	aria-labelledby; if you supply a `header` snippet it replaces the
-	default title bar entirely (no aria-labelledby is set — provide
-	your own aria-label on the dialog content).
-
-	Variants:
-	  - `default` — a small dialog pinned near the top of the viewport.
-	  - `poster`  — a large, centred surface for a full-page artefact
-	    (the case card). Deeper scrim, heavier backdrop blur, no
-	    dialog chrome of its own: the artefact supplies its own frame.
-	    Use `ariaLabel` to name the dialog when there is no `title`.
+	`variant="poster"` is a large centred surface for the case card, which brings
+	its own frame; name it with `ariaLabel`.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { fade, panel } from '$lib/motion';
 
 	interface Props {
@@ -39,6 +20,8 @@
 		    `title` (i.e. when a custom `header` snippet is supplied). */
 		ariaLabel?: string;
 		onClose: () => void;
+		/** Asked before Escape, × or a click beside it closes the dialog. */
+		canClose?: () => boolean;
 		children?: Snippet;
 		header?: Snippet;
 		footer?: Snippet;
@@ -52,6 +35,7 @@
 		variant = 'default',
 		ariaLabel,
 		onClose,
+		canClose = () => true,
 		children,
 		header,
 		footer,
@@ -59,14 +43,31 @@
 
 	const titleId = `modal-title-${Math.random().toString(36).slice(2, 9)}`;
 	let dialogEl: HTMLDivElement | null = $state(null);
-	let triggerEl: HTMLElement | null = null;
+
+	/**
+	 * Back to where the dialog was opened. When that row was deleted, the list
+	 * it was in takes the focus, so Tab goes on from there.
+	 */
+	async function giveFocusBack(path: HTMLElement[]) {
+		await tick();
+		const next = path.find((el) => el.isConnected);
+		if (!next) return;
+		if (next !== path[0] && next.tabIndex < 0) next.tabIndex = -1;
+		next.focus({ preventScroll: next !== path[0] });
+	}
+
+	function close() {
+		if (dismissable && canClose()) onClose();
+	}
 
 	// Open-side effects: lock body scroll, remember the trigger so we
 	// can return focus on close, focus the first focusable inside.
 	$effect(() => {
 		if (!open) return;
 		if (typeof document === 'undefined') return;
-		triggerEl = (document.activeElement as HTMLElement) ?? null;
+		const path: HTMLElement[] = [];
+		for (let el = document.activeElement; el instanceof HTMLElement && el !== document.body; el = el.parentElement)
+			path.push(el);
 		const prevOverflow = document.body.style.overflow;
 		document.body.style.overflow = 'hidden';
 		// Defer focus until the dialog is rendered.
@@ -80,7 +81,7 @@
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape' && dismissable) {
 				e.preventDefault();
-				onClose();
+				close();
 				return;
 			}
 			if (e.key === 'Tab' && dialogEl) {
@@ -110,13 +111,10 @@
 		return () => {
 			document.removeEventListener('keydown', onKey);
 			document.body.style.overflow = prevOverflow;
-			triggerEl?.focus();
+			void giveFocusBack(path);
 		};
 	});
 
-	function onBackdropClick() {
-		if (dismissable) onClose();
-	}
 </script>
 
 {#if open}
@@ -124,13 +122,7 @@
 	<div
 		class="modal-overlay"
 		class:modal-overlay--poster={variant === 'poster'}
-		onclick={onBackdropClick}
-		onkeydown={(e) => {
-			if (e.key === 'Enter' || e.key === ' ') {
-				e.preventDefault();
-				onBackdropClick();
-			}
-		}}
+		onclick={close}
 		role="presentation"
 		transition:fade
 	></div>
@@ -156,7 +148,7 @@
 						type="button"
 						class="modal-close"
 						aria-label="Close"
-						onclick={onClose}
+						onclick={close}
 					>×</button>
 				{/if}
 			</header>

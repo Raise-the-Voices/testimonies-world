@@ -6,6 +6,7 @@
 	import MediaImage from '$lib/MediaImage.svelte';
 	import StatsBar from '$lib/StatsBar.svelte';
 	import { reveal } from '$lib/motion';
+	import { isVolunteer } from '$lib/session';
 	import type { PageData } from './$types';
 	import type { Person, Statistics } from '$lib/types';
 
@@ -31,13 +32,13 @@
 			value: () => stats?.by_status?.detained ?? 0,
 		},
 		{
-			label: 'Disappeared',
-			value: () => stats?.by_status?.disappeared ?? 0,
+			label: 'Disappeared, incl. alleged',
+			value: () =>
+				(stats?.by_status?.disappeared ?? 0) +
+				(stats?.by_status?.ongoing_enforced_disappearance ?? 0),
 		},
 	];
 
-	// Help items — same data as before, just rendered as prose
-	// paragraphs (no icon cards) for a less AI-grid look.
 	// Loaded after the page is on screen, so a slow case list never holds the
 	// page back. `null` means still loading; the space is reserved meanwhile.
 	let latest = $state<Person[] | null>(null);
@@ -48,26 +49,30 @@
 			.slice(0, 3),
 	);
 
-	const helpItems: { title: string; description: string }[] = [
+	const team = $derived(isVolunteer(data.user));
+	const CONTACT = { href: 'https://raisethevoices.org', label: 'Contact us at RaisetheVoices.org' };
+	const helpItems = $derived([
 		{
 			title: 'Submit a case',
-			description:
-				'If you know of someone facing oppression, log in and submit their story.',
+			description: 'If you know of someone facing oppression, a volunteer can record their story.',
+			link: team ? { href: `${base}/submit`, label: 'Submit a case' } : CONTACT,
 		},
 		{
 			title: 'Update existing cases',
-			description: 'Add new reports with updated information as situations evolve.',
+			description: 'Volunteers add new reports as situations evolve.',
+			link: team ? { href: `${base}/watchdog`, label: 'See cases that need news' } : null,
 		},
 		{
 			title: 'Advocate',
-			description:
-				'Contact us to join as a casework volunteer and amplify documented cases.',
+			description: 'Join as a casework volunteer and amplify documented cases.',
+			link: team ? null : CONTACT,
 		},
 		{
 			title: 'Journalists and NGOs',
-			description: 'Data exports available upon request for reporting and analysis.',
+			description: 'Data exports are available upon request for reporting and analysis.',
+			link: CONTACT,
 		},
-	];
+	]);
 
 	onMount(async () => {
 		try {
@@ -142,7 +147,7 @@
 				{#each portraits as person (person.id)}
 					<li>
 						<a href="{base}/persons/{person.id}" class="portrait" aria-label={person.name}>
-							<span class="portrait-name" aria-hidden="true">{person.name}</span>
+							<span class="portrait-name" aria-hidden="true" dir="auto">{person.name}</span>
 							{#if person.profile_image_url}
 								<MediaImage src={person.profile_image_url} alt="" loading="eager" width="480" height="480" />
 							{/if}
@@ -170,7 +175,10 @@
 			{#each helpItems as item (item.title)}
 				<div class="help-item">
 					<h3>{item.title}</h3>
-					<p>{item.description}</p>
+					<p>
+						{item.description}
+						{#if item.link}<a href={item.link.href}>{item.link.label}</a>{/if}
+					</p>
 				</div>
 			{/each}
 		</div>

@@ -198,17 +198,9 @@ on:
       - 'frontend/**'
 ```
 
-### 1.7 Fix `SCRIPT_NAME` routing break (`backend/.env:9`, `scripts/nginx/rtv-cases:197-213`)
+### 1.7 `SCRIPT_NAME`: withdrawn
 
-Set `SCRIPT_NAME=/testimonies` in deployed `.env`. Extend `scripts/deploy.sh:430-475` smoke test:
-
-```bash
-for path in /testimonies/ /testimonies/api/v1/persons/ /testimonies/static/admin/css/base.css; do
-  curl -fsS -o /dev/null -w "%{http_code} $path\n" "https://${HOST}${path}"
-done
-```
-
-**Tip:** `SCRIPT_NAME` is read at import time on Django (when `STATIC_URL` and other URLs are computed). A server restart is required after changing it — `manage.py` won't pick it up live.
+**Correction: do not set it.** `SCRIPT_NAME` must stay empty. nginx removes `/testimonies` before it passes a request to Django, and gunicorn reads the variable too: with `/testimonies` it answers 500 to every request.
 
 ### 1.8 Add `--radius-control` to `app.css:91`
 
@@ -581,7 +573,7 @@ For each operational task:
 - How to rotate `SECRET_KEY` (and what breaks — sessions, password reset tokens)
 - How to rotate the Fernet key (and the re-encrypt migration)
 - How to restore from backup (and how long it takes)
-- How to fail over if the DB host (10.0.0.100) goes down
+- How to fail over if the DB host goes down
 - How to revoke an Advocate's access immediately (without DB access)
 
 **Tip:** a runbook that hasn't been drilled is a fiction. Quarterly fire drills: rotate a key, restore from backup, revoke access. Time each one. Update the runbook with what surprised you.

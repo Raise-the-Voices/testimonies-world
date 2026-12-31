@@ -11,7 +11,7 @@ Covers the contract spelled out in the design doc:
   - encrypted-source endpoint: only Advocate+ can decrypt; every
     read leaves an AuditLog trace.
 
-Real DB tests, no mocks (per SYSTEM_RULES §7). Cryptography round-
+Real DB tests, no mocks. Cryptography round-
 trips are exercised with a fresh key generated per test process
 (`_TEST_FERNET_KEY` below) — there is no DEV fallback key in
 encryption.py (audit H-6, 2026-09-30). The previous
@@ -24,6 +24,7 @@ from pathlib import Path
 
 from cryptography.fernet import InvalidToken
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from cases.models import AuditLog, Testimonial, TestimonialTag
@@ -202,6 +203,34 @@ class EncryptionRotationAndGateTests(BaseTestCase):
                     ),
                 ):
                     encryption.get_fernet()
+
+    def test_key_is_read_from_the_environment(self):
+        """The variable the operator sets must reach the settings. The other
+        tests override the setting, so they pass even if it is never read."""
+        import os
+        import subprocess
+        import sys
+        from cryptography.fernet import Fernet
+        from django.conf import settings
+        key = Fernet.generate_key().decode()
+        code = (
+            'import django; django.setup()\n'
+            'from cases.testimonials.encryption import decrypt_str, encrypt_str\n'
+            'print(decrypt_str(encrypt_str("round trip")))'
+        )
+        result = subprocess.run(
+            [sys.executable, '-c', code],
+            cwd=settings.BASE_DIR,
+            env={
+                **os.environ,
+                'DJANGO_SETTINGS_MODULE': 'testimonies.settings',
+                'DJANGO_SECRET_KEY': 'test-not-secret',
+                'TESTIMONIALS_FERNET_KEY': key,
+            },
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.stdout.strip(), 'round trip', result.stderr)
 
     def test_dev_key_module_no_longer_exists(self):
         """Audit H-6: `cases.testimonials.dev_key` is deleted. The
@@ -581,7 +610,7 @@ class TestimonialStatusFilterTests(BaseTestCase):
         `status` is in `TestimonialWriteSerializer.Meta.exclude`, so
         any payload value is silently dropped. The model default
         (DRAFT) wins. This is the mass-assignment guard from
-        SYSTEM_RULES §5 applied to the most dangerous field on the
+        Server-controlled fields, applied to the most dangerous field on the
         model.
         """
         self.client.force_login(self.author)
@@ -1388,3 +1417,42 @@ class InternalSerializerCiphertextExclusionTests(BaseTestCase):
                          'plaintext source leaked into internal serializer')
         self.assertNotIn('Erbil precise', body,
                          'plaintext location leaked into internal serializer')
+
+
+class ReviewNotesVisibilityTests(BaseTestCase):
+    """Only the author, advocates and staff read a testimonial's review notes."""
+
+    def setUp(self):
+        super().setUp()
+        self.author = make_user('writer', in_group='Volunteer')
+        self.other_volunteer = make_user('other', in_group='Volunteer')
+        self.advocate = make_user('adv', in_group='Advocate')
+        self.staff = make_user('boss', is_staff=True)
+        self.member = make_user('member')
+        self.testimonial = Testimonial.objects.create(
+            title='Published', slug='published', status=Testimonial.Status.PUBLISHED,
+            published_at=timezone.now(), created_by=self.author,
+            review_notes='Checked with the family on the phone',
+        )
+
+    def notes_seen_by(self, user):
+        client = APIClient()
+        if user is not None:
+            client.force_login(user)
+        body = client.get(f'/api/testimonials/{self.testimonial.pk}/').json()
+        return body.get('review_notes')
+
+    def test_the_author_advocates_and_staff_read_them(self):
+        for user in (self.author, self.advocate, self.staff):
+            self.assertEqual(self.notes_seen_by(user), 'Checked with the family on the phone')
+
+    def test_nobody_else_receives_them(self):
+        for user in (self.other_volunteer, self.member, None):
+            self.assertIsNone(self.notes_seen_by(user), user)
+
+    def test_the_list_follows_the_same_rule(self):
+        client = APIClient()
+        client.force_login(self.other_volunteer)
+        rows = client.get('/api/testimonials/').json()['results']
+        self.assertEqual(len(rows), 1)
+        self.assertNotIn('review_notes', rows[0])

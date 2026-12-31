@@ -1,33 +1,16 @@
 // @vitest-environment jsdom
 /**
- * Editing a case must not empty the fields the editor did not touch.
- *
- * The bug this pins: the person detail payload goes through
- * `PersonDetailSchema`, which turns `last_known_date` into a `Date`
- * (see `isoDateNullable` in `schemas/wire.ts`). The edit form read it
- * with `isoToMonthYear`, which only understood strings — so the month
- * picker came up empty, and the save sent `last_known_date: null`,
- * wiping the stored date on every save.
- *
- * The form under test is the real one: the real `getPerson()`, the real
- * Zod parse, the real submit path. Only the network is stubbed, at the
- * `fetch` layer, so a mock of the API client can't hide the shape the
- * form actually sees.
+ * Editing a case must not lose anything the editor did not touch. The page and
+ * the API client are the real ones; only the network is stubbed.
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { cleanup, render, waitFor, fireEvent } from '@testing-library/svelte';
 import EditCase from './+page.svelte';
 import { page } from '../../../../test-stubs/app-state';
 import { navigationCalls } from '../../../../test-stubs/app-navigation';
-import type { User } from '$lib/types';
+import { stubServer, volunteer, type Sent } from '../../../../test-stubs/server';
 
-/** A volunteer — the edit form is not shown to anonymous readers. */
-const volunteer: User = { authenticated: true, username: 'ada', groups: ['Volunteer'] };
-
-/**
- * The wire shape of one case, as the API returns it: dates as ISO
- * strings, before the Zod boundary converts them.
- */
+/** One case as the API sends it to the team. */
 const wirePerson = {
 	id: 1,
 	name: 'Yawar Habib',
@@ -68,39 +51,18 @@ const wirePerson = {
 	updated_at: '2026-10-05T16:16:59.657486Z'
 };
 
-/** The body of the PATCH the form sent, once it has sent one. */
-let patchBody: Record<string, unknown> | null = null;
-
-function jsonResponse(body: unknown): Response {
-	return {
-		ok: true,
-		status: 200,
-		statusText: 'OK',
-		headers: { get: () => 'application/json' },
-		text: async () => JSON.stringify(body)
-	} as unknown as Response;
-}
+let person: Record<string, unknown>;
+let calls: Sent[];
+const patches = () => calls.filter((c) => c.method === 'PATCH').map((c) => c.body);
 
 beforeEach(() => {
-	patchBody = null;
+	person = { ...wirePerson };
 	page.params = { id: '1' };
-
-	vi.stubGlobal(
-		'fetch',
-		vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-			const url = String(input);
-			const method = (init?.method ?? 'GET').toUpperCase();
-
-			if (url.includes('/categories/')) return jsonResponse([]);
-			if (url.includes('/persons/1/')) {
-				if (method === 'PATCH') {
-					patchBody = JSON.parse(String(init?.body ?? '{}'));
-				}
-				return jsonResponse(wirePerson);
-			}
-			throw new Error(`unexpected request: ${method} ${url}`);
-		})
-	);
+	calls = stubServer({
+		'GET /categories/': [],
+		'PATCH /persons/1/': () => person,
+		'GET /persons/1/': () => person,
+	});
 });
 
 afterEach(() => {
@@ -120,63 +82,57 @@ async function openEditForm() {
 	return container;
 }
 
-/** Press "Save changes" and wait for the PATCH to go out. */
-async function saveEditForm(container: HTMLElement) {
-	const form = container.querySelector('form');
-	expect(form).not.toBeNull();
-	await fireEvent.submit(form as HTMLFormElement);
-	await waitFor(() => {
-		expect(patchBody).not.toBeNull();
-	}, { timeout: 5000 });
-	return patchBody as unknown as Record<string, unknown>;
-}
-
-function fieldValue(container: HTMLElement, id: string): string {
-	const input = container.querySelector<HTMLInputElement>(`#${id}`);
-	expect(input).not.toBeNull();
-	return input?.value ?? '';
-}
+const type = (container: HTMLElement, id: string, value: string) =>
+	fireEvent.input(container.querySelector(`#${id}`)!, { target: { value } });
+const save = (container: HTMLElement) => fireEvent.submit(container.querySelector('form')!);
+const fieldValue = (container: HTMLElement, id: string) =>
+	container.querySelector<HTMLInputElement>(`#${id}`)?.value;
 
 describe('editing a case', () => {
-	it('shows the last known month the case carries', async () => {
+	it('shows what the case holds', async () => {
 		const container = await openEditForm();
-
 		expect(fieldValue(container, 'last_known_date')).toBe('2026-01');
-	});
-
-	it('keeps the last known date when the case is saved', async () => {
-		const container = await openEditForm();
-
-		const body = await saveEditForm(container);
-
-		// The month picker is month-precision, so the day is the 1st. What
-		// must not happen is the field arriving empty and being sent as
-		// null — that is what erased the stored date.
-		expect(typeof body.last_known_date).toBe('string');
-		expect(body.last_known_date).toMatch(/^2026-01/);
-	});
-
-	it('keeps age, gender, source and source URL when the case is saved', async () => {
-		const container = await openEditForm();
-
 		expect(fieldValue(container, 'age_at_incident')).toBe('42');
 		expect(fieldValue(container, 'gender')).toBe('F');
-		expect(fieldValue(container, 'authoritative_source')).toBe('ACGT');
 		expect(fieldValue(container, 'authoritative_url')).toBe('https://example.org/case/12345');
-
-		const body = await saveEditForm(container);
-
-		expect(body.age_at_incident).toBe(42);
-		expect(body.gender).toBe('F');
-		expect(body.authoritative_source).toBe('ACGT');
-		expect(body.authoritative_url).toBe('https://example.org/case/12345');
 	});
 
-	it('returns to the case page after the save', async () => {
+	it('sends only the changed answers and returns to the case', async () => {
 		const container = await openEditForm();
+		await type(container, 'occupation', 'Nurse');
+		await save(container);
+		await waitFor(() => expect(patches()).toEqual([{ occupation: 'Nurse' }]));
+		await waitFor(() => expect(navigationCalls).toContain('/persons/1'));
+	});
 
-		await saveEditForm(container);
+	it('empties an answer that was cleared', async () => {
+		const container = await openEditForm();
+		await type(container, 'last_known_date', '');
+		await type(container, 'age_at_incident', '');
+		await save(container);
+		await waitFor(() => expect(patches()).toEqual([{ last_known_date: null, age_at_incident: null }]));
+	});
 
-		expect(navigationCalls).toContain('/persons/1');
+	it('shows no form when the private answers did not arrive', async () => {
+		for (const key of ['legal_name', 'medical_notes', 'precise_location']) delete person[key];
+		const { container } = render(EditCase, { props: { data: { user: volunteer, error: null } } });
+		await waitFor(() => expect(container.textContent).toContain('signed out'));
+		expect(container.querySelector('form')).toBeNull();
+	});
+
+	it('shows no form when the case could not be read', async () => {
+		calls = stubServer({ 'GET /categories/': [], 'GET /persons/1/': null });
+		const { container } = render(EditCase, { props: { data: { user: volunteer, error: null } } });
+		await waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull());
+		expect(container.querySelector('form')).toBeNull();
+	});
+
+	it('removes the photo by sending null', async () => {
+		person.profile_image_url = '/public-media/x.jpg';
+		const container = await openEditForm();
+		const remove = [...container.querySelectorAll('button')].find((b) => /remove photo/i.test(b.textContent!))!;
+		await fireEvent.click(remove);
+		await save(container);
+		await waitFor(() => expect(patches()).toEqual([{ profile_image: null }]));
 	});
 });

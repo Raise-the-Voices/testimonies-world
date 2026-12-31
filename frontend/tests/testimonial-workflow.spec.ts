@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test';
  * visible and the Reject button is rendered on the detail page.
  *
  * The auth storageState (playwright/.auth/advocate.json) must be
- * produced by the auth bootstrap (see TESTIMONIAL_E2E_AUTH.md).
+ * produced by the auth bootstrap (see tests/auth.setup.ts).
  * If the file is missing, Playwright will start the project with
  * an empty cookie jar — the Review queue tab won't render, and the
  * first `.click()` on it will fail with a clear selector error
@@ -50,7 +50,7 @@ test.describe('Testimonial workflow — Reject', () => {
         // 1.63.x.
         test.skip(testInfo.project.name === 'anon', 'requires advocate session');
         // 1. Open the UI on the Review queue tab directly. The page reads
-        //    ?tab= on mount (see tabFromUrl() in +page.svelte) and the
+        //    ?tab= from the address and the
         //    post-action redirect from WorkflowActions lands back on a
         //    ?tab= URL — so deep-linking is the realistic user path and
         //    also the most robust against any client-side tab-click
@@ -76,10 +76,7 @@ test.describe('Testimonial workflow — Reject', () => {
         await expect(page).toHaveURL(/\/testimonies\/testimonials\/\d+/);
 
         // 4. Trigger the rejection modal.
-        //    Class hook .action-btn-danger is the design-system marker for
-        //    destructive transitions; "Reject…" is the only one shown on
-        //    an under-review row for an advocate.
-        const rejectButton = page.locator('button.action-btn-danger');
+        const rejectButton = page.getByRole('button', { name: 'Reject…' });
         await expect(rejectButton).toBeVisible();
         await rejectButton.click();
 
@@ -96,7 +93,7 @@ test.describe('Testimonial workflow — Reject', () => {
         // Confirm button is disabled until the textarea has content —
         // proves we drove the enabled-state transition, not just clicked
         // blindly.
-        const confirmButton = page.locator('button.reject-btn-confirm');
+        const confirmButton = page.getByRole('button', { name: 'Reject testimonial' });
         await expect(confirmButton).toBeEnabled();
         await confirmButton.click();
 

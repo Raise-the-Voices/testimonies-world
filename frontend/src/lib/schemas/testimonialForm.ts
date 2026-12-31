@@ -1,23 +1,9 @@
 /**
- * Client-side validation schema for the new-testimonial form.
- *
- * The backend enforces the same rules server-side via the
- * TestimonialWrite serializer; this schema exists so the user doesn't
- * round-trip on obvious errors (gibberish, blank required fields,
- * missing source label) and so the validation rules live in ONE place
- * instead of a wall of if/else branches inside the page component.
- *
- * Field names mirror the form's `bind:value` identifiers, which means
- * the Zod `issue.path[0]` lines up with the `<input id="...">`
- * attributes used by the page's focus-on-first-error helper. No
- * translation table required.
- *
- * The visibility enums are sourced from the Orval-generated schema so
- * the validator stays in lockstep with the backend serializer — any
- * new visibility value added to the backend appears here the next time
- * the API is regenerated.
+ * What a testimonial needs before it is sent. Keys are the API's own names, so
+ * these messages and the API's go to the same fields.
  */
 import { z } from 'zod';
+import { isRealText, notRealText, zodToFieldErrors } from './formErrors';
 import {
 	TestimonialSourceVisibilityEnum,
 	TestimonialLocationVisibilityEnum,
@@ -40,38 +26,15 @@ const locationVisibilityEnum = z.enum(
 	],
 );
 
-/** `incident_date_precision` isn't surfaced in the Orval-generated
- *  `TestimonialWriteRequest` (drf-spectacular skipped it during
- *  introspection — see the page comment for the workaround). The
- *  backend accepts the same three-value literal. */
-const incidentDatePrecisionEnum = z.enum(['exact', 'approximate', 'unknown']);
-
-/** Reject pure-punctuation / whitespace-only strings AND
- *  one-character-repeated spam like 'aaaaa' or '-----'. Used as a
- *  `.refine` predicate on free-text fields where a placeholder
- *  would otherwise pass a length check. */
-function isNotGibberish(s: string): boolean {
-	return !/^[\W_]+$/.test(s) && !/^(.)\1{4,}$/.test(s);
-}
-
-const gibberishMessage = (label: string): string =>
-	`${label} looks like gibberish — please write a real description.`;
-
-/** Validate the new-testimonial form. Use `safeParse`; convert the
- *  resulting `ZodError` to a `Record<string, string>` of the first
- *  message per field for inline display. */
-export const newTestimonialSchema = z
+const newTestimonialSchema = z
 	.object({
 		title: z
 			.string()
 			.trim()
 			.min(1, 'Title is required.')
-			// zod's chained `.min()` short-circuits on the first failing
-			// constraint, so an empty title surfaces "Title is required."
-			// rather than the length message below.
 			.min(
 				5,
-				'Title needs at least 5 characters — a single letter or a placeholder is not enough context.',
+				'Title needs at least 5 characters.',
 			),
 		country: z
 			.string()
@@ -79,8 +42,7 @@ export const newTestimonialSchema = z
 			.min(1, 'Country is required.')
 			.min(2, 'Country needs at least 2 characters.'),
 		region: z.string().trim(),
-		incidentDate: z.string(),
-		incidentDatePrecision: incidentDatePrecisionEnum,
+		incident_date: z.string().nullable(),
 		language: z.string(),
 		summary: z
 			.string()
@@ -88,29 +50,25 @@ export const newTestimonialSchema = z
 			.min(1, 'Summary is required for readers.')
 			.min(
 				20,
-				'Summary should be at least 20 characters — a sentence, not a placeholder.',
+				'Summary needs at least 20 characters.',
 			)
-			.refine(isNotGibberish, { message: gibberishMessage('Summary') }),
+			.refine(isRealText, { message: notRealText('Summary') }),
 		narrative: z
 			.string()
 			.trim()
 			.min(1, 'Narrative is required.')
 			.min(
 				50,
-				'Narrative should be at least 50 characters — even a short testimony needs a paragraph.',
+				'Narrative needs at least 50 characters.',
 			)
-			.refine(isNotGibberish, { message: gibberishMessage('Narrative') }),
+			.refine(isRealText, { message: notRealText('Narrative') }),
 		outcome: z.string().trim(),
-		verificationLevel: z.string(),
-		sourceVisibility: sourceVisibilityEnum,
-		publicSourceLabel: z.string().trim(),
-		locationVisibility: locationVisibilityEnum,
-		familyProtected: z.boolean(),
-		contactProtected: z.boolean(),
-		// Linked Person FK — optional. Validated as a nullable positive
-		// integer so the picker can clear it (null) without failing
-		// the schema, and so a stale id (>0) is still rejected by
-		// the backend's Person existence check on write.
+		verification_level: z.string().optional(),
+		source_visibility: sourceVisibilityEnum,
+		public_source_label: z.string().trim(),
+		location_visibility: locationVisibilityEnum,
+		family_protected: z.boolean(),
+		contact_protected: z.boolean(),
 		person: z.number().int().positive().nullable().optional(),
 	})
 	.superRefine((data, ctx) => {
@@ -118,18 +76,22 @@ export const newTestimonialSchema = z
 		// anything other than 'hidden'), the public label needs to
 		// describe their role.
 		if (
-			data.sourceVisibility !== 'hidden' &&
-			data.publicSourceLabel.length < 3
+			data.source_visibility !== 'hidden' &&
+			data.public_source_label.length < 3
 		) {
 			ctx.addIssue({
 				code: 'custom',
-				path: ['publicSourceLabel'],
+				path: ['public_source_label'],
 				message:
-					'Public source label is required when source is not hidden — describe the role (e.g. "Family member", "Local witness").',
+					'Describe the source for readers, for example “Family member”.',
 			});
 		}
 	});
 
 export type NewTestimonialInput = z.infer<typeof newTestimonialSchema>;
 
-export { zodToFieldErrors } from './formErrors';
+/** The first message for each field that needs attention. */
+export function testimonialProblems(form: NewTestimonialInput): Record<string, string> {
+	const result = newTestimonialSchema.safeParse(form);
+	return result.success ? {} : zodToFieldErrors(result.error);
+}

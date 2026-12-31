@@ -17,6 +17,8 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from cases.models import Testimonial, TestimonialTag
+from cases.publication import Publication, report_is_internal
+from cases.roles import request_is_advocate
 from cases.visibility import can_view_private
 
 # Slug auto-generation: a UUID-prefixed default. Module-level so
@@ -30,10 +32,37 @@ class TestimonialTagSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'description']
 
 
+def _mask(data, testimonial):
+    """What someone who is neither on the team nor the author may read."""
+    public = TestimonialPublicSerializer.Meta.fields
+    data = {name: value for name, value in data.items() if name in public}
+    if testimonial.source_visibility == Testimonial.SourceVisibility.HIDDEN:
+        data['public_source_label'] = ''
+    place = testimonial.location_visibility
+    if place in (Testimonial.LocationVisibility.HIDDEN,
+                 Testimonial.LocationVisibility.PUBLIC_COUNTRY):
+        data['region'] = data['public_location_display'] = ''
+    if place == Testimonial.LocationVisibility.HIDDEN:
+        data['country'] = ''
+
+    # A link to a case that does not show its name would name the witness.
+    person, report = testimonial.person, testimonial.report
+    if person and not _is_open(person):
+        data['linked_person_id'] = data['linked_report_id'] = None
+    elif report and (report_is_internal(report) or not _is_open(report.person)):
+        data['linked_report_id'] = None
+    return data
+
+
+def _is_open(person):
+    case = Publication(person)
+    return case.is_public and case.named
+
+
 class TestimonialPublicSerializer(serializers.ModelSerializer):
     """Public-facing payload — masks source + location by visibility flags.
 
-    Server-side masking is the security boundary (SYSTEM_RULES §10).
+    Server-side masking is the security boundary.
     The frontend never sees redacted fields in the first place.
 
     The `source_visible` boolean captures whether *any* source
@@ -43,8 +72,10 @@ class TestimonialPublicSerializer(serializers.ModelSerializer):
 
     source_visible = serializers.SerializerMethodField()
     tags = TestimonialTagSerializer(many=True, read_only=True)
-    linked_person_id = serializers.IntegerField(source='person_id', read_only=True)
-    linked_report_id = serializers.IntegerField(source='report_id', read_only=True)
+    linked_person_id = serializers.IntegerField(
+        source='person_id', read_only=True, allow_null=True)
+    linked_report_id = serializers.IntegerField(
+        source='report_id', read_only=True, allow_null=True)
 
     class Meta:
         model = Testimonial
@@ -87,6 +118,15 @@ class TestimonialPublicSerializer(serializers.ModelSerializer):
         """
         return obj.source_visibility != Testimonial.SourceVisibility.HIDDEN
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if can_view_private(request) or (
+                user and user.is_authenticated and instance.created_by_id == user.pk):
+            return data
+        return _mask(data, instance)
+
 
 class TestimonialInternalSerializer(TestimonialPublicSerializer):
     """Advocate+ read shape — same as public PLUS workflow metadata.
@@ -116,24 +156,20 @@ class TestimonialInternalSerializer(TestimonialPublicSerializer):
         read_only_fields = fields
 
     def to_representation(self, instance):
-        # An account with no role reads other people's testimonials in the
-        # public shape: no review notes, no reviewer or author ids.
         data = super().to_representation(instance)
         request = self.context.get('request')
-        if can_view_private(request):
-            return data
         user = getattr(request, 'user', None)
-        if user and user.is_authenticated and instance.created_by_id == user.pk:
-            return data
-        public = TestimonialPublicSerializer.Meta.fields
-        return {name: value for name, value in data.items() if name in public}
+        author = bool(user and user.is_authenticated and instance.created_by_id == user.pk)
+        if not (author or request_is_advocate(request)):
+            data.pop('review_notes', None)
+        return data
 
 
 class TestimonialWriteSerializer(serializers.ModelSerializer):
     """Create / update shape for any role (Volunteer can create drafts).
 
     Server-controlled fields are read-only and silently dropped on
-    input (SYSTEM_RULES §5):
+    input:
       - status + all `*_by` + `*_at` workflow fields: only mutated
         via the transition actions, never via direct PATCH.
       - schema_version + is_exported: server-pinned.
@@ -143,9 +179,6 @@ class TestimonialWriteSerializer(serializers.ModelSerializer):
         accessors (exposed via dedicated action endpoints when
         permission is held).
     """
-
-    text_fields = ['summary', 'narrative', 'outcome', 'review_notes']
-    url_fields = []  # no user-supplied URLs
 
     class Meta:
         model = Testimonial
@@ -169,28 +202,13 @@ class TestimonialWriteSerializer(serializers.ModelSerializer):
             'slug': {'required': False, 'allow_blank': True},
         }
 
-    def validate(self, attrs):
-        """Run sanitize_text on free-text fields (defense in depth)."""
-        attrs = super().validate(attrs)
-        for f in self.text_fields:
-            if f in attrs and isinstance(attrs[f], str):
-                # Imported lazily so this serializer can be imported
-                # without dragging in the sanitizer module
-                # unconditionally (it imports bleach).
-                from cases.sanitizers import sanitize_text
-                attrs[f] = sanitize_text(attrs[f])
-        return attrs
-
     def validate_source_visibility(self, value):
         # Volunteers may set hidden / public_anonymous but never
         # public_named — a volunteer should not be able to unilaterally
         # publish a source's name. Advocate+ can override.
         request = self.context.get('request')
         if value == Testimonial.SourceVisibility.PUBLIC_NAMED:
-            user = getattr(request, 'user', None)
-            if not (user and user.is_authenticated
-                    and (user.is_staff
-                         or user.groups.filter(name='Advocate').exists())):
+            if not request_is_advocate(request):
                 raise serializers.ValidationError(
                     'Only Advocates or Admins may mark a source as '
                     'publicly named — use "public_anonymous" or '

@@ -43,13 +43,8 @@ WHAT IS NOT IN THE FEED
     full name, the aliases, the date of birth, the rough location or the
     private reports. See cases/card/serializers.py for the masking rules.
 
-Role scoping (matches the existing repo convention):
-  staff     — sees every entry
-  advocate  — sees every entry
-  volunteer — sees every entry, because what is in the feed is already
-              public: published cases, their reports, their published
-              updates and testimonials. The FEED never carries a record
-              that the case's own page does not publish.
+Everybody sees the same public entries. The names of the people who wrote them
+(`actor_name`, `actor_initials`, `title`) go to the team only.
 """
 
 from django.db.models import Q
@@ -58,8 +53,9 @@ from drf_spectacular.utils import (OpenApiParameter, OpenApiResponse,
 from rest_framework import permissions, serializers, viewsets
 from rest_framework.response import Response
 
-from .card.serializers import build_card_payload
-from .models import CaseUpdate, Person, Report
+from .models import CaseUpdate, Person, Report, Testimonial
+from .publication import Publication, internal_report_q, public_q
+from .visibility import can_view_private, public_persons
 
 
 # How many entries the feed returns at once. A dashboard shows a handful
@@ -86,26 +82,14 @@ KINDS = (
 
 
 def _display_name(person):
-    """The person's masked name: what the public Case Information Card shows.
-
-    The card's own rules decide how much of a name is published (full,
-    partial or withheld), so the feed cannot publish more than the card
-    does. `build_card_payload` is where those rules live; this reads the
-    name it settled on rather than re-deriving it, so the two can never
-    disagree.
-    """
-    payload = build_card_payload(person)
-    return payload.get('title') or 'A case'
+    """The name as the public card and case page show it."""
+    return Publication(person).display_name or 'A case'
 
 
 def _actor_name(user):
     """The name of the person who did the thing, as the feed shows it.
 
-    A person's own name is not masked the way a case's subject's is: the
-    feed is about what volunteers did, and naming them is the point of a
-    line like "Nadia K. added a report on Leyla A.". A user with no name
-    set falls back to the username, and a row with no actor (a
-    system-created row) shows nobody.
+    Only for the team. A user with no name set falls back to the username.
     """
     if user is None:
         return None
@@ -174,7 +158,11 @@ class ActivityViewSet(viewsets.GenericViewSet):
         kind are read, so `?kind=X&limit=N` returns up to N entries of
         kind X however many newer entries of other kinds there are.
         """
-        from .models import Testimonial
+        # Sign-up is open, so volunteers are named to the team only.
+        named = can_view_private(request)
+
+        def actor_of(user):
+            return _actor_name(user) if named else None
 
         def wanted(entry_kind):
             return kind is None or kind == entry_kind
@@ -184,13 +172,12 @@ class ActivityViewSet(viewsets.GenericViewSet):
         # --- Cases opened ---------------------------------------------------
         # A published case file, entered by somebody.
         cases = (
-            Person.objects
-            .filter(is_published=True)
+            public_persons()
             .select_related('created_by')
             .order_by('-created_at')[:limit]
         )
         for person in (cases if wanted(KIND_CASE_OPENED) else ()):
-            actor = _actor_name(person.created_by)
+            actor = actor_of(person.created_by)
             entries.append({
                 'id': f'case-{person.pk}',
                 'kind': KIND_CASE_OPENED,
@@ -213,12 +200,13 @@ class ActivityViewSet(viewsets.GenericViewSet):
         # case's own page does not publish".
         reports = (
             Report.objects
-            .filter(person__is_published=True, is_private=False)
+            .filter(public_q('person__'))
+            .exclude(internal_report_q())
             .select_related('person', 'created_by')
             .order_by('-created_at')[:limit]
         )
         for report in (reports if wanted(KIND_REPORT_ADDED) else ()):
-            actor = _actor_name(report.created_by)
+            actor = actor_of(report.created_by)
             entries.append({
                 'id': f'report-{report.pk}',
                 'kind': KIND_REPORT_ADDED,
@@ -239,12 +227,12 @@ class ActivityViewSet(viewsets.GenericViewSet):
         # draft that has not been filed.
         updates = (
             CaseUpdate.objects
-            .filter(person__is_published=True, update_date__isnull=False)
+            .filter(public_q('person__'), update_date__isnull=False)
             .select_related('person', 'verified_by')
             .order_by('-created_at')[:limit]
         )
         for update in (updates if wanted(KIND_CASE_UPDATED) else ()):
-            actor = _actor_name(update.verified_by)
+            actor = actor_of(update.verified_by)
             entries.append({
                 'id': f'update-{update.pk}',
                 'kind': KIND_CASE_UPDATED,
@@ -264,12 +252,16 @@ class ActivityViewSet(viewsets.GenericViewSet):
         # testimonial's own title, which its author wrote for publication.
         testimonials = (
             Testimonial.objects
-            .filter(status=Testimonial.Status.PUBLISHED)
+            .filter(Q(person__isnull=True) | public_q('person__'),
+                    status=Testimonial.Status.PUBLISHED, published_at__isnull=False)
+            # The list and detail of testimonials hide one whose case the
+            # family refused, also when it is linked through its report.
+            .exclude(report__person__consent_public_publication='no')
             .select_related('person', 'published_by')
             .order_by('-published_at')[:limit]
         )
         for testimonial in (testimonials if wanted(KIND_TESTIMONIAL_PUBLISHED) else ()):
-            actor = _actor_name(testimonial.published_by)
+            actor = actor_of(testimonial.published_by)
             entries.append({
                 'id': f'testimonial-{testimonial.pk}',
                 'kind': KIND_TESTIMONIAL_PUBLISHED,
@@ -286,10 +278,7 @@ class ActivityViewSet(viewsets.GenericViewSet):
                     testimonial.person.current_status
                     if testimonial.person_id else None
                 ),
-                'url': (
-                    f'/testimonials/{testimonial.pk}'
-                    if testimonial.pk else None
-                ),
+                'url': f'/testimonials/{testimonial.pk}',
                 'occurred_at': testimonial.published_at,
             })
 

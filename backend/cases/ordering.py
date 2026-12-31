@@ -35,6 +35,8 @@ from __future__ import annotations
 from django.db.models import F
 from rest_framework.filters import OrderingFilter
 
+from .visibility import can_view_private
+
 
 class PersonOrderingFilter(OrderingFilter):
     """``OrderingFilter`` that sorts NULL dates last and breaks ties.
@@ -60,11 +62,23 @@ class PersonOrderingFilter(OrderingFilter):
             fields = [param.strip() for param in params.split(',')]
             ordering = self.remove_invalid_fields(queryset, fields, view, request)
             if ordering:
+                if not can_view_private(request):
+                    ordering = [self._as_public(term) for term in ordering]
                 return self._expand(ordering)
 
-        # No ordering was included, or all the ordering fields were
-        # invalid — same fallback as the parent class.
+        # Without a valid ?ordering=, a search keeps its best match first.
+        if (request.query_params.get('search') or '').strip():
+            return None
         return self.get_default_ordering(view)
+
+    @staticmethod
+    def _as_public(term):
+        """Sort by what a visitor sees, so the order gives nothing away.
+        The columns come from `publication.public_sort_columns`."""
+        name = term.lstrip('-')
+        if name in ('name', 'country'):
+            return term.replace(name, f'public_{name}')
+        return term
 
     def _expand(self, terms):
         """Rewrite nullable-column terms; append the tiebreak once."""

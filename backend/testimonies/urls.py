@@ -1,3 +1,4 @@
+from allauth.account.decorators import secure_admin_login
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
@@ -18,7 +19,6 @@ from cases.testimonials.views import (
 from cases.views import (
     AuditLogViewSet,
     CaseCategoryViewSet,
-    DebugRecentPersonsView,
     FamilyRelationshipViewSet,
     MediaDownloadView,
     MediaViewSet,
@@ -83,6 +83,7 @@ def session_info(request):
         groups = list(request.user.groups.values_list('name', flat=True))
         return JsonResponse({
             'authenticated': True,
+            'id': request.user.pk,
             'username': request.user.username,
             'email': request.user.email,
             'groups': groups,
@@ -161,19 +162,12 @@ handler404 = 'testimonies.urls.json_404'
 handler500 = 'testimonies.urls.json_500'
 
 
+# The admin's own login form has no limit on attempts; the account page has.
+admin.site.login = secure_admin_login(admin.site.login)
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include(router.urls)),
-    # /api/debug/recent-persons/ — staff-only self-audit endpoint for
-    # smoke-testing the create → DB → retrieve lifecycle. Registered
-    # as a plain URL (not via router.register) because
-    # DebugRecentPersonsView is a generics.ListAPIView, not a
-    # ViewSet. See cases/views.py.
-    path(
-        'api/debug/recent-persons/',
-        DebugRecentPersonsView.as_view(),
-        name='debug-recent-persons',
-    ),
     path('api/session/', session_info),
     # /logout/done/ — success screen rendered after allauth clears
     # the session cookie. See logout_done() in cases/views.py and
@@ -199,11 +193,7 @@ urlpatterns = [
         SpectacularRedocView.as_view(url_name='schema'),
         name='redoc',
     ),
-    # Protected media — see serve_protected_media() in cases/views.py.
-    # Authenticated only; visibility-tier check is performed inside
-    # the view so sensitive / restricted media can't be downloaded by
-    # guessing the filename. Nginx proxies /media/ to gunicorn; this
-    # route handles the actual access-control + file streaming.
+    # Files that are not public. The view checks who may read each one.
     #
     # The trailing `(?P<path>.*)` (not Django's `<path:path>`) is what
     # makes `/media/` itself match. `<path:path>` rejects the empty

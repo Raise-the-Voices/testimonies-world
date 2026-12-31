@@ -28,17 +28,44 @@ works correctly — without this, the throttle always uses the
 production rate and tests can't shrink the cap.
 """
 
+from django.conf import settings
 from rest_framework.settings import api_settings
-from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
+from rest_framework.throttling import (
+    AnonRateThrottle, ScopedRateThrottle, SimpleRateThrottle, UserRateThrottle,
+)
+
+from .audit import client_ip
 
 
-class ActionScopedThrottle(ScopedRateThrottle):
+class _ByOurAddress:
+    """Count visitors by the address our proxies saw, not one they sent.
+
+    Until the number of proxies is confirmed the whole header counts. That can
+    be evaded, but a wrong guess would make all visitors share one limit.
+    """
+
+    def get_ident(self, request):
+        forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
+        if forwarded and not settings.PROXY_COUNT_CONFIRMED:
+            return ''.join(forwarded.split())
+        return client_ip(request) or 'unknown'
+
+
+class VisitorThrottle(_ByOurAddress, AnonRateThrottle):
+    pass
+
+
+class SignedInThrottle(_ByOurAddress, UserRateThrottle):
+    pass
+
+
+class ActionScopedThrottle(_ByOurAddress, ScopedRateThrottle):
     """Per-action throttle scope resolver.
 
     Usage on a viewset:
 
         class PersonViewSet(viewsets.ModelViewSet):
-            throttle_classes = [ActionScopedThrottle]
+            throttle_classes = WITH_ACTION_LIMITS
             throttle_scopes = {
                 'create': 'submit',
                 'update': 'mutation',
@@ -122,3 +149,7 @@ class ActionScopedThrottle(ScopedRateThrottle):
         self.rate = self.get_rate()
         self.num_requests, self.duration = self.parse_rate(self.rate)
         return SimpleRateThrottle.allow_request(self, request, view)
+
+
+# `throttle_classes` on a view replaces the defaults, so both are listed.
+WITH_ACTION_LIMITS = [*api_settings.DEFAULT_THROTTLE_CLASSES, ActionScopedThrottle]

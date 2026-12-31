@@ -1,47 +1,12 @@
-<!--
-  /dashboard - the operator command center.
-
-  Layout (desktop, single column at all breakpoints - the dashboard
-  reads top-to-bottom so the user can track which card they're on
-  without their eyes jumping between columns):
-
-    +-------------------------------------------------+
-    | Header: title + scope badge + Refresh btn       |
-    +-------------------------------------------------+
-    | 4-tile summary row (open / my work / notifs / stale)
-    +-------------------------------------------------+
-    | Quick actions                                   |
-    +-------------------------------------------------+
-    | Recent activity                                 |
-    +-------------------------------------------------+
-    | Status breakdown                                |
-    +-------------------------------------------------+
-    | Recently updated cases                          |
-    +-------------------------------------------------+
-    | My recent casework (Advocate/Admin only)        |
-    +-------------------------------------------------+
-
-  Anti-flicker design
-  -------------------
-  - Each section is independently wrapped with a fixed `min-height`
-    so swapping skeleton → content never reflows the page.
-  - Skeleton → content transitions use `transition:fade` from
-    `$lib/motion` (240 ms) so the swap is a soft crossfade, not a
-    hard cut. Reduced motion turns them off entirely.
-  - Auth state derives from `data.user` (SSR-hydrated by +layout.ts)
-    instead of the global `$user` store. Without this, the SSR HTML
-    would render the unauthenticated chrome and the client hydration
-    would snap to the authenticated state — the classic "you must be
-    logged in" flash on hard refresh.
-  - Skeletons render only when data is genuinely loading (initial
-    soft-nav load, manual refresh). Hard refresh with SSR success
-    renders real content directly — no skeleton at all.
--->
+<!-- /dashboard: what happened, what needs attention, and shortcuts, for the team. -->
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { invalidateAll } from '$app/navigation';
 	import { fade } from '$lib/motion';
 	import StatusBadge from '$lib/StatusBadge.svelte';
+	import LoginRequired from '$lib/LoginRequired.svelte';
+	import DateText from '$lib/DateText.svelte';
+	import { relativeTime } from '$lib/relativeTime';
 	import DashboardCard from '$lib/DashboardCard.svelte';
 	import StatisticsCard from '$lib/StatisticsCard.svelte';
 	import QuickActions from '$lib/QuickActions.svelte';
@@ -118,33 +83,18 @@
 		},
 		{
 			label: 'Open contacts',
-			description: 'Always-private contacts registry.',
+			description: 'People involved in cases. Never public.',
 			href: '/contacts',
 			visible: isAdvocate(currentUser),
 		},
 		{
 			label: 'Audit log',
-			description: 'Full system activity (admin).',
+			description: 'Who opened or changed private records.',
 			href: '/dashboard/audit-logs',
 			visible: isAdmin(currentUser),
 		},
 	]);
 	const visibleActions = $derived(allActions.filter((a) => a.visible));
-
-	function formatRelative(iso: string | null | undefined): string {
-		if (!iso) return '';
-		const then = new Date(iso).getTime();
-		if (Number.isNaN(then)) return '';
-		const diffMs = Date.now() - then;
-		const mins = Math.floor(diffMs / 60000);
-		if (mins < 1) return 'just now';
-		if (mins < 60) return `${mins}m ago`;
-		const hours = Math.floor(mins / 60);
-		if (hours < 24) return `${hours}h ago`;
-		const days = Math.floor(hours / 24);
-		if (days < 30) return `${days}d ago`;
-		return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-	}
 
 	function personHref(id: number): string {
 		return `${base}/persons/${id}`;
@@ -156,11 +106,7 @@
 </script>
 
 <svelte:head>
-	<title>Dashboard - Testimonies.world</title>
-	<meta name="description" content="Operator command center — open cases, your work, recent activity, and quick actions across the platform." />
-	<meta property="og:description" content="Operator command center — open cases, your work, recent activity, and quick actions across the platform." />
-	<meta property="og:type" content="website" />
-	<meta name="twitter:description" content="Operator command center — open cases, your work, recent activity, and quick actions across the platform." />
+	<title>Dashboard — Testimonies.world</title>
 </svelte:head>
 
 <!-- Per-section fallback snippets for `<svelte:boundary>`. Declared at the
@@ -228,6 +174,9 @@
 	</div>
 {/snippet}
 
+{#if !isVolunteer(currentUser)}
+	<LoginRequired message="The dashboard is for the team." />
+{:else}
 <div class="dashboard-page">
 	<header class="page-header">
 		<div>
@@ -298,14 +247,14 @@
 								variant="kpi"
 								label="Total cases"
 								value={data.data.summary.open_cases}
-								hint="All persons, including drafts."
+								hint="Including drafts."
 								href="{base}/persons"
 							/>
 							<StatisticsCard
 								variant="kpi"
-								label="Stale cases"
+								label="Cases without news"
 								value={data.data.summary.stale_cases}
-								hint="Not released, not deceased."
+								hint="Open cases with no report in the last 30 days."
 								href="{base}/watchdog"
 							/>
 							{#if isAdvocate(currentUser) || isAdmin(currentUser)}
@@ -313,24 +262,19 @@
 									variant="kpi"
 									label="My open casework"
 									value={data.data.summary.my_open_casework}
-									hint="Open + in-progress."
+									hint="Open or in progress."
 									href="{base}/casework"
 								/>
-							{:else}
+							{/if}
+							<!-- Only advocates have the bell. -->
+							{#if isAdvocate(currentUser)}
 								<StatisticsCard
 									variant="kpi"
-									label="My reports"
-									value={data.data.recent_reports.length}
-									hint="Most recent across all cases."
-									href="{base}/reports"
+									label="Unread notifications"
+									value={data.data.summary.unread_notifications}
+									hint="Under the bell at the top of the page."
 								/>
 							{/if}
-							<StatisticsCard
-								variant="kpi"
-								label="Unread notifications"
-								value={data.data.summary.unread_notifications}
-								hint={isAdvocate(currentUser) ? 'Advocate in-app alerts.' : 'Account-level alerts.'}
-							/>
 						</section>
 					</div>
 				{/if}
@@ -398,7 +342,7 @@
 					<DashboardCard
 						title="Recent activity"
 						subtitle={scopeLabel === 'staff'
-							? 'System-wide audit log.'
+							? 'What everyone did.'
 							: scopeLabel === 'advocate'
 								? 'Your activity plus casework events.'
 								: 'Your activity across the platform.'}
@@ -423,7 +367,9 @@
 										action={a.action}
 										targetType={a.target_type}
 										targetId={a.target_id}
-										when={formatRelative(a.timestamp)}
+										targetLabel={(a as { target_label?: string }).target_label}
+										targetHref={a.target_type === 'person' && a.target_id > 0 && a.action !== 'deleted' ? personHref(a.target_id) : null}
+										when={relativeTime(a.timestamp)}
 									/>
 								{/each}
 							</ul>
@@ -445,7 +391,7 @@
 		<div class="dashboard-section status-section">
 			{#if loading}
 				<div class="section-inner" transition:fade>
-					<DashboardCard title="Status breakdown" subtitle="Open cases by current status.">
+					<DashboardCard title="Status breakdown" subtitle="Published cases by status.">
 						<div class="status-skel" aria-hidden="true">
 							<Skeleton variant="rect" height="0.75rem" width="100%" />
 							<div class="status-legend-skel">
@@ -458,7 +404,7 @@
 				</div>
 			{:else if data.data}
 				<div class="section-inner" transition:fade>
-					<DashboardCard title="Status breakdown" subtitle="Open cases by current status.">
+					<DashboardCard title="Status breakdown" subtitle="Published cases by status.">
 						<StatusBreakdownChart counts={data.data.by_status} />
 					</DashboardCard>
 				</div>
@@ -500,10 +446,10 @@
 								{#each data.data.recent_persons as p (p.id)}
 									<li class="person-row">
 										<a href={personHref(p.id)}>
-											<span class="person-name">{p.name}</span>
+											<span class="person-name" dir="auto">{p.name}</span>
 											<span class="person-country">{p.country}</span>
 											<StatusBadge status={p.current_status} />
-											<span class="person-when">{formatRelative(p.updated_at)}</span>
+											<span class="person-when">{relativeTime(p.updated_at)}</span>
 										</a>
 									</li>
 								{/each}
@@ -554,13 +500,13 @@
 									{#each data.data.recent_casework as cw (cw.id)}
 										<li class="casework-row">
 											<a href={caseworkHref(cw.id)}>
-												<span class="cw-desc">{cw.description}</span>
+												<span class="cw-desc" dir="auto">{cw.description}</span>
 												<span class="cw-pills">
 													<span class="cw-action">{cw.action_type.replace(/_/g, ' ')}</span>
 													<span class="cw-status cw-status-{cw.status}">{cw.status.replace(/_/g, ' ')}</span>
 												</span>
 												<span class="cw-meta">
-													<span>{cw.date}</span>
+													<DateText value={cw.date} />
 													{#if cw.performed_by_name}
 														<span>{cw.performed_by_name}</span>
 													{/if}
@@ -578,6 +524,7 @@
 		{/if}
 	{/if}
 </div>
+{/if}
 
 <style>
 	.dashboard-page {

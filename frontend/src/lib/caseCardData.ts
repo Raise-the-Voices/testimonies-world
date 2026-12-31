@@ -113,18 +113,15 @@ export function buildCaseCardData(
 	add('Residence (R/O)', formatResidence(person));
 	add('Profession', person.occupation ?? '');
 
-	// The abduction event lives on a Report, not on the Person: one
-	// case file can carry several reports of the same incident. The
-	// report's own start date stands in for the abduction date when
-	// the dedicated field has not been filled in.
+	// The abduction is recorded on a Report, not on the Person. A report's
+	// own start date says when the report begins, so it is never printed
+	// as the date of the abduction.
 	const abduction = pickAbductionReport(person.reports ?? []);
-	add(
-		'Date of abduction',
-		formatFullDate(abduction?.date_of_abduction ?? abduction?.date_start ?? ''),
-	);
-	add('Time of abduction', abduction?.time_of_abduction ?? '');
-	add('Place of abduction', abduction?.place_of_abduction ?? '');
-	add('Abductors', abduction?.abductors ?? '');
+	const label = incidentLabels(person.current_status);
+	add(label.date, formatFullDate(abduction?.date_of_abduction ?? ''));
+	add(label.time, abduction?.time_of_abduction ?? '');
+	add(label.place, abduction?.place_of_abduction ?? '');
+	add(label.by, abduction?.abductors ?? '');
 
 	return {
 		reference: clean(person.public_reference) || null,
@@ -136,6 +133,21 @@ export function buildCaseCardData(
 		rows,
 		hashtags: categories.map(categoryHashtag).filter(Boolean),
 	};
+}
+
+/**
+ * What the poster calls the event. Only a disappearance is an abduction; an
+ * arrest, for one, is recorded in the same fields.
+ */
+export function incidentLabels(status: string) {
+	return status === 'disappeared' || status === 'ongoing_enforced_disappearance'
+		? {
+				date: 'Date of abduction',
+				time: 'Time of abduction',
+				place: 'Place of abduction',
+				by: 'Abductors',
+			}
+		: { date: 'Date taken', time: 'Time taken', place: 'Place taken', by: 'Taken by' };
 }
 
 /**
@@ -256,12 +268,8 @@ export function resolveParent(
 }
 
 /**
- * Pick the report that documents the abduction.
- *
- * `reports[]` comes back in the model's default order, which is not
- * guaranteed to be chronological, so "the abduction report" is chosen
- * explicitly: the earliest report with a `date_of_abduction`, or —
- * when no report has one — the earliest report by `date_start`.
+ * Pick the report that documents the abduction: the earliest one with a
+ * `date_of_abduction`, or else the first that says how, where or by whom.
  */
 export function pickAbductionReport(reports: Report[]): Report | null {
 	const dated = reports.filter((r) => !!r.date_of_abduction);
@@ -270,15 +278,10 @@ export function pickAbductionReport(reports: Report[]): Report | null {
 			(r.date_of_abduction as string) < (earliest.date_of_abduction as string) ? r : earliest,
 		);
 	}
-
-	const started = reports.filter((r) => !!r.date_start);
-	if (started.length > 0) {
-		return started.reduce((earliest, r) =>
-			(r.date_start as string) < (earliest.date_start as string) ? r : earliest,
-		);
-	}
-
-	return null;
+	return (
+		reports.find((r) => clean(r.time_of_abduction) || clean(r.place_of_abduction) || clean(r.abductors)) ??
+		null
+	);
 }
 
 /** Trim to a non-empty string; anything else becomes ''. */

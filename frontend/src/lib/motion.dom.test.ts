@@ -209,4 +209,17 @@ describe('the counter', () => {
 
 		expect(node.textContent).toBe('128');
 	});
+
+	it('shows the real number below the fold, before anyone scrolls or prints', () => {
+		stubMatchMedia(false);
+		stubIntersectionObserver();
+		const node = document.createElement('span');
+		document.body.appendChild(node);
+		node.getBoundingClientRect = () => ({ top: 5000 }) as DOMRect;
+
+		const count = countUp(node, { value: 54, when: 'visible' });
+		expect(node.textContent).toBe('54');
+		count.update({ value: 60 });
+		expect(node.textContent).toBe('60');
+	});
 });

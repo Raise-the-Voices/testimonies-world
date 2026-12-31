@@ -29,7 +29,6 @@ an account. See ``test_adapters.py`` for the coverage matrix.
 from __future__ import annotations
 
 import logging
-from ipaddress import ip_address
 
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.core.exceptions import ImmediateHttpResponse
@@ -37,6 +36,7 @@ from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from django.contrib import messages
 from django.shortcuts import redirect
 
+from .audit import client_ip
 from .models import PreApprovedEmail
 
 log = logging.getLogger(__name__)
@@ -50,15 +50,7 @@ class CustomAccountAdapter(DefaultAccountAdapter):
     """
 
     def get_client_ip(self, request):
-        # Caddy sends "visitor"; nginx appends Caddy's address. Counting
-        # from the right ignores anything a visitor put in the header.
-        hops = request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')
-        if len(hops) >= 2:
-            try:
-                return str(ip_address(hops[-2].strip()))
-            except ValueError:
-                pass
-        return super().get_client_ip(request)
+        return client_ip(request) or super().get_client_ip(request)
 
 
 class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):

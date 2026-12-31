@@ -151,6 +151,15 @@ describe('buildCaseCardData', () => {
 		expect(labels(data)).not.toContain('Name');
 	});
 
+	it('never prints the start of a report as the date of the abduction', () => {
+		const data = buildCaseCardData(
+			makePerson({ reports: [makeReport({ date_of_abduction: null, date_start: '2024-01-15' })] }),
+			TODAY,
+		);
+		expect(labels(data)).not.toContain('Date of abduction');
+		expect(JSON.stringify(data)).not.toContain('15 Jan 2024');
+	});
+
 	it('omits a row entirely when the value is missing', () => {
 		const data = buildCaseCardData(
 			makePerson({
@@ -291,12 +300,14 @@ describe('pickAbductionReport', () => {
 		expect(report?.id).toBe(1);
 	});
 
-	it('falls back to the earliest report by start date', () => {
+	it('uses a report that names the place when no report has the date', () => {
+		const empty = { date_of_abduction: null, time_of_abduction: null, place_of_abduction: '', abductors: '' };
 		const report = pickAbductionReport([
-			makeReport({ id: 2, date_of_abduction: null, date_start: '2025-12-01' }),
-			makeReport({ id: 1, date_of_abduction: null, date_start: '2025-11-03' }),
+			makeReport({ id: 1, ...empty }),
+			makeReport({ id: 2, ...empty, place_of_abduction: 'Old City' }),
 		]);
-		expect(report?.id).toBe(1);
+		expect(report?.id).toBe(2);
+		expect(pickAbductionReport([makeReport({ ...empty })])).toBeNull();
 	});
 
 	it('has no report when the case records none', () => {

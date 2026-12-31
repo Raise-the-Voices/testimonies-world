@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from decouple import config
+from django.core.exceptions import ImproperlyConfigured
 
 # Set up test-mode flag early so the REST_FRAMEWORK block below can
 # branch on it. The flag is checked again later in the file (the
@@ -48,7 +49,7 @@ DEBUG = config('DEBUG', default=False, cast=bool)
 # mode would be 'silently use the weak fallback' — the opposite of
 # fail-closed.
 # Accept either DJANGO_SECRET_KEY (the documented convention used by
-# CI, pre-push, validate.sh, and CI_CD_TROUBLESHOOTING.md) or SECRET_KEY
+# CI and validate.sh) or SECRET_KEY
 # (the raw name still used by the production systemd unit's .env). Prefer
 # the prefixed form when both are set so the canonical name wins.
 _raw_secret = config('DJANGO_SECRET_KEY', default='') or config('SECRET_KEY', default='')
@@ -62,7 +63,6 @@ elif DEBUG:
 else:
     # Production deploy without a SECRET_KEY → refuse to start.
     # The error message tells the operator exactly what to do.
-    from django.core.exceptions import ImproperlyConfigured
     raise ImproperlyConfigured(
         'SECRET_KEY is not set in the environment. Refusing to start. '
         'Generate one with `python -c "from django.core.management.utils '
@@ -126,15 +126,7 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True  # not a default in older Django versions
 CSRF_COOKIE_HTTPONLY = False     # JS needs to read the CSRF cookie
-# M3 (2026-09-18): tightened SameSite from 'None' to 'Lax'. The 'None'
-# was previously load-bearing for cross-origin downloads through
-# serve_protected_media(); those clients must now switch to a
-# signed-URL flow (see cases/views.py serve_protected_media) or the
-# request will 401. Dev keeps 'Lax' unconditionally — browsers
-# require HTTPS for SameSite=None anyway.
-# CSRF protection unaffected — CsrfViewMiddleware still validates
-# Origin/Referer on state-changing requests.
-# Reference: https://owasp.org/www-community/SameSite
+# Files are read from the same site, so no cross-site cookie is needed.
 SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SAMESITE = 'Lax'
 
@@ -205,6 +197,8 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'allauth.account.middleware.AccountMiddleware',
+    'cases.middleware.NoStoreMiddleware',
+    'cases.middleware.BusyMiddleware',
 ]
 
 ROOT_URLCONF = 'testimonies.urls'
@@ -226,41 +220,35 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'testimonies.wsgi.application'
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': config('PG_DB', default='testimonies_world'),
-        'USER': config('PG_USER', default='testimonies'),
-        'PASSWORD': config('PG_PASSWORD', default=''),
-        'HOST': config('PG_HOST', default='10.0.0.100'),
-        'PORT': config('PG_PORT', default='5432'),
-    }
-}
-
-# SQLite swap — used by:
-#   - the test runner (always, unless USE_POSTGRES_FOR_TESTS=1)
-#   - CI commands that need Django's app registry but no real DB
-#     connection (e.g. `manage.py spectacular` for OpenAPI generation,
-#     and `manage.py check`, `manage.py makemigrations` on runners
-#     without network access to the prod Postgres host).
-#
-# Why SQLite and not Postgres in CI:
-#   - No DB credentials in the runner secret store
-#   - No network hop to 10.0.0.100 (PG host) from a fresh ubuntu-latest
-#   - The OpenAPI bounds it emits for BigIntegerField (±2^31) are the
-#     CANONICAL bounds committed to openapi.yml — see SPECTACULAR_SETTINGS
-#     comment and CI_CD_TROUBLESHOOTING.md for why this matters.
-#
-# The shared dev Postgres user lacks CREATEDB, and the schema is portable
-# (no PG-specific features), so the swap is safe. NAME is a string here so
-# Django's PG connection code never tries to parse it as a SQL identifier.
-import sys as _sys
+# Tests and CI use SQLite, unless USE_POSTGRES_FOR_TESTS=1 asks for PostgreSQL.
+# The integer bounds SQLite gives BigIntegerField are the ones in openapi.yml.
 if not config('USE_POSTGRES_FOR_TESTS', default=False, cast=bool) and (
-    'test' in _sys.argv or config('USE_SQLITE', default=False, cast=bool)
+    _IS_TEST_RUNNER or config('USE_SQLITE', default=False, cast=bool)
 ):
-    DATABASES['default'] = {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': str(BASE_DIR / 'test_db.sqlite3'),
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': str(BASE_DIR / 'test_db.sqlite3'),
+        }
+    }
+else:
+    # No default server outside development: a command run without its .env
+    # must stop here, not reach some database it was not meant for.
+    _pg_host = config('PG_HOST', default='') or ('127.0.0.1' if DEBUG else '')
+    if not _pg_host:
+        raise ImproperlyConfigured(
+            'PG_HOST is not set. Give the address of the PostgreSQL server in '
+            'backend/.env, or set USE_SQLITE=True for a command that needs no data.'
+        )
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': config('PG_DB', default='testimonies_world'),
+            'USER': config('PG_USER', default='testimonies'),
+            'PASSWORD': config('PG_PASSWORD', default=''),
+            'HOST': _pg_host,
+            'PORT': config('PG_PORT', default='5432'),
+        }
     }
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -290,6 +278,9 @@ STORAGES = {
         'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
     },
 }
+if _IS_TEST_RUNNER:
+    # Pages can be rendered without running collectstatic first.
+    STORAGES['staticfiles']['BACKEND'] = 'django.contrib.staticfiles.storage.StaticFilesStorage'
 
 # Media files
 MEDIA_URL = f'{SCRIPT_NAME}/media/' if SCRIPT_NAME else '/media/'
@@ -299,25 +290,23 @@ MEDIA_ROOT = BASE_DIR / 'media'
 SENSITIVE_MEDIA_ROOT = BASE_DIR / 'sensitive_media'
 
 # --- Public media -----------------------------------------------------
-# A second media root that nginx serves straight off disk, with no auth
-# gate in front of it. MEDIA_ROOT stays behind serve_protected_media()
-# (401/403 per Media.visibility) so evidence documents keep their access
-# control; PUBLIC_MEDIA_ROOT holds only files meant to be world-readable,
-# which today means Person.profile_image.
+# A second media root that nginx serves straight off disk, without any
+# check. MEDIA_ROOT stays behind serve_protected_media(). With two roots
+# protection is the default: a mistake hides a file, it does not leak one.
 #
-# Why two roots rather than one root and a smarter view: the auth gate is
-# then the default. A file placed under MEDIA_ROOT is protected whether or
-# not anyone remembered to classify it, and the only way to publish
-# something is to move it into a directory whose entire purpose is
-# public-by-definition. Getting that wrong fails closed (a public file
-# 401s) instead of open (a sensitive file leaks). It also keeps the hot
-# path for profile photos off gunicorn entirely.
-#
-# Adding another public file type later: point its FileField at
-# cases.storage.public_media_storage and add an AlterField migration.
-# Do NOT widen the /media/ gate to accommodate it.
+# Only cases/files.py puts files here, and only cleaned copies of images.
 PUBLIC_MEDIA_URL = f'{SCRIPT_NAME}/public-media/' if SCRIPT_NAME else '/public-media/'
 PUBLIC_MEDIA_ROOT = BASE_DIR / 'public_media'
+if _IS_TEST_RUNNER:
+    # Tests write real files; keep them away from the real folders.
+    import atexit
+    import shutil
+    import tempfile
+    _test_media = Path(tempfile.mkdtemp(prefix='testimonies-tests-'))
+    atexit.register(shutil.rmtree, _test_media, ignore_errors=True)
+    MEDIA_ROOT = _test_media / 'media'
+    SENSITIVE_MEDIA_ROOT = _test_media / 'sensitive_media'
+    PUBLIC_MEDIA_ROOT = _test_media / 'public_media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -376,6 +365,19 @@ DEFAULT_FROM_EMAIL = config(
 # (VM 511, cases.raisethevoices.org, app under the /testimonies base path).
 SITE_URL = config('SITE_URL', default='https://cases.raisethevoices.org/testimonies')
 
+# Encrypts the testimonial source and precise location. Text encrypted with
+# this key cannot be read again without it, so keep a copy off the server.
+TESTIMONIALS_FERNET_KEY = config('TESTIMONIALS_FERNET_KEY', default='')
+
+# Proxies in front of gunicorn that append to X-Forwarded-For: Caddy, then
+# nginx. The visitor's address is the entry this many places from the right.
+# Too high a number would let visitors choose their own address, too low a
+# number would count everybody as one. Used by `cases.audit.client_ip`.
+# While backend/.env does not name the number, the rate limits do not rely on it.
+_proxy_count = config('TRUSTED_PROXY_COUNT', default='')
+TRUSTED_PROXY_COUNT = int(_proxy_count or 2)
+PROXY_COUNT_CONFIRMED = bool(_proxy_count)
+
 # DRF
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
@@ -384,6 +386,8 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticatedOrReadOnly',
     ],
+    # Not the browsable pages: their filter menus print the name of every case.
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend',
@@ -395,8 +399,8 @@ REST_FRAMEWORK = {
     # Rate limiting — protects against scrapers enumerating /api/persons/?
     # search= and authenticated spammers POSTing /submit. Limits are
     # generous enough not to trip real users but block obvious abuse:
-    #   - anon: 60 reads/min — covers a normal anon browser session
-    #     (catalog + a few detail views) without false positives
+    #   - anon: 120/min — a case page makes about five calls, and people
+    #     behind one office address share the limit
     #   - user: 600 reads/min — 10/sec, well above any human pace
     # Per-action overrides via the ActionScopedThrottle class (see
     # cases/throttles.py) which reads `throttle_scopes` from each
@@ -404,11 +408,11 @@ REST_FRAMEWORK = {
     # rates — they narrow the cap for the named action but the base
     # caps still apply.
     'DEFAULT_THROTTLE_CLASSES': [
-        'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle',
+        'cases.throttles.VisitorThrottle',
+        'cases.throttles.SignedInThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '60/minute',
+        'anon': '120/minute',
         'user': '600/minute',
         # Test environment: drop throttle classes entirely. The
         # existing 22 test classes (cases/tests.py, casework/tests.py,
@@ -505,8 +509,7 @@ if _IS_TEST_RUNNER:
 #   look at the diff in the CI logs — the affected section tells you
 #   exactly which key to revert.
 #
-#   See CI_CD_TROUBLESHOOTING.md for the diagnostic flow when this gate
-#   fires for a real serializer change.
+#   For a real serializer change: `npm run gen:api` in frontend/.
 SPECTACULAR_SETTINGS = {
     'TITLE': 'Testimonies.world API',
     'DESCRIPTION': (
@@ -614,6 +617,7 @@ AUTHENTICATION_BACKENDS = [
     'django.contrib.auth.backends.ModelBackend',
     'allauth.account.auth_backends.AuthenticationBackend',
 ]
+LOGIN_URL = 'account_login'
 LOGIN_REDIRECT_URL = f'{SCRIPT_NAME}/' if SCRIPT_NAME else '/'
 LOGOUT_REDIRECT_URL = '/logout/done/'
 # allauth reads ACCOUNT_LOGOUT_REDIRECT_URL in preference to LOGOUT_REDIRECT_URL

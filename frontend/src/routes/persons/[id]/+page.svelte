@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { createLoader } from '$lib/dataLoader.svelte';
+	import { allPages } from '$lib/allPages';
 	import {
-		getPerson,
 		getMedia,
 		getRelationships,
 		createRelationship,
@@ -14,35 +14,67 @@
 		deletePerson,
 		deleteReport,
 	} from '$lib/api';
-	import { user, isVolunteer, isAdvocate } from '$lib/session';
+	import { inverse, relativeOf } from '$lib/family';
+	import { user, isVolunteer, isAdvocate, isAdmin } from '$lib/session';
 	import StatusBadge from '$lib/StatusBadge.svelte';
 	import StatusHistoryTimeline from '$lib/StatusHistoryTimeline.svelte';
 	import StatusTransitionBanner from '$lib/StatusTransitionBanner.svelte';
 	import Skeleton from '$lib/Skeleton.svelte';
+	import Modal from '$lib/Modal.svelte';
 	import ConfirmModal from '$lib/ConfirmModal.svelte';
 	import CaseInfoCardModal from '$lib/CaseInfoCardModal.svelte';
 	import CaseAdoption from '$lib/CaseAdoption.svelte';
 	import MediaUploadModal from '$lib/MediaUploadModal.svelte';
+	import MediaItem from '$lib/MediaItem.svelte';
 	import MediaImage from '$lib/MediaImage.svelte';
 	import PersonPicker from '$lib/PersonPicker.svelte';
 	import Icon from '$lib/Icon.svelte';
 	import RelatedCases from '$lib/RelatedCases.svelte';
-	import { formatMonthYear } from '$lib/dateFormat';
+	import DateText from '$lib/DateText.svelte';
 	import { expand, reveal } from '$lib/motion';
-	import { sanitizeText } from '$lib/sanitize';
-	import type { FamilyRelationshipRow, Media, Paginated, Person, Report } from '$lib/types';
+	import type { FamilyRelationshipRow, Media, Report } from '$lib/types';
+	import { trackUnsaved } from '$lib/unsavedChanges';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	// Page size the media gallery asks the API for per request. Not a
-	// display cap — mediaLoader keeps following `next` past it. Mirrors
-	// `MediaPagination.max_page_size` in cases/views.py so we don't ask
-	// for a page the server silently trims.
-	const MEDIA_PAGE_SIZE = 500;
+	// Loaded by +page.ts. Assigned here only to drop a deleted report.
+	let person = $derived(data.person);
 
-	// SSR-hydrated auth (see +layout.svelte for the full rationale).
 	let currentUser = $derived(data.user ?? $user);
+	const isTeam = $derived(isVolunteer(currentUser));
+	// A volunteer manages their own reports and media, an Advocate everyone's.
+	// The server decides; an unknown id leaves the choice to it.
+	const userId = $derived((currentUser as { id?: number }).id);
+	const mayManage = (owner: number | null | undefined) =>
+		isAdvocate(currentUser) || (isTeam && (userId === undefined || owner === userId));
+
+	// Only the team is told that a name is published in part.
+	const withheld = $derived.by(() => {
+		const list = person.withheld ?? [];
+		const partial = person.public_identity_level === 'partial' && !list.includes('identity');
+		return partial ? ['identity', ...list] : list;
+	});
+	const published = $derived(person.is_published !== false);
+	// Tab titles and link previews leave this page, so they never carry a name
+	// that is withheld from the public.
+	const pageTitle = $derived(
+		withheld.includes('identity')
+			? `Case ${person.public_reference || person.id}`
+			: person.name,
+	);
+	const shareText = $derived.by(() => {
+		const text = (person.summary_narrative ?? '').replace(/\s+/g, ' ').trim();
+		if (withheld.length || !published || !text) {
+			return 'A documented case: status, reports and media.';
+		}
+		return text.length > 200 ? `${text.slice(0, 199).trimEnd()}…` : text;
+	});
+	const shareImage = $derived.by(() => {
+		const src = person.profile_image_url;
+		if (!src || withheld.length || !published) return null;
+		return new URL(src, page.url.origin).href;
+	});
 	let mediaList = $state<Media[]>([]);
 	let loadingMedia = $state(true);
 	let mediaError = $state('');
@@ -105,38 +137,25 @@
 		document: 'Document',
 	};
 
-	// Media type / visibility display labels — mirror backend
-	// Media.MediaType + Media.Visibility.
+	// Media type labels, for the delete dialog.
 	const mediaTypeLabels: Record<string, string> = {
 		photo: 'Photo',
 		video: 'Video',
 		document: 'Document',
 		link: 'External link',
 	};
-	const visibilityLabels: Record<string, string> = {
-		public: 'Public',
-		restricted: 'Restricted',
-		sensitive: 'Sensitive',
-	};
 
-	// URL extraction — finds http(s):// and bare www. links in narrative text,
-	// trims trailing punctuation users commonly leave after pasting URLs.
-	//
-	// Defence-in-depth (audit item M14): the raw narrative is run through
-	// `sanitizeText` before scanning so any HTML that snuck past server-
-	// side validation is removed before it's interpolated into the page
-	// (and before it's fed into the URL detector, which would otherwise
-	// treat an attacker-controlled <a href="javascript:..."> as a URL).
+	// Finds http(s):// and www. links in a narrative, without the punctuation
+	// people leave after them.
 	const URL_RE = /\b((?:https?:\/\/|www\.)[^\s<>"']+)/gi;
 	function scanNarrative(text: string): Array<{ kind: 'text' | 'url'; value: string }> {
 		if (!text) return [];
-		const safe = sanitizeText(text);
 		const out: Array<{ kind: 'text' | 'url'; value: string }> = [];
 		let last = 0;
 		let m: RegExpExecArray | null;
 		URL_RE.lastIndex = 0;
-		while ((m = URL_RE.exec(safe)) !== null) {
-			if (m.index > last) out.push({ kind: 'text', value: safe.slice(last, m.index) });
+		while ((m = URL_RE.exec(text)) !== null) {
+			if (m.index > last) out.push({ kind: 'text', value: text.slice(last, m.index) });
 			let url = m[0];
 			// Defensive null-guard: `m[0]` is a string by spec, but
 			// belt-and-suspenders — `.match` on null throws.
@@ -145,7 +164,7 @@
 			out.push({ kind: 'url', value: url });
 			last = m.index + m[0].length;
 		}
-		if (last < safe.length) out.push({ kind: 'text', value: safe.slice(last) });
+		if (last < text.length) out.push({ kind: 'text', value: text.slice(last) });
 		return out;
 	}
 	function domainOf(url: string): string {
@@ -160,13 +179,10 @@
 		return url.startsWith('http') ? url : 'https://' + url;
 	}
 
-	// Paragraph split — narrative uses newlines between paragraphs.
-	// Returns trimmed non-empty paragraphs. Sanitised before splitting
-	// so a row whose narrative contains raw HTML doesn't render it.
+	// Narratives use newlines between paragraphs.
 	function paragraphs(text: string): string[] {
 		if (!text) return [];
-		const safe = sanitizeText(text);
-		return safe.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+		return text.split(/\n+/).map((s) => s.trim()).filter(Boolean);
 	}
 
 	// Date detection — bold temporal milestones for scannability.
@@ -189,211 +205,99 @@
 	);
 	function scanNarrativeDates(text: string): Array<{ kind: 'text' | 'date'; value: string }> {
 		if (!text) return [];
-		const safe = sanitizeText(text);
 		const out: Array<{ kind: 'text' | 'date'; value: string }> = [];
 		let last = 0;
 		let m: RegExpExecArray | null;
 		DATE_RE.lastIndex = 0;
-		while ((m = DATE_RE.exec(safe)) !== null) {
-			if (m.index > last) out.push({ kind: 'text', value: safe.slice(last, m.index) });
+		while ((m = DATE_RE.exec(text)) !== null) {
+			if (m.index > last) out.push({ kind: 'text', value: text.slice(last, m.index) });
 			out.push({ kind: 'date', value: m[0] });
 			last = m.index + m[0].length;
 		}
-		if (last < safe.length) out.push({ kind: 'text', value: safe.slice(last) });
+		if (last < text.length) out.push({ kind: 'text', value: text.slice(last) });
 		return out;
 	}
 
-	let person: Person | null = $state(null);
 	// Same cases as /un-files, apart from those only a report marks as one
 	const isDisappearance = $derived.by(
 		() =>
-			['disappeared', 'ongoing_enforced_disappearance'].includes(person?.current_status ?? '') ||
-			(person?.categories ?? []).some((c) => c.name === 'Enforced disappearance'),
+			['disappeared', 'ongoing_enforced_disappearance'].includes(person.current_status ?? '') ||
+			(person.categories ?? []).some((c) => c.name === 'Enforced disappearance'),
 	);
-	let loading = $state(true);
-	let error: string = $state('');
 	let expandedId: number | null = $state(null);
 
-	let currentId = $derived(page.params.id);
-
-	// Three independent loaders. Each owns its own AbortController + token,
-	// so navigating 123 → 456 aborts the in-flight 123 fetch in each loader
-	// and discards any buffered response that slips past the abort. Each
-	// loader auto-cancels on component unmount via its internal onDestroy.
-	const personLoader = createLoader((signal, id: string) =>
-		getPerson(id, { signal }),
-	);
-	const mediaLoader = createLoader(async (signal, personId: number) => {
-		// Unified media for the person — every row where `person_id=<id>`,
-		// regardless of whether it's also bound to a report. The previous
-		// `report__isnull=true` filter (which excluded report-bound media
-		// from this section) was reverted: report-bound media used to
-		// render inside the per-report card, but the volunteer flow needs
-		// every file visible in one gallery so /submit attachments don't
-		// get lost behind collapsed report cards.
-		//
-		// Visibility filtering still applies server-side via
-		// MediaViewSet.get_queryset (cases/views.py) — anon viewers see
-		// public-only, advocates see sensitive.
-		//
-		// `page_size` is the size we ASK for, not a display cap: the loop
-		// below keeps following DRF's `next` until the server stops
-		// offering one, so the section shows every row no matter how many
-		// a case has. MediaPagination.max_page_size (500) bounds a single
-		// request — an unscoped /api/media/ sweep stays guarded.
-		const first = await getMedia(
-			{ person: String(personId), page_size: String(MEDIA_PAGE_SIZE) },
-			{ signal },
-		);
-		const rows: Media[] = Array.isArray(first) ? [...first] : [...(first.results ?? [])];
-		// Follow `next` by page number rather than by the absolute URL DRF
-		// hands back, so every call goes through the same api.ts client
-		// (base path, credentials, error shape) as the rest of the page.
-		let cursor: string | null = Array.isArray(first) ? null : first.next;
-		let pageNo = 1;
-		while (cursor) {
-			const next: Paginated<Media> | Media[] = await getMedia(
-				{
-					person: String(personId),
-					page_size: String(MEDIA_PAGE_SIZE),
-					page: String(pageNo + 1),
-				},
-				{ signal },
-			);
-			// Unpaginated response — no more pages to follow.
-			if (Array.isArray(next)) break;
-			const batch = next.results ?? [];
-			// Defensive: an empty page with a `next` link would spin the
-			// loop. Nothing to append, so stop.
-			if (batch.length === 0) break;
-			rows.push(...batch);
-			pageNo += 1;
-			cursor = next.next;
-		}
-		// Newest first. `created_at` is optional in the Media type, so coerce
-		// undefined to 0 (treat missing as oldest) rather than letting
-		// `new Date(undefined)` throw.
-		return rows.sort((a, b) => {
-			const at = a.created_at ? new Date(a.created_at).getTime() : 0;
-			const bt = b.created_at ? new Date(b.created_at).getTime() : 0;
-			return bt - at;
-		});
-	});
-	const relationshipsLoader = createLoader((signal, personId: number) =>
-		getRelationships({ person: String(personId) }, { signal }),
-	);
-
+	const genderLabels: Record<string, string> = { M: 'Male', F: 'Female', O: 'Other', U: 'Unknown' };
+	const tierLabels: Record<number, string> = {
+		1: 'Strong evidence (tier 1 of 3)',
+		2: 'Average evidence (tier 2 of 3)',
+		3: 'Weak evidence (tier 3 of 3)',
+	};
 	const medicalLabels: Record<string, string> = {
 		unknown: 'Unknown',
 		healthy: 'Healthy',
-		health_concerns: 'Health Concerns',
+		health_concerns: 'Health concerns',
 		critical: 'Critical',
 		deceased: 'Deceased',
 	};
 
-	async function load() {
-		// Reset per-page UI that doesn't survive a person switch. Without
-		// these resets, an expanded report card or an open delete-modal from
-		// the previous person would carry over to the new one.
-		expandedId = null;
-		deleteTarget = null;
-		reportDeleteTarget = null;
-		personDeleteOpen = false;
-		relationshipFormOpen = false;
-		relationshipDelTarget = null;
-		uploadOpen = false;
-		editTarget = null;
+	// Everything below belongs to one case: a reply that arrives after the
+	// reader moved on to another one is dropped.
+	const isCurrent = (id: number) => person.id === id;
 
-		loading = true;
-		error = '';
-		try {
-			const p = await personLoader.load(currentId!);
-			if (p === undefined) return; // cancelled mid-flight
-			person = p;
-
-			loadingMedia = true;
-			mediaError = '';
-			loadingRelationships = true;
-			relationshipError = '';
-
-			// Media + relationships fire in parallel; each loader handles
-			// its own cancellation independently if the user navigates on.
-			// `Promise.allSettled` (not `Promise.all`) so a single failing
-			// secondary fetch — a 403 from /api/relationships/ for an anon
-			// visitor before C6+M1 was relaxed, a 502 from a flaky upstream,
-			// a network blip on media — does not reject the whole batch and
-			// trip the outer try/catch. Each loader's failure becomes an
-			// inline error inside its own section (mediaError / relationshipError)
-			// instead of a page-level error that hides every other column.
-			const [m, r] = await Promise.allSettled([
-				mediaLoader.load(p.id),
-				relationshipsLoader.load(p.id),
-			]);
-			if (m.status === 'fulfilled' && m.value !== undefined) {
-				// mediaLoader returns Media[] (it merges person-direct +
-				// report-relayed queries internally), so the value is
-				// always an array.
-				mediaList = m.value;
-				loadingMedia = false;
-			} else if (m.status === 'rejected') {
-				loadingMedia = false;
-				mediaError =
-					m.reason instanceof Error
-						? m.reason.message
-						: 'Failed to load media for this case.';
-			}
-			if (r.status === 'fulfilled' && r.value !== undefined) {
-				relationships = Array.isArray(r.value)
-					? r.value
-					: r.value.results ?? [];
-				loadingRelationships = false;
-			} else {
-				// Relationships failed. Anon visitors on the public case
-				// page may hit this — the family sidebar hides itself when
-				// `relationships` is empty AND the viewer isn't a volunteer
-				// (see the wrapper at line ~1069). For authenticated
-				// volunteers / advocates we surface the message inline
-				// rather than silently swallowing it, matching the
-				// mediaError pattern above.
-				loadingRelationships = false;
-				relationships = [];
-				const isAuthed =
-					isAdvocate(currentUser) || isVolunteer(currentUser);
-				if (isAuthed) {
-					const reason =
-						r.status === 'rejected' ? r.reason : undefined;
-					relationshipError =
-						reason instanceof Error
-							? reason.message
-							: "Couldn't load family links — try again.";
-				} else {
-					relationshipError = '';
-				}
-			}
-		} catch (e: unknown) {
-			error = e instanceof Error ? e.message : 'Failed to load case.';
-		} finally {
-			loading = false;
-		}
-	}
-
-	async function retryMedia() {
-		if (!person) return;
+	async function loadMedia(id: number) {
 		loadingMedia = true;
 		mediaError = '';
 		try {
-			const m = await mediaLoader.load(person.id);
-			if (m === undefined) return;
-			// mediaLoader returns Media[].
-			mediaList = m;
+			const rows = await allPages((n) =>
+				getMedia({ person: String(id), page_size: '500', page: String(n) }),
+			);
+			if (!isCurrent(id)) return;
+			// Newest first.
+			mediaList = rows.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
 		} catch (e: unknown) {
-			mediaError =
-				e instanceof Error ? e.message : 'Failed to load media for this case.';
-			mediaList = [];
-		} finally {
-			loadingMedia = false;
+			if (!isCurrent(id)) return;
+			mediaError = e instanceof Error ? e.message : 'Failed to load media for this case.';
 		}
+		loadingMedia = false;
 	}
+
+	async function loadRelationships(id: number) {
+		loadingRelationships = true;
+		relationshipError = '';
+		try {
+			const rows = await allPages((n) => {
+				const params = { person: String(id), page: String(n) };
+				return getRelationships(params);
+			});
+			if (!isCurrent(id)) return;
+			relationships = rows;
+		} catch (e: unknown) {
+			if (!isCurrent(id)) return;
+			relationshipError = e instanceof Error ? e.message : "Couldn't load family links.";
+		}
+		loadingRelationships = false;
+	}
+
+	// Runs for each case, also when Back or a family link changes only the id.
+	const caseId = $derived(person.id);
+	$effect(() => {
+		const id = caseId;
+		untrack(() => {
+			expandedId = null;
+			mediaList = [];
+			relationships = [];
+			deleteTarget = null;
+			reportDeleteTarget = null;
+			personDeleteOpen = false;
+			relationshipFormOpen = false;
+			relationshipDelTarget = null;
+			uploadOpen = false;
+			editTarget = null;
+			caseCardOpen = false;
+			void loadMedia(id);
+			void loadRelationships(id);
+		});
+	});
 
 	function openUpload() {
 		editTarget = null;
@@ -406,11 +310,6 @@
 	}
 
 	function onMediaSaved(saved: Media) {
-		// Single unified gallery: every Media row lives in `mediaList`
-		// regardless of whether it's also bound to a report. The
-		// report-card media embed was removed in favour of this list, so
-		// there's no second surface to keep in sync. Idempotent: edit
-		// replaces the existing entry by id, create prepends.
 		const idx = mediaList.findIndex((m) => m.id === saved.id);
 		if (idx >= 0) {
 			mediaList[idx] = saved;
@@ -435,9 +334,6 @@
 		try {
 			const id = deleteTarget.id;
 			await deleteMedia(id);
-			// Unified gallery. The row only lives on `mediaList` now
-			// (the report-card media embed was removed); filter it out
-			// so the next render doesn't show a stale row.
 			mediaList = mediaList.filter((m) => m.id !== id);
 			deleteTarget = null;
 		} catch (e: unknown) {
@@ -448,10 +344,8 @@
 		}
 	}
 
-	/* Report delete — optimistic remove from `person.reports`. The backend
-	   may return 403 if the current user isn't the author (and isn't staff /
-	   advocate); we surface that via `reportDeleteError` rather than silently
-	   hiding the buttons, so the user understands why the action failed. */
+	/* Report delete. The server refuses someone else's report (403), and the
+	   dialog shows its reason. */
 	function startReportDelete(r: Report) {
 		reportDeleteTarget = r;
 		reportDeleteError = '';
@@ -463,13 +357,12 @@
 	}
 
 	async function confirmReportDelete() {
-		if (!reportDeleteTarget || !person) return;
+		if (!reportDeleteTarget) return;
 		reportDeleting = true;
 		try {
 			await deleteReport(reportDeleteTarget.id);
-			person.reports = (person.reports ?? []).filter(
-				(r) => r.id !== reportDeleteTarget!.id,
-			);
+			const gone = reportDeleteTarget.id;
+			person = { ...person, reports: (person.reports ?? []).filter((r) => r.id !== gone) };
 			// If the user had this report's body open, collapse it.
 			if (expandedId === reportDeleteTarget.id) expandedId = null;
 			reportDeleteTarget = null;
@@ -499,7 +392,6 @@
 	}
 
 	async function confirmPersonDelete() {
-		if (!person) return;
 		personDeleting = true;
 		try {
 			await deletePerson(person.id);
@@ -517,12 +409,8 @@
 	}
 
 	/* --- Family relationship handlers ------------------------------------
-	   Mirrors the media / report / case delete patterns: distinct
-	   `relationship*` state, inline error via `.form-error`, in-place
-	   list refresh on success. The create/edit form posts
-	   `person_a = currentPerson.id, person_b = otherPerson.id` — we
-	   fix the direction so the same row doesn't get re-created in the
-	   opposite direction by mistake. */
+	   A new link is stored from this person's side: person_b is the relative
+	   and the type says what they are to this person. */
 
 	const RELATIONSHIP_TYPE_LABELS: Record<FamilyRelationshipRow['relationship_type'], string> = {
 		parent: 'Parent',
@@ -532,11 +420,9 @@
 		other: 'Other relative',
 	};
 
-	// The "other" side from the current person's perspective.
-	function otherPerson(rel: FamilyRelationshipRow): { id: number; name: string } {
-		if (rel.person_a === person?.id) return { id: rel.person_b, name: rel.person_b_name };
-		return { id: rel.person_a, name: rel.person_a_name };
-	}
+	trackUnsaved(() => relationshipFormOpen);
+
+	const otherPerson = (rel: FamilyRelationshipRow) => relativeOf(rel, person.id);
 
 	function resetRelForm() {
 		editingRel = null;
@@ -556,7 +442,7 @@
 		editingRel = rel;
 		const other = otherPerson(rel);
 		relationshipFormOtherId = other.id;
-		relationshipFormType = rel.relationship_type;
+		relationshipFormType = other.kind;
 		relationshipFormNotes = rel.notes ?? '';
 		relationshipFormError = '';
 		relationshipSaving = false;
@@ -570,7 +456,6 @@
 	}
 
 	async function submitRelForm() {
-		if (!person) return;
 		if (relationshipFormOtherId === '' || relationshipFormOtherId === person.id) {
 			relationshipFormError = 'Pick a different person to relate to.';
 			return;
@@ -582,7 +467,10 @@
 				// Edit preserves direction (we never change person_a/person_b).
 				// The backend validator accepts a PATCH that omits them.
 				const updated = await updateRelationship(editingRel.id, {
-					relationship_type: relationshipFormType,
+					// The form asks what they are to this person; the row may be
+					// stored from the other side.
+					relationship_type:
+						editingRel.person_a === person.id ? relationshipFormType : inverse(relationshipFormType),
 					notes: relationshipFormNotes,
 				});
 				relationships = relationships.map((r) =>
@@ -633,163 +521,311 @@
 		}
 	}
 
-	// Refetch whenever the route param changes (Back/Forward between
-	// different person IDs). Each createLoader handles its own
-	// cancellation; calling load() aborts the prior in-flight fetch for
-	// each loader before issuing the new one.
-	$effect(() => {
-		void currentId;
-		void load();
-	});
 </script>
 
 <svelte:head>
-	<title>{person ? person.name : 'Loading...'} — Testimonies.world</title>
-	<meta name="description" content="Person detail — status, reports, media, family relationships, and casework history." />
-	<meta property="og:description" content="Person detail — status, reports, media, family relationships, and casework history." />
+	<title>{pageTitle} — Testimonies.world</title>
+	<meta name="description" content={shareText} />
+	<meta property="og:title" content="{pageTitle} — Testimonies.world" />
+	<meta property="og:description" content={shareText} />
 	<meta property="og:type" content="profile" />
-	<meta name="twitter:description" content="Person detail — status, reports, media, family relationships, and casework history." />
+	{#if shareImage}<meta property="og:image" content={shareImage} />{/if}
 </svelte:head>
 
-{#if loading}
-	<div class="case-columns" aria-busy="true" role="status" aria-label="Loading case">
-		<div class="case-main">
-			<div class="section-head"><h2>Summary</h2></div>
-			<Skeleton variant="text-block" lines={4} />
-			<div class="section-head"><h2>Reports</h2></div>
-			<Skeleton variant="rect" height="6rem" />
-			<div class="section-head"><h2>Media</h2></div>
-			<Skeleton variant="rect" height="6rem" />
-		</div>
-		<div class="case-aside">
-			<div class="portrait case-portrait"></div>
-			<Skeleton variant="text-block" lines={6} />
-		</div>
-	</div>
-{:else if error}
-	<div class="error-state" role="alert">
-		<p class="error-state-message">Could not load this case: {error}</p>
-		<button type="button" class="btn btn-secondary" onclick={load}>Retry</button>
-	</div>
-{:else if person}
-	<div class="case-columns">
-		<!-- Main content (reports, media) -->
-		<div class="case-main">
-			<div class="case-actions">
-				{#if isVolunteer(currentUser)}
-					<CaseAdoption personId={person.id} />
+<div class="case-columns">
+	<!-- The person: first in the page, the narrow column on a desktop. -->
+	<aside class="case-aside" aria-label="About the person">
+		{#if isTeam}
+			<div class="team-actions">
+				<a href="{base}/persons/{person.id}/edit" class="btn">Edit case</a>
+				{#if isAdvocate(currentUser) && isDisappearance}
+					<a href="{base}/un-files/{person.id}" class="btn btn-secondary">UN file</a>
 				{/if}
-				<button
-					type="button"
-					class="btn"
-					onclick={() => (caseCardOpen = true)}
-				>
-					<Icon name="file-text" size={16} />
-					<span>Case card</span>
-				</button>
+				{#if isAdmin(currentUser)}
+					<button type="button" class="btn btn-danger" onclick={startPersonDelete}>Delete case</button>
+				{/if}
 			</div>
-			{#if person.summary_narrative}
-				<div class="section-head">
-					<h2>Summary</h2>
-				</div>
-				<div use:reveal>
-						<div class="summary-narrative">
-							{#each paragraphs(person.summary_narrative) as para, i (i)}
-								<p>
-									{#each scanNarrativeDates(para) as part, j (j)}
-										{#if part.kind === 'date'}
-											<strong class="summary-date">{part.value}</strong>
-										{:else}
-											{part.value}
-										{/if}
-									{/each}
-								</p>
-							{/each}
-						</div>
-					{#if person.authoritative_source}
-						<div class="source-row">
-							<span class="muted">Source:</span>
-							{#if person.authoritative_url}
-								<a
-									href={person.authoritative_url}
-									target="_blank"
-									rel="noopener noreferrer"
-									
-								>
-									<span>{person.authoritative_source}</span>
-									<span  aria-hidden="true">↗</span>
-								</a>
-							{:else}
-								<span>{person.authoritative_source}</span>
-							{/if}
+		{/if}
+		<section class="case-person" use:reveal>
+			<h1 dir="auto">{person.name}</h1>
+			<div class="portrait case-portrait">
+				<!-- Shown when there is no photo, or when the photo fails to load. -->
+				<span class="portrait-name" aria-hidden="true" dir="auto">{person.name}</span>
+				{#if person.profile_image_url}
+					{#key person.profile_image_url}
+						<MediaImage
+							src={person.profile_image_url}
+							alt={person.name}
+							class="profile-photo"
+							loading="eager"
+							fetchpriority="high"
+							decoding="sync"
+							width="380"
+							height="456"
+						/>
+					{/key}
+				{/if}
+			</div>
+			<div class="case-facts">
+				{#if person.profile_image_original_url}
+					<p><a href={person.profile_image_original_url} target="_blank" rel="noopener noreferrer">Download original photograph</a></p>
+				{/if}
+				{#if isTeam && !published}
+					<p class="private-mark"><Icon name="lock" size={15} /> Draft: only the team can see this case</p>
+				{/if}
+				{#if withheld.length > 0}
+					<p class="notice">
+						{isTeam ? 'Not shown to the public' : 'Withheld to protect the person and the family'}:
+						{withheld.join(', ')}.
+					</p>
+				{/if}
+				{#if isTeam && person.legal_name}
+					<p>
+						Legal name: <bdi>{person.legal_name}</bdi>
+						<span class="private-mark"><Icon name="lock" size={15} /> team only, for verification</span>
+					</p>
+				{/if}
+				{#if person.aliases}
+					<p class="muted">Also known as <bdi>{person.aliases}</bdi></p>
+				{/if}
+				{#if person.current_status}
+					<div><StatusBadge status={person.current_status} /></div>
+				{/if}
+				{#if person.status_history && person.status_history.length > 0}
+					<StatusTransitionBanner events={person.status_history} />
+				{/if}
+				{#if person.status_history}
+					<StatusHistoryTimeline events={person.status_history} />
+				{/if}
+				<dl class="facts">
+					{#snippet fact(label: string, value: string | null | undefined)}
+						{#if value}
+							<div>
+								<dt>{label}</dt>
+								<dd dir="auto">{value}</dd>
+							</div>
+						{/if}
+					{/snippet}
+					{@render fact('Country', person.country)}
+					{@render fact('Location', person.rough_location)}
+					{#if person.last_known_date}
+						<div>
+							<dt>Last known</dt>
+							<dd><DateText value={person.last_known_date} precision="month" /></dd>
 						</div>
 					{/if}
-				</div>
-			{/if}
-
-			<div class="section-head">
-				<h2>Reports ({person.reports?.length || 0})</h2>
-				{#if isVolunteer(currentUser)}
-					<a
-						href="{base}/persons/{person.id}/report"
-						class="btn btn-secondary">Add Report</a
-					>
-				{/if}
+					{@render fact('Ethnicity', person.ethnicity)}
+					{@render fact('Gender', genderLabels[person.gender ?? ''] ?? person.gender)}
+					{#if person.date_of_birth}
+						<div>
+							<dt>Date of birth</dt>
+							<dd><DateText value={person.date_of_birth} /></dd>
+						</div>
+					{/if}
+					{#if person.age_at_incident != null}
+						{@render fact('Age at the time', String(person.age_at_incident))}
+					{/if}
+					{@render fact('Occupation', person.occupation)}
+					{#if person.medical_status !== 'deceased'}
+						{@render fact('Medical', medicalLabels[person.medical_status] ?? person.medical_status)}
+					{/if}
+				</dl>
+				{@render source()}
 			</div>
-			{#if person.reports && person.reports.length > 0}
-				{#each person.reports as report, reportIndex (report.id)}
-					{@const open = expandedId === report.id}
-					{@const title = report.source_attribution || sourceTypeLabels[report.source_type] || 'Report'}
-					<article class="report" use:reveal={{ index: reportIndex }}>
-						<div class="report-card-header">
+		</section>
+
+		{#if person.categories && person.categories.length > 0}
+			<section use:reveal={{ index: 1 }}>
+				<h2 class="aside-title">Categories</h2>
+				<ul class="meta-list">
+					{#each person.categories as cat (cat.id)}
+						<li>{cat.name}</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		{#if person.quality_tier}
+			<section use:reveal={{ index: 2 }}>
+				<h2 class="aside-title">Evidence</h2>
+				<p class="meta-tier">{tierLabels[person.quality_tier] ?? `Tier ${person.quality_tier}`}</p>
+			</section>
+		{/if}
+
+		{#if relationships.length > 0 || isTeam}
+			<section use:reveal={{ index: 3 }}>
+				<div class="section-head">
+					<h2 class="aside-title">Family</h2>
+					{#if isTeam}
+						<button type="button" class="link-btn" onclick={startRelCreate}>Add family link</button>
+					{/if}
+				</div>
+				{#if relationshipError}
+					<div class="form-error" role="alert">
+						<span class="form-error-icon" aria-hidden="true">!</span>
+						<span>{relationshipError}</span>
+					</div>
+					<button type="button" class="btn btn-secondary" onclick={() => loadRelationships(person.id)}>Retry</button>
+				{:else if loadingRelationships}
+					<Skeleton variant="text" width="80%" />
+					<Skeleton variant="text" width="60%" />
+				{:else if relationships.length === 0}
+					<p class="muted meta-empty">No family links yet.</p>
+				{:else}
+					<ul class="meta-family-list">
+						{#each relationships as rel (rel.id)}
+							{@const other = otherPerson(rel)}
+							<li class="meta-family-row">
+								<a href="{base}/persons/{other.id}" class="meta-family-name" dir="auto">{other.name}</a>
+								<span class="muted meta-family-type">{RELATIONSHIP_TYPE_LABELS[other.kind] ?? other.kind}</span>
+								{#if isTeam}
+									<span class="meta-family-actions" role="group" aria-label="Relationship actions">
+										<button
+											type="button"
+											class="row-action"
+											aria-label="Edit relationship with {other.name}"
+											title="Edit"
+											onclick={() => startRelEdit(rel)}
+										>
+											<Icon name="pencil-fill" size={18} filled />
+										</button>
+										{#if isAdvocate(currentUser)}
+											<button
+												type="button"
+												class="row-action row-action-danger"
+												aria-label="Delete relationship with {other.name}"
+												title="Delete"
+												onclick={() => startRelDelete(rel)}
+											>
+												<Icon name="trash-fill" size={18} filled />
+											</button>
+										{/if}
+									</span>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		{/if}
+
+		<dl class="facts" use:reveal={{ index: 4 }}>
+			<div>
+				<dt>Added</dt>
+				<dd><DateText value={person.created_at} /></dd>
+			</div>
+			<div>
+				<dt>Updated</dt>
+				<dd><DateText value={person.updated_at} /></dd>
+			</div>
+		</dl>
+
+		<!-- Hides itself when nothing is related. -->
+		<RelatedCases personId={person.id} />
+	</aside>
+
+	<div class="case-main">
+		<div class="case-actions">
+			{#if isTeam}
+				{#key person.id}<CaseAdoption personId={person.id} />{/key}
+			{/if}
+			<button type="button" class="btn" onclick={() => (caseCardOpen = true)}>
+				<Icon name="file-text" size={16} />
+				<span>Case card</span>
+			</button>
+		</div>
+		{#if person.summary_narrative}
+			<div class="section-head">
+				<h2>Summary</h2>
+			</div>
+			<div use:reveal>
+				<div class="summary-narrative">
+					{#each paragraphs(person.summary_narrative) as para, i (i)}
+						<p dir="auto">
+							{#each scanNarrativeDates(para) as part, j (j)}
+								{#if part.kind === 'date'}
+									<strong class="summary-date"><bdi>{part.value}</bdi></strong>
+								{:else}
+									{part.value}
+								{/if}
+							{/each}
+						</p>
+					{/each}
+				</div>
+				{@render source()}
+			</div>
+		{/if}
+
+		<div class="section-head">
+			<h2>Reports ({person.reports?.length || 0})</h2>
+			{#if isTeam}
+				<a href="{base}/persons/{person.id}/report" class="btn btn-secondary">Add report</a>
+			{/if}
+		</div>
+		{#if person.reports && person.reports.length > 0}
+			{#each person.reports as report, reportIndex (report.id)}
+				{@const open = expandedId === report.id}
+				{@const type = sourceTypeLabels[report.source_type] || report.source_type}
+				{@const title = report.source_attribution || type || 'Report'}
+				<article class="report" use:reveal={{ index: reportIndex }}>
+					<div class="report-card-header">
+						<h3 class="report-heading">
 							<button
 								type="button"
 								class="report-card-toggle"
 								aria-expanded={open}
-								aria-controls="report-body-{report.id}"
+								aria-controls={open ? `report-body-${report.id}` : undefined}
 								onclick={() => (expandedId = open ? null : report.id)}
 							>
-								<span class="badge badge-source-{report.source_type}">
-									{sourceTypeLabels[report.source_type] || report.source_type}
-								</span>
-								<span class="report-card-title">{title}</span>
+								<span class="report-card-title" dir="auto">{title}</span>
 								<span class="report-card-date small muted">
 									{#if report.date_start}
-										{report.date_start}{#if report.date_end} — {report.date_end}{/if}
+										<DateText value={report.date_start} />{#if report.date_end}
+											to <DateText value={report.date_end} />{/if}
 									{:else}
-										{new Date(report.created_at).toLocaleDateString()}
+										Added <DateText value={report.created_at} />
 									{/if}
 								</span>
+								{#if report.is_private || type !== title}
+									<span class="report-card-kind">
+										{#if type !== title}<span class="small muted">{type}</span>{/if}
+										{#if report.is_private}
+											<span class="private-mark"><Icon name="lock" size={15} /> Private: only the team can see this</span>
+										{/if}
+									</span>
+								{/if}
 								<span class="report-card-chevron" class:open aria-hidden="true">▸</span>
 							</button>
-							{#if isVolunteer(currentUser)}
-								<div class="report-card-actions" role="group" aria-label="Report actions">
-									<a
-										href="{base}/persons/{person.id}/report?id={report.id}"
-										class="row-action"
-										aria-label="Edit report: {title}"
-										title="Edit"
-									>
-										<Icon name="pencil-fill" size={18} filled />
-									</a>
-									<button
-										type="button"
-										class="row-action row-action-danger"
-										aria-label="Delete report: {title}"
-										title="Delete"
-										onclick={() => startReportDelete(report)}
-									>
-										<Icon name="trash-fill" size={18} filled />
-									</button>
-								</div>
+						</h3>
+						{#if mayManage(report.created_by)}
+							<div class="report-card-actions" role="group" aria-label="Report actions">
+								<a
+									href="{base}/persons/{person.id}/report?id={report.id}"
+									class="row-action"
+									aria-label="Edit report: {title}"
+									title="Edit"
+								>
+									<Icon name="pencil-fill" size={18} filled />
+								</a>
+								<button
+									type="button"
+									class="row-action row-action-danger"
+									aria-label="Delete report: {title}"
+									title="Delete"
+									onclick={() => startReportDelete(report)}
+								>
+									<Icon name="trash-fill" size={18} filled />
+								</button>
+							</div>
+						{/if}
+					</div>
+					{#if open}
+						<div id="report-body-{report.id}" class="report-card-body" transition:expand>
+							{#if report.rough_location}
+								<p class="small muted">Location: <bdi>{report.rough_location}</bdi></p>
 							{/if}
-						</div>
-						{#if open}
-							<div id="report-body-{report.id}" class="report-card-body" transition:expand>
-								{#if report.rough_location}
-									<p class="small muted">Location: {sanitizeText(report.rough_location)}</p>
-								{/if}
-								<p class="report-card-narrative">
+							{#if report.narrative}
+								<p class="report-card-narrative" dir="auto">
 									{#each scanNarrative(report.narrative) as part, i (i)}
 										{#if part.kind === 'url'}
 											<a
@@ -807,352 +843,129 @@
 										{/if}
 									{/each}
 								</p>
-								{#if report.suspected_reason}
-									<p class="mt-1"><strong>Suspected reason:</strong> {sanitizeText(report.suspected_reason)}</p>
-								{/if}
-								{#if report.official_reason}
-									<p class="mt-1"><strong>Official reason:</strong> {sanitizeText(report.official_reason)}</p>
-								{/if}
-							</div>
-						{/if}
-					</article>
-				{/each}
-			{:else}
-				<p class="muted mt-1">No reports yet.</p>
-			{/if}
-
-			<div class="section-head">
-				<h2>
-					Media
-					{#if mediaList.length > 0}
-						<span class="count-pill" aria-label="{mediaList.length} items">{mediaList.length}</span>
-					{/if}
-				</h2>
-				{#if isVolunteer(currentUser) && person}
-					<button
-						type="button"
-						class="btn btn-secondary"
-						title="Add media link — paste a URL"
-						aria-label="Add media link"
-						onclick={openUpload}
-					>
-						Add media link
-					</button>
-				{/if}
-			</div>
-
-			{#if loadingMedia}
-				<div class="media-skeleton">
-					<Skeleton variant="card" />
-					<Skeleton variant="card" />
-				</div>
-			{:else if mediaError}
-				<div class="media-error" role="alert">
-					<p>{mediaError}</p>
-					<button type="button" class="btn btn-secondary btn-sm" onclick={retryMedia}>Retry</button>
-				</div>
-			{:else if mediaList.length === 0}
-				<div class="media-empty">
-					<p class="muted">
-						{isVolunteer(currentUser)
-							? 'No media attached yet. Click "+ Add media link" to paste a link to external evidence.'
-							: 'No media attached yet.'}
-					</p>
-				</div>
-			{:else}
-				<div class="media-list fade-in-stagger">
-					{#each mediaList as media (media.id)}
-						<div class="media-item">
-							<a
-								href={media.url}
-								target="_blank"
-								rel="noopener noreferrer"
-								class="media-item-link"
-								title={media.description || media.url}
-							>
-								<span class="media-item-domain">{domainOf(media.url ?? '')}</span>
-								<span aria-hidden="true">↗</span>
-							</a>
-							<div class="media-item-body">
-								<span class="media-item-visibility visibility-{media.visibility}">
-									{visibilityLabels[media.visibility] || media.visibility}
-								</span>
-								{#if media.description}
-									<p class="media-item-description">{media.description}</p>
-								{/if}
-								{#if isVolunteer(currentUser)}
-									<div class="media-item-actions">
-										<button
-											type="button"
-											class="row-action"
-											aria-label="Edit {media.description || media.url}"
-											title="Edit"
-											onclick={() => openEdit(media)}
-										>
-											<Icon name="pencil-fill" size={18} filled />
-										</button>
-										<button
-											type="button"
-											class="row-action row-action-danger"
-											aria-label="Delete {media.description || media.url}"
-											title="Delete"
-											onclick={() => startDelete(media)}
-										>
-											<Icon name="trash-fill" size={18} filled />
-										</button>
-									</div>
-								{/if}
-							</div>
+							{:else}
+								<p class="muted">
+									{isTeam ? 'This report has no text.' : 'The text of this report is not published.'}
+								</p>
+							{/if}
+							{#if report.suspected_reason}
+								<p class="mt-1" dir="auto"><strong>Suspected reason:</strong> <bdi>{report.suspected_reason}</bdi></p>
+							{/if}
+							{#if report.official_reason}
+								<p class="mt-1" dir="auto"><strong>Official reason:</strong> <bdi>{report.official_reason}</bdi></p>
+							{/if}
+							{#if report.sources?.length}
+								<h4 class="report-sources-title">Sources</h4>
+								<ul class="report-sources">
+									{#each report.sources as source (source.id)}
+										<li>
+											<strong>{sourceTypeLabels[source.source_type] ?? source.source_type}</strong>
+											{#if source.source_attribution}<bdi>{source.source_attribution}</bdi>{/if}
+											{#if source.date_start}<span class="small muted"><DateText value={source.date_start} /></span>{/if}
+											{#if isTeam && source.is_private}
+												<span class="private-mark"><Icon name="lock" size={15} /> Private: only the team can see this</span>
+											{/if}
+											{#if source.narrative}<p class="report-card-narrative" dir="auto">{source.narrative}</p>{/if}
+										</li>
+									{/each}
+								</ul>
+							{/if}
+							{#each report.media_files ?? [] as media (media.id)}
+								<MediaItem {media} showVisibility={isTeam} />
+							{/each}
 						</div>
-					{/each}
-				</div>
+					{/if}
+				</article>
+			{/each}
+		{:else}
+			<p class="muted mt-1">No reports yet.</p>
+		{/if}
+
+		<div class="section-head">
+			<h2>
+				Media
+				{#if mediaList.length > 0}
+					<span class="count-pill" aria-label="{mediaList.length} items">{mediaList.length}</span>
+				{/if}
+			</h2>
+			{#if isTeam}
+				<button type="button" class="btn btn-secondary" onclick={openUpload}>Add media link</button>
 			{/if}
 		</div>
 
-		<!-- Sidebar -->
-		<aside class="case-aside">
-			{#if isVolunteer(currentUser)}
-				<!--
-					Action group: Edit and Delete are siblings inside a flex
-					container — never nest a <button> inside an <a> (HTML
-					forbids interactive descendants, and it triggers an a11y
-					warning under Svelte's a11y rules). This mirrors the
-					sibling pattern in `.report-card-header` above.
-				-->
-				<div class="team-actions">
-					<a
-						href="{base}/persons/{person.id}/edit"
-						class="btn">Edit Case</a
-					>
-					{#if isAdvocate(currentUser) && isDisappearance}
-						<a href="{base}/un-files/{person.id}" class="btn btn-secondary">UN file</a>
-					{/if}
-					<button
-						type="button"
-						class="btn btn-danger"
-						onclick={startPersonDelete}
-					>Delete Case</button>
-				</div>
-			{/if}
-			<section class="case-person" use:reveal>
-				<h1>{person.name}</h1>
-				<div class="portrait case-portrait">
-					<!-- Shown when there is no photo, or when the photo fails to load. -->
-					<span class="portrait-name" aria-hidden="true">{person.name}</span>
-					{#if person.profile_image_url}
-						<MediaImage
-							src={person.profile_image_url}
-							alt={person.name}
-							class="profile-photo"
-							loading="eager"
-							fetchpriority="high"
-							decoding="sync"
-							width="380"
-							height="456"
-						/>
-					{/if}
-				</div>
-				<div class="case-facts">
-					{#if person.legal_name}
-						<p class="muted">Legal name: {person.legal_name}</p>
-					{/if}
-					{#if person.aliases}
-						<p class="muted">{person.aliases}</p>
-					{/if}
-					<div>
-						<StatusBadge status={person.current_status} />
-					</div>
-					<!-- Transition banner — the headline "what changed?"
-					     callout. Renders ONLY when there's a current_status
-					     flip in the history. Sibling component to the timeline
-					     below; the timeline handles the full feed including
-					     medical_status / date / source / verification rows. -->
-					{#if person.status_history && person.status_history.length > 0}
-						<StatusTransitionBanner events={person.status_history} />
-					{/if}
-					<!-- Status history — auto-captured on every PATCH that
-					     touches one of the status-ish fields. See
-					     PersonViewSet.perform_update (backend/cases/views.py)
-					     and PersonDetailSerializer.get_status_history
-					     (backend/cases/serializers.py) for the wire shape. -->
-					{#if person.status_history}
-						<StatusHistoryTimeline events={person.status_history} />
-					{/if}
-					<dl class="facts">
-						<div>
-							<dt>Country</dt>
-							<dd>{person.country}</dd>
-						</div>
-						{#if person.rough_location}
-							<div>
-								<dt>Location</dt>
-								<dd>{person.rough_location}</dd>
-							</div>
-						{/if}
-						{#if person.last_known_date}
-							<div>
-								<dt>Last known</dt>
-								<dd>{formatMonthYear(person.last_known_date)}</dd>
-							</div>
-						{/if}
-						{#if person.ethnicity}
-							<div>
-								<dt>Ethnicity</dt>
-								<dd>{person.ethnicity}</dd>
-							</div>
-						{/if}
-						{#if person.gender}
-							<div>
-								<dt>Gender</dt>
-								<dd>{person.gender}</dd>
-							</div>
-						{/if}
-						{#if person.date_of_birth}
-							<div>
-								<dt>DOB</dt>
-								<dd>{person.date_of_birth}</dd>
-							</div>
-						{/if}
-						{#if medicalLabels[person.medical_status] !== 'Deceased'}
-							<div>
-								<dt>Medical</dt>
-								<dd>{medicalLabels[person.medical_status] || person.medical_status}</dd>
-							</div>
-						{/if}
-					</dl>
-					{#if person.authoritative_source}
-						<div class="source-row">
-							<span class="muted">Source</span>
-							{#if person.authoritative_url}
-								<a
-									href={person.authoritative_url}
-									target="_blank"
-									rel="noopener noreferrer"
-									
-								>
-									<span>{person.authoritative_source}</span>
-									<span  aria-hidden="true">↗</span>
-								</a>
-							{:else}
-								<span>{person.authoritative_source}</span>
+		{#if loadingMedia}
+			<div class="media-skeleton">
+				<Skeleton variant="card" />
+				<Skeleton variant="card" />
+			</div>
+		{:else if mediaError}
+			<div class="media-error" role="alert">
+				<p>{mediaError}</p>
+				<button type="button" class="btn btn-secondary btn-sm" onclick={() => loadMedia(person.id)}>Retry</button>
+			</div>
+		{:else if mediaList.length === 0}
+			<p class="muted">
+				{withheld.includes('photograph') && !isTeam
+					? 'Photographs of this case are withheld.'
+					: 'No media attached yet.'}
+			</p>
+		{:else}
+			<div class="media-list fade-in-stagger">
+				{#each mediaList as media (media.id)}
+					<MediaItem {media} showVisibility={isTeam}>
+						{#snippet actions()}
+							{#if mayManage(media.uploaded_by)}
+								{@const name = media.description || mediaTypeLabels[media.media_type] || 'media item'}
+								<div class="media-item-actions">
+									<button
+										type="button"
+										class="row-action"
+										aria-label="Edit {name}"
+										title="Edit"
+										onclick={() => openEdit(media)}
+									>
+										<Icon name="pencil-fill" size={18} filled />
+									</button>
+									<button
+										type="button"
+										class="row-action row-action-danger"
+										aria-label="Delete {name}"
+										title="Delete"
+										onclick={() => startDelete(media)}
+									>
+										<Icon name="trash-fill" size={18} filled />
+									</button>
+								</div>
 							{/if}
-						</div>
-					{/if}
-				</div>
-			</section>
-
-			{#if person.categories && person.categories.length > 0}
-				<section use:reveal={{ index: 1 }}>
-					<h3 class="aside-title">Categories</h3>
-					<ul class="meta-list">
-						{#each person.categories as cat (cat.id)}
-							<li>{cat.name}</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
-
-			{#if person.quality_tier}
-				<section use:reveal={{ index: 2 }}>
-					<h3 class="aside-title">Evidence Tier</h3>
-					<p class="meta-tier">{person.quality_tier}</p>
-				</section>
-			{/if}
-
-			{#if loadingRelationships || relationships.length > 0 || isVolunteer(currentUser)}
-				<section use:reveal={{ index: 3 }}>
-					<div class="section-head">
-						<h3 class="aside-title">Family</h3>
-						{#if isVolunteer(currentUser)}
-							<button
-								type="button"
-								class="row-action"
-								aria-label="Add family relationship"
-								title="Add family relationship"
-								onclick={startRelCreate}
-							>
-								<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-									<path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
-								</svg>
-							</button>
-						{/if}
-					</div>
-					{#if relationshipError}
-						<div class="form-error" role="alert">
-							<span class="form-error-icon" aria-hidden="true">!</span>
-							<span>{relationshipError}</span>
-						</div>
-					{/if}
-					{#if loadingRelationships}
-						<Skeleton variant="text" width="80%" />
-						<Skeleton variant="text" width="60%" />
-					{:else if relationships.length === 0}
-						<p class="muted meta-empty">No family links yet.</p>
-					{:else}
-						<ul class="meta-family-list">
-							{#each relationships as rel (rel.id)}
-								{@const other = otherPerson(rel)}
-								<li class="meta-family-row">
-									<a href="{base}/persons/{other.id}" class="meta-family-name">
-										{other.name}
-									</a>
-									<span class="muted meta-family-type">
-										{RELATIONSHIP_TYPE_LABELS[rel.relationship_type] ?? rel.relationship_type}
-									</span>
-									{#if isVolunteer(currentUser)}
-										<span class="meta-family-actions" role="group" aria-label="Relationship actions">
-											<button
-												type="button"
-												class="row-action"
-												aria-label="Edit relationship with {other.name}"
-												title="Edit"
-												onclick={() => startRelEdit(rel)}
-											>
-												<Icon name="pencil-fill" size={18} filled />
-											</button>
-											<button
-												type="button"
-												class="row-action row-action-danger"
-												aria-label="Delete relationship with {other.name}"
-												title="Delete"
-												onclick={() => startRelDelete(rel)}
-											>
-												<Icon name="trash-fill" size={18} filled />
-											</button>
-										</span>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</section>
-			{/if}
-
-			<dl class="facts" use:reveal={{ index: 4 }}>
-				<div>
-					<dt>Created</dt>
-					<dd>{new Date(person.created_at).toLocaleDateString()}</dd>
-				</div>
-				<div>
-					<dt>Updated</dt>
-					<dd>{new Date(person.updated_at).toLocaleDateString()}</dd>
-				</div>
-			</dl>
-
-			<!-- Related cases (last sidebar element). The component
-			     self-hides when the backend returns an empty list,
-			     so most-empty-case UX is just "no sidebar widget". -->
-			<RelatedCases personId={person.id} />
-		</aside>
+						{/snippet}
+					</MediaItem>
+				{/each}
+			</div>
+		{/if}
 	</div>
-{/if}
+</div>
+
+{#snippet source()}
+	{#if person.authoritative_source}
+		<div class="source-row">
+			<span class="muted">Source</span>
+			{#if person.authoritative_url}
+				<a href={person.authoritative_url} target="_blank" rel="noopener noreferrer">
+					<bdi>{person.authoritative_source}</bdi>
+					<span aria-hidden="true">↗</span>
+				</a>
+			{:else}
+				<bdi>{person.authoritative_source}</bdi>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
 
 <!-- Media upload / edit modal -->
 <MediaUploadModal
 	open={uploadOpen}
 	media={editTarget}
-	personId={person?.id}
-	hidePerson={true}
+	personId={person.id}
 	canMarkSensitive={canMarkSensitive}
 	onSaved={onMediaSaved}
 	onClose={() => (uploadOpen = false)}
@@ -1230,7 +1043,7 @@
      Warns the volunteer that the entire case (reports, media, family
      links) will be cascaded away. On success we redirect to the catalog
      with `?deleted=1`, which surfaces a transient banner there. -->
-{#if personDeleteOpen && person}
+{#if personDeleteOpen}
 	{@const targetPerson = person}
 	<ConfirmModal
 		open
@@ -1261,21 +1074,12 @@
 {/if}
 
 <!-- Family relationship create / edit modal -->
-{#if relationshipFormOpen && person}
-	<div class="modal-overlay" onclick={cancelRelForm} role="presentation"></div>
-	<div class="modal" role="dialog" aria-modal="true" aria-labelledby="rel-form-title">
-		<header class="modal-header">
-			<h2 id="rel-form-title">
-				{editingRel ? 'Edit family link' : 'Add family link'}
-			</h2>
-			<button
-				type="button"
-				class="modal-close"
-				aria-label="Close"
-				onclick={cancelRelForm}
-				disabled={relationshipSaving}
-			>×</button>
-		</header>
+{#if relationshipFormOpen}
+	<Modal
+		open
+		title={editingRel ? 'Edit family link' : 'Add family link'}
+		onClose={cancelRelForm}
+	>
 		<div class="modal-body">
 			{#if relationshipFormError}
 				<div class="form-error" role="alert">
@@ -1300,12 +1104,12 @@
 						disabled={relationshipSaving}
 						label="Person"
 						inputId="rel-other"
-						excludeIds={person ? [person.id] : []}
+						excludeIds={[person.id]}
 					/>
 				</div>
 			{/if}
 			<label class="form-field" for="rel-type">
-				<span class="form-label">Relationship</span>
+				<span class="form-label">What they are to <bdi>{person.name}</bdi></span>
 				<select
 					id="rel-type"
 					class="form-select"
@@ -1336,11 +1140,11 @@
 				</button>
 			</div>
 		</div>
-	</div>
+	</Modal>
 {/if}
 
 <!-- Family relationship delete confirm dialog -->
-{#if relationshipDelTarget && person}
+{#if relationshipDelTarget}
 	{@const other = otherPerson(relationshipDelTarget)}
 	{@const anchorPerson = person}
 	<ConfirmModal
@@ -1379,16 +1183,17 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 2.5rem 4.5rem;
 	}
-	/* On a phone the person comes first, then the reports. */
-	.case-aside {
-		order: -1;
-	}
+	/* The person comes first; a desktop sets them in the right column. */
 	@media (min-width: 50em) {
 		.case-columns {
 			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+			align-items: start;
 		}
 		.case-aside {
-			order: 0;
+			grid-area: 1 / 2;
+		}
+		.case-main {
+			grid-area: 1 / 1;
 		}
 	}
 	.case-main,
@@ -1469,9 +1274,14 @@
 		align-items: center;
 		gap: 0 1.25rem;
 	}
-	.report-card-toggle {
+	.report-heading {
 		flex: 1 1 260px;
 		min-width: 0;
+		margin: 0;
+		font: inherit;
+	}
+	.report-card-toggle {
+		width: 100%;
 		min-height: 48px;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
@@ -1481,7 +1291,7 @@
 		background: none;
 		color: inherit;
 		font: inherit;
-		text-align: left;
+		text-align: start;
 		cursor: pointer;
 	}
 	.report-card-title {
@@ -1496,8 +1306,11 @@
 	.report-card-date {
 		grid-row: 2;
 	}
-	.report-card-toggle :global(.badge) {
+	.report-card-kind {
 		grid-row: 3;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
 	}
 	.report-card-chevron {
 		grid-column: 2;
@@ -1526,31 +1339,31 @@
 		white-space: pre-line;
 	}
 
-	.media-item {
-		display: flex;
-		flex-direction: column;
-		gap: 0.15rem;
-		padding: 0.6rem 0;
-		border-top: 1px solid var(--color-border-light);
+	.report-sources-title {
+		margin: 1.25rem 0 0.5rem;
+		font-size: 1.05rem;
 	}
-	.media-item-link {
-		gap: 0.4rem;
-		align-self: flex-start;
-		display: inline-flex;
-		align-items: center;
-		min-height: 44px;
-		font-weight: 700;
-		overflow-wrap: anywhere;
+	.report-sources {
+		display: grid;
+		gap: 0.75rem;
+		margin: 0 0 1rem;
+		padding: 0;
+		list-style: none;
 	}
-	.media-item-visibility,
-	.media-item-description {
-		margin: 0;
-		color: var(--color-text-muted);
+	.report-sources li {
+		padding-inline-start: 0.9rem;
+		border-inline-start: 3px solid var(--color-border-light);
 	}
+	.report-sources p { margin: 0.25rem 0 0; }
+
 	.media-item-actions,
 	.meta-family-actions {
 		display: flex;
 		gap: 1.25rem;
+	}
+	/* The first icon lines up with the text above it. */
+	.media-item-actions {
+		margin-inline-start: -13px;
 	}
 
 	.aside-title,

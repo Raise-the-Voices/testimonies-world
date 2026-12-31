@@ -1,11 +1,13 @@
 import uuid
+from pathlib import Path
 
 from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.core.validators import MaxValueValidator
 from django.db import models
 
-from cases.storage import media_storage_router, public_media_storage
+from cases.countries import normalize_country
+from cases.storage import media_storage_router, profile_storage_router
 
 
 # Centralized allow-list for uploaded evidence files. Photos, PDFs, and
@@ -54,33 +56,46 @@ def _upload_size_validator(file_obj):
         )
 
 
+def _random_path(folder, filename):
+    # The uploaded name can identify people and must not be guessable.
+    return f'{folder}{uuid.uuid4().hex}{Path(filename).suffix.lower()}'
+
+
+class StoredFileModel(models.Model):
+    """Remembers which file name was read, so that saving can tell a new file
+    from a name that is out of date. See `cases.signals`."""
+
+    stored_file_field = ''
+    loaded_file = None
+
+    class Meta:
+        abstract = True
+
+    @classmethod
+    def from_db(cls, *args, **kwargs):
+        instance = super().from_db(*args, **kwargs)
+        instance.remember_file()
+        return instance
+
+    def refresh_from_db(self, *args, **kwargs):
+        super().refresh_from_db(*args, **kwargs)
+        self.remember_file()
+
+    def remember_file(self):
+        # Not through the attribute: a column left out of the query stays out.
+        value = self.__dict__.get(self.stored_file_field, self)
+        self.loaded_file = None if value is self else getattr(value, 'name', value) or ''
+
+
 def _media_upload_path(instance, filename):
-    """Compute the relative upload path for a ``Media.file`` upload.
+    """New uploads go to a private folder first. `cases.files` moves them on
+    once the row says who may see them."""
+    sensitive = instance.visibility == Media.Visibility.SENSITIVE
+    return _random_path('sensitive/' if sensitive else 'uploads/', filename)
 
-    Prefixes the filename with the instance's visibility so the
-    routing storage (``cases.storage.media_storage_router``) can
-    dispatch the write to the correct on-disk tree:
 
-        sensitive/<filename>  → SENSITIVE_MEDIA_ROOT/
-        public/<filename>     → PUBLIC_MEDIA_ROOT/
-        uploads/<filename>    → MEDIA_ROOT/   (default / restricted)
-
-    New uploads land in the right tree on first save. Visibility
-    CHANGES after upload are handled separately by the ``pre_save``
-    signal in ``cases.signals`` — that one moves the existing file
-    between buckets and rewrites ``instance.file.name`` to the new
-    prefix. This callable is only invoked on first upload (or when
-    the field's file is replaced entirely).
-    """
-    # `instance.visibility` defaults to PUBLIC on the model; fall back
-    # defensively in case the field is being populated before the
-    # visibility has been set (e.g. some test fixtures).
-    vis = getattr(instance, "visibility", None) or Media.Visibility.RESTRICTED
-    if vis == Media.Visibility.SENSITIVE:
-        return f"sensitive/{filename}"
-    if vis == Media.Visibility.PUBLIC:
-        return f"public/{filename}"
-    return f"uploads/{filename}"
+def _portrait_upload_path(instance, filename):
+    return _random_path('uploads/', filename)
 
 
 # --------------------------------------------------------------------------
@@ -253,7 +268,9 @@ class CaseCategory(models.Model):
         return self.name
 
 
-class Person(models.Model):
+class Person(StoredFileModel):
+    stored_file_field = 'profile_image'
+
     class Status(models.TextChoices):
         DETAINED = 'detained', 'Detained'
         DISAPPEARED = 'disappeared', 'Disappeared'
@@ -324,15 +341,15 @@ class Person(models.Model):
 
     # Narrative
     summary_narrative = models.TextField(blank=True, default='')
-    # Public by definition — a person's face on a published case page.
-    # Lives under PUBLIC_MEDIA_ROOT and is served by nginx off disk at
-    # /public-media/profiles/<file>, with no auth gate. Evidence files
-    # (Media.file) stay under MEDIA_ROOT behind serve_protected_media().
-    # The stored value is still 'profiles/<file>'; only the root and the
-    # generated .url differ.
+    # In the public folder only while the case and the photo are public, and
+    # then as a cleaned copy. See `cases.files`.
     profile_image = models.ImageField(
-        upload_to='profiles/', null=True, blank=True,
-        storage=public_media_storage,
+        upload_to=_portrait_upload_path, null=True, blank=True,
+        storage=profile_storage_router,
+    )
+    # Stored name of the untouched upload while `profile_image` is a copy.
+    profile_image_original = models.CharField(
+        max_length=255, null=True, blank=True, editable=False,
     )
 
     # Source attribution — for cases imported from external databases
@@ -540,13 +557,9 @@ class Person(models.Model):
     def __str__(self):
         return f'{self.name} ({self.country})'
 
-    @property
-    def days_since_last_report(self):
-        last_report = self.reports.order_by('-date_start').first()
-        if last_report and last_report.date_start:
-            from django.utils import timezone
-            return (timezone.now().date() - last_report.date_start).days
-        return None
+    def save(self, *args, **kwargs):
+        self.country = normalize_country(self.country)
+        super().save(*args, **kwargs)
 
 
 class Report(models.Model):
@@ -914,7 +927,9 @@ class Source(models.Model):
         return f'Source for report {self.report_id} ({self.get_source_type_display()})'
 
 
-class Media(models.Model):
+class Media(StoredFileModel):
+    stored_file_field = 'file'
+
     class MediaType(models.TextChoices):
         PHOTO = 'photo', 'Photo'
         DOCUMENT = 'document', 'Document'
@@ -940,12 +955,18 @@ class Media(models.Model):
         null=True, blank=True,
         validators=[upload_extension_validator, _upload_size_validator],
     )
+    # Stored name of the untouched upload while `file` is a cleaned copy.
+    original_file = models.CharField(
+        max_length=255, null=True, blank=True, editable=False)
+    # What the file was called when it was uploaded.
+    original_name = models.CharField(
+        max_length=255, null=True, blank=True, editable=False)
     url = models.URLField(max_length=1000, blank=True, default='')
     media_type = models.CharField(
         max_length=20, choices=MediaType.choices, default=MediaType.PHOTO
     )
     visibility = models.CharField(
-        max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC
+        max_length=20, choices=Visibility.choices, default=Visibility.RESTRICTED
     )
     description = models.CharField(max_length=500, blank=True, default='')
     uploaded_by = models.ForeignKey(

@@ -8,16 +8,20 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+	clearAllDrafts,
 	clearDraft,
+	keepDraftsOf,
 	formatDraftAge,
-	hasDraft,
+	draftPayload,
 	loadDraft,
 	saveDraft,
 	type SubmitDraft,
 } from './submitDraft';
+import { emptyPerson } from './personForm';
+import { emptyReport, newLink, newSource } from './reportForm';
 
-const USERNAME = 'test-user';
-const STORAGE_KEY = `submit_form_draft_${USERNAME}`;
+const USER_ID = 12;
+const STORAGE_KEY = `submit_form_draft_${USER_ID}`;
 
 function freshStorage(): Storage {
 	// jsdom gives us a real Storage; clear it between tests so
@@ -41,10 +45,10 @@ describe('submitDraft — roundtrip', () => {
 
 	it('save → load returns the same payload', () => {
 		const payload = makePayload({ narrative: 'A long first-person narrative.' });
-		saveDraft(USERNAME, payload);
-		const draft = loadDraft(USERNAME);
+		saveDraft(USER_ID, payload);
+		const draft = loadDraft(USER_ID);
 		expect(draft).not.toBeNull();
-		expect(draft!.username).toBe(USERNAME);
+		expect(draft!.userId).toBe(USER_ID);
 		expect(draft!.payload).toEqual(payload);
 		expect(typeof draft!.savedAt).toBe('string');
 		// Round-trip: savedAt is a valid ISO 8601 timestamp.
@@ -52,22 +56,21 @@ describe('submitDraft — roundtrip', () => {
 	});
 
 	it('clearDraft removes the entry so loadDraft returns null', () => {
-		saveDraft(USERNAME, makePayload());
-		expect(hasDraft(USERNAME)).toBe(true);
-		clearDraft(USERNAME);
-		expect(hasDraft(USERNAME)).toBe(false);
-		expect(loadDraft(USERNAME)).toBeNull();
+		saveDraft(USER_ID, makePayload());
+		expect(loadDraft(USER_ID)).not.toBeNull();
+		clearDraft(USER_ID);
+		expect(loadDraft(USER_ID)).toBeNull();
 		expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
 	});
 
-	it('saveDraft stamps schemaVersion=2 and savedAt=now', () => {
+	it('saveDraft stamps schemaVersion=4 and savedAt=now', () => {
 		const before = new Date().toISOString();
-		saveDraft(USERNAME, makePayload());
+		saveDraft(USER_ID, makePayload());
 		const after = new Date().toISOString();
 		const raw = window.localStorage.getItem(STORAGE_KEY);
 		expect(raw).not.toBeNull();
 		const parsed = JSON.parse(raw!) as SubmitDraft;
-		expect(parsed.schemaVersion).toBe(2);
+		expect(parsed.schemaVersion).toBe(4);
 		expect(parsed.savedAt >= before && parsed.savedAt <= after).toBe(true);
 	});
 });
@@ -78,7 +81,7 @@ describe('submitDraft — corrupt / expired / wrong-shape', () => {
 
 	it('returns null and clears the entry when JSON is corrupt', () => {
 		window.localStorage.setItem(STORAGE_KEY, '{not-json');
-		expect(loadDraft(USERNAME)).toBeNull();
+		expect(loadDraft(USER_ID)).toBeNull();
 		// Side effect: corrupt entry is removed so it doesn't keep
 		// failing on subsequent loads.
 		expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
@@ -90,25 +93,25 @@ describe('submitDraft — corrupt / expired / wrong-shape', () => {
 		// the wrong slots.
 		const stale: SubmitDraft = {
 			schemaVersion: 1,
-			username: USERNAME,
+			userId: USER_ID,
 			savedAt: new Date().toISOString(),
 			payload: makePayload(),
 		};
 		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stale));
-		expect(loadDraft(USERNAME)).toBeNull();
+		expect(loadDraft(USER_ID)).toBeNull();
 		expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
 	});
 
 	it('drops drafts older than 7 days (TTL)', () => {
 		const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
 		const stale: SubmitDraft = {
-			schemaVersion: 2,
-			username: USERNAME,
+			schemaVersion: 4,
+			userId: USER_ID,
 			savedAt: eightDaysAgo,
 			payload: makePayload(),
 		};
 		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stale));
-		expect(loadDraft(USERNAME)).toBeNull();
+		expect(loadDraft(USER_ID)).toBeNull();
 		expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
 	});
 
@@ -116,37 +119,37 @@ describe('submitDraft — corrupt / expired / wrong-shape', () => {
 		// 6 days 23 hours — well within the 7d window.
 		const sixDaysAgo = new Date(Date.now() - (6 * 24 + 23) * 60 * 60 * 1000).toISOString();
 		const stillFresh: SubmitDraft = {
-			schemaVersion: 2,
-			username: USERNAME,
+			schemaVersion: 4,
+			userId: USER_ID,
 			savedAt: sixDaysAgo,
 			payload: makePayload(),
 		};
 		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stillFresh));
-		const loaded = loadDraft(USERNAME);
+		const loaded = loadDraft(USER_ID);
 		expect(loaded).not.toBeNull();
 		expect(loaded!.payload).toEqual(makePayload());
 	});
 
 	it('drops drafts with a missing or non-string savedAt', () => {
 		const broken: Partial<SubmitDraft> = {
-			schemaVersion: 2,
-			username: USERNAME,
+			schemaVersion: 4,
+			userId: USER_ID,
 			payload: makePayload(),
 		};
 		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(broken));
-		expect(loadDraft(USERNAME)).toBeNull();
+		expect(loadDraft(USER_ID)).toBeNull();
 		expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
 	});
 
 	it('drops drafts with a non-parseable savedAt date', () => {
 		const broken: SubmitDraft = {
-			schemaVersion: 2,
-			username: USERNAME,
+			schemaVersion: 4,
+			userId: USER_ID,
 			savedAt: 'not-a-date',
 			payload: makePayload(),
 		};
 		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(broken));
-		expect(loadDraft(USERNAME)).toBeNull();
+		expect(loadDraft(USER_ID)).toBeNull();
 	});
 });
 
@@ -158,9 +161,8 @@ describe('submitDraft — defensive edge cases', () => {
 		const originalWindow = globalThis.window;
 		delete (globalThis as { window?: unknown }).window;
 		try {
-			expect(loadDraft(USERNAME)).toBeNull();
-			expect(hasDraft(USERNAME)).toBe(false);
-		} finally {
+			expect(loadDraft(USER_ID)).toBeNull();
+			} finally {
 			(globalThis as { window?: unknown }).window = originalWindow;
 		}
 	});
@@ -169,15 +171,15 @@ describe('submitDraft — defensive edge cases', () => {
 		const originalWindow = globalThis.window;
 		delete (globalThis as { window?: unknown }).window;
 		try {
-			expect(() => saveDraft(USERNAME, makePayload())).not.toThrow();
+			expect(() => saveDraft(USER_ID, makePayload())).not.toThrow();
 		} finally {
 			(globalThis as { window?: unknown }).window = originalWindow;
 		}
 	});
 
-	it('loadDraft returns null for empty username', () => {
+	it('loadDraft returns null for an unknown user', () => {
 		window.localStorage.clear();
-		expect(loadDraft('')).toBeNull();
+		expect(loadDraft(undefined)).toBeNull();
 	});
 
 	it('saveDraft swallows quota errors instead of throwing', () => {
@@ -191,20 +193,12 @@ describe('submitDraft — defensive edge cases', () => {
 				throw new DOMException('Quota exceeded', 'QuotaExceededError');
 			});
 		try {
-			expect(() => saveDraft(USERNAME, makePayload())).not.toThrow();
+			expect(() => saveDraft(USER_ID, makePayload())).not.toThrow();
 		} finally {
 			setItemSpy.mockRestore();
 		}
 	});
 
-	it('hasDraft is true for a valid draft and false otherwise', () => {
-		window.localStorage.clear();
-		expect(hasDraft(USERNAME)).toBe(false);
-		saveDraft(USERNAME, makePayload());
-		expect(hasDraft(USERNAME)).toBe(true);
-		clearDraft(USERNAME);
-		expect(hasDraft(USERNAME)).toBe(false);
-	});
 });
 
 describe('formatDraftAge', () => {
@@ -246,10 +240,65 @@ describe('formatDraftAge', () => {
 		);
 	});
 
-	it('returns a calendar date for ages >= 30 days', () => {
-		const oldDate = new Date(Date.now() - 60 * 24 * 60 * 60_000).toISOString();
-		const result = formatDraftAge(oldDate);
-		// Should NOT be the relative form — should be like "Mar 7".
-		expect(result).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
+});
+
+describe('submitDraft — clearAllDrafts', () => {
+	it('removes the drafts of every account and nothing else', () => {
+		saveDraft(1, makePayload());
+		saveDraft(2, makePayload());
+		window.localStorage.setItem('view-mode', 'list');
+		clearAllDrafts();
+		expect(loadDraft(1)).toBeNull();
+		expect(loadDraft(2)).toBeNull();
+		expect(window.localStorage.getItem('view-mode')).toBe('list');
+		window.localStorage.clear();
+	});
+});
+
+describe('submitDraft — keepDraftsOf', () => {
+	it('removes the drafts of everyone else, older keys by name included', () => {
+		saveDraft(1, makePayload());
+		saveDraft(2, makePayload());
+		window.localStorage.setItem('submit_form_draft_ada', '{}');
+		keepDraftsOf(undefined);
+		expect(loadDraft(2)).not.toBeNull();
+		keepDraftsOf(1);
+		expect(Object.keys(window.localStorage)).toEqual(['submit_form_draft_1']);
+		window.localStorage.clear();
+	});
+});
+
+describe('draftPayload', () => {
+	it('leaves out everything readers of the site may not see', () => {
+		const person = {
+			...emptyPerson(),
+			name: 'Jane',
+			legal_name: 'SECRET legal',
+			precise_location: 'SECRET street',
+			medical_notes: 'SECRET notes',
+		};
+		const report = {
+			...emptyReport(),
+			narrative: 'What happened',
+			reporter_name: 'SECRET reporter',
+			reporter_contact: 'SECRET phone',
+			sources: [
+				{ ...newSource(), narrative: 'open source' },
+				{ ...newSource(), narrative: 'SECRET source', is_private: true },
+			],
+			links: [
+				{ ...newLink(), url: 'https://example.org', visibility: 'public' as const },
+				{ ...newLink(), url: 'https://example.org/SECRET' },
+			],
+		};
+		const stored = JSON.stringify(draftPayload(person, report));
+		expect(stored).not.toContain('SECRET');
+		for (const kept of ['Jane', 'What happened', 'open source', 'https://example.org'])
+			expect(stored).toContain(kept);
+	});
+
+	it('stores no text of a private report', () => {
+		const report = { ...emptyReport(), narrative: 'SECRET', is_private: true };
+		expect(JSON.stringify(draftPayload(emptyPerson(), report))).not.toContain('SECRET');
 	});
 });

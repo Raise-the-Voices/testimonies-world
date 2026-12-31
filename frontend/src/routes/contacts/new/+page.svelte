@@ -1,403 +1,188 @@
+<!-- Add a contact, or edit one with `?id=`. -->
 <script lang="ts">
 	import { base } from '$app/paths';
-	import LoginRequired from '$lib/LoginRequired.svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
-	import { user, isAdvocate } from '$lib/session';
-	import { createContact, getContact, updateContact, ApiError } from '$lib/api';
-	import { focusFirstFormError } from '$lib/formFocus';
+	import { page } from '$app/state';
+	import { createContact, getContact, getContacts, updateContact } from '$lib/api';
+	import { createOnce } from '$lib/createOnce';
+	import ErrorCard from '$lib/ErrorCard.svelte';
+	import { describeFailure, invalidForm, type FormFailure } from '$lib/formError';
+	import FormErrorBanner from '$lib/FormErrorBanner.svelte';
+	import FormField from '$lib/FormField.svelte';
+	import { focusFirstInvalid } from '$lib/formFocus';
+	import Icon from '$lib/Icon.svelte';
+	import { contactRoleLabels } from '$lib/labels';
+	import LoginRequired from '$lib/LoginRequired.svelte';
+	import { isAdvocate, user } from '$lib/session';
+	import Skeleton from '$lib/Skeleton.svelte';
+	import { showToast } from '$lib/toast';
 	import type { Contact, ContactRole } from '$lib/types';
-import Skeleton from '$lib/Skeleton.svelte';
+	import { warnBeforeLeaving } from '$lib/unsavedChanges';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	// SSR-hydrated auth (see +layout.svelte for the full rationale).
-	let currentUser = $derived(data.user ?? $user);
-	let saving = $state(false);
-	let loading = $state(true);
+	let allowed = $derived(isAdvocate(data.user ?? $user));
+	let contactId = $derived(Number(page.url.searchParams.get('id')) || null);
+	let title = $derived(contactId === null ? 'New contact' : 'Edit contact');
+
+	const FIELDS = ['name', 'role', 'email', 'phone', 'signal', 'whatsapp', 'notes'] as const;
+	const MAX_NOTES = 5000;
+	const empty = () => ({
+		name: '',
+		role: 'other' as ContactRole,
+		email: '',
+		phone: '',
+		signal: '',
+		whatsapp: '',
+		notes: '',
+	});
+	let form = $state(empty());
+	let loaded = $state(JSON.stringify(empty()));
+
+	let stage = $state<'loading' | 'failed' | 'ready'>('loading');
 	let loadError = $state('');
-	let formError = $state('');
-	let formErrorKind = $state<'generic' | 'network' | 'auth' | 'server' | 'validation'>('generic');
-	let errors = $state<Record<string, string>>({});
+	let saving = $state(false);
+	let failure = $state<FormFailure | null>(null);
+	let errors = $derived(failure?.fieldErrors ?? {});
+	let formEl: HTMLFormElement | null = $state(null);
 
-	// Edit mode: when ?id=X is present, we PATCH instead of POST.
-	// Reactive so Back/Forward between ?id=5 and ?id=7 re-hydrates the form.
-	let contactId: number | null = $derived.by(() => {
-		const raw = $page.url.searchParams.get('id');
-		if (!raw) return null;
-		const n = Number(raw);
-		return Number.isFinite(n) && n > 0 ? n : null;
-	});
-	const isEdit = $derived(contactId !== null);
+	warnBeforeLeaving(() => stage === 'ready' && JSON.stringify(form) !== loaded);
 
-	// Form fields. Match the backend Contact model:
-	//   name (required), role (required), email, phone, signal, whatsapp, notes
-	let name = $state('');
-	let role = $state<ContactRole>('other');
-	let email = $state('');
-	let phone = $state('');
-	let signal = $state('');
-	let whatsapp = $state('');
-	let notes = $state('');
-
-	const roleLabels: Record<string, string> = {
-		family: 'Family member',
-		advocate: 'Advocate',
-		lawyer: 'Lawyer',
-		official: 'Government official',
-		journalist: 'Journalist',
-		reporter: 'Reporter / witness',
-		other: 'Other',
-	};
-	const roleOptions = Object.entries(roleLabels);
-
-	const MAX_FIELD = 1000;
-
-	// Refetch-guard token: Back/Forward between ?id=5 and ?id=7 must not
-	// let a slow response for 5 clobber the form populated for 7.
-	let loadToken = 0;
-
-	async function load() {
-		const token = ++loadToken;
-		loadError = '';
-		if (contactId === null) {
-			// Switching edit → create: clear stale fields.
-			name = '';
-			role = 'other';
-			email = '';
-			phone = '';
-			signal = '';
-			whatsapp = '';
-			notes = '';
-			loading = false;
-			return;
-		}
-		loading = true;
-		try {
-			const c = await getContact(contactId);
-			if (token !== loadToken) return;
-			name = c.name ?? '';
-			role = c.role ?? 'other';
-			email = c.email ?? '';
-			phone = c.phone ?? '';
-			signal = c.signal ?? '';
-			whatsapp = c.whatsapp ?? '';
-			notes = c.notes ?? '';
-		} catch (e: unknown) {
-			if (token !== loadToken) return;
-			if (e instanceof ApiError && e.status === 404) {
-				loadError = 'That contact no longer exists.';
-			} else if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-				loadError = "You don't have permission to edit this contact.";
-			} else {
-				loadError =
-					e instanceof Error ? e.message : "Couldn't load this contact.";
+	// Back and Forward between two contacts must not show the slower answer.
+	let token = 0;
+	async function load(id: number | null) {
+		const mine = ++token;
+		failure = null;
+		const values = empty();
+		if (id !== null) {
+			stage = 'loading';
+			try {
+				const contact = await getContact(id);
+				for (const key of FIELDS) if (contact[key]) Object.assign(values, { [key]: contact[key] });
+			} catch (e) {
+				const { message } = await describeFailure(e, 'load');
+				if (mine !== token) return;
+				loadError = message;
+				stage = 'failed';
+				return;
 			}
-		} finally {
-			if (token === loadToken) loading = false;
+			if (mine !== token) return;
 		}
+		form = values;
+		loaded = JSON.stringify(values);
+		stage = 'ready';
 	}
-
-	// Re-fetch whenever the route or its ?id= param changes. $effect
-	// dedupes unchanged deps, so first-mount + reactive on subsequent nav.
 	$effect(() => {
-		void contactId;
-		void load();
+		if (allowed) void load(contactId);
 	});
 
-	// DOM order of fields with potential validation errors. focusFirstError
-	// walks this list so the user's cursor lands on the topmost problem
-	// after they hit Save on a form that's missing a required field.
-	const FIELD_ORDER = ['name', 'role', 'email', 'phone', 'signal', 'whatsapp', 'notes'];
-	const FIELD_ID_MAP: Record<string, string[]> = {
-		// The form's input ids are prefixed with `contact-`.
-		name: ['contact-name'],
-		role: ['contact-role'],
-		email: ['contact-email'],
-		phone: ['contact-phone'],
-		signal: ['contact-signal'],
-		whatsapp: ['contact-whatsapp'],
-		notes: ['contact-notes'],
-	};
-
-	function validate(): boolean {
-		const e: Record<string, string> = {};
-		const trimmedName = name.trim();
-		if (!trimmedName) {
-			e.name = 'Name is required.';
-		} else if (trimmedName.length > 255) {
-			e.name = 'Name is too long (max 255 characters).';
-		}
-		if (!role || !roleLabels[role]) {
-			e.role = 'Pick a role.';
-		}
-		if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-			e.email = 'Enter a valid email address, or leave it blank.';
-		}
-		errors = e;
-		return Object.keys(e).length === 0;
-	}
+	const once = createOnce<Partial<Contact>, Contact>(
+		createContact,
+		async (body) => {
+			const answer = await getContacts({ search: body.name ?? '' });
+			const rows = Array.isArray(answer) ? answer : answer.results;
+			return rows.find((row) => FIELDS.every((key) => (row[key] ?? '') === body[key]));
+		},
+		(row, body) => updateContact(row.id, body),
+	);
 
 	async function save() {
-		// Re-entrancy guard: a fast double-click can beat the
-		// disabled={saving} DOM attribute while a request is in
-		// flight. Bail before any state changes.
 		if (saving) return;
-		if (!validate()) {
-			// Pull the user straight to the topmost problem field so
-			// it's obvious what needs fixing (vs. a toast that can
-			// be missed or auto-dismiss).
-			focusFirstFormError(errors, { order: FIELD_ORDER, idMap: FIELD_ID_MAP });
+		const problems: Record<string, string> = {};
+		if (!form.name.trim()) problems.name = 'Enter a name.';
+		if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
+			problems.email = 'Enter a full email address, or leave it empty.';
+		if (form.notes.length > MAX_NOTES) problems.notes = `Shorten this to ${MAX_NOTES.toLocaleString('en')} characters.`;
+		if (Object.keys(problems).length > 0) {
+			failure = invalidForm(problems);
+			await focusFirstInvalid(formEl ?? undefined);
 			return;
 		}
-		formError = '';
-		formErrorKind = 'generic';
 		saving = true;
+		failure = null;
 		try {
-			const payload: Partial<Contact> = {
-				name: name.trim(),
-				role,
-				email: email.trim(),
-				phone: phone.trim(),
-				signal: signal.trim(),
-				whatsapp: whatsapp.trim(),
-				notes: notes.trim(),
-			};
-			if (isEdit && contactId !== null) {
-				await updateContact(contactId, payload);
-				await goto(`${base}/contacts?saved=1`, { replaceState: true });
-			} else {
-				await createContact(payload);
-				await goto(`${base}/contacts?saved=1`, { replaceState: true });
-			}
-		} catch (e: unknown) {
-			if (e instanceof ApiError) {
-				if (e.isValidation && e.fieldErrors && Object.keys(e.fieldErrors).length) {
-					// fieldErrors is Record<string, string[]> from Django.
-					// Flatten to the first message per field for display.
-					const flat: Record<string, string> = {};
-					for (const [k, v] of Object.entries(e.fieldErrors)) {
-						flat[k] = Array.isArray(v) ? v[0] ?? '' : String(v);
-					}
-					errors = { ...flat, ...errors };
-					formError = 'Please correct the highlighted fields.';
-					formErrorKind = 'validation';
-				} else if (e.isUnauthorized) {
-					formError = 'Your session has expired. Please log in again to continue.';
-					formErrorKind = 'auth';
-				} else if (e.isServer || e.status === 0) {
-					// status === 0 is the network-drop sentinel from api.ts
-					formError = e.status === 0
-						? e.message  // api.ts already wrote user-friendly copy
-						: "The server hit a snag. Please try again in a moment.";
-					formErrorKind = e.status === 0 ? 'network' : 'server';
-				} else {
-					formError = e.message;
-					formErrorKind = 'generic';
-				}
-			} else {
-				formError = e instanceof Error ? e.message : 'Something went wrong.';
-			}
+			const body: Partial<Contact> = { role: form.role };
+			for (const key of FIELDS) if (key !== 'role') body[key] = form[key].trim();
+			if (contactId === null) await once.create(body);
+			else await updateContact(contactId, body);
+			loaded = JSON.stringify(form);
+			showToast('The contact is saved.', { variant: 'success' });
+			await goto(`${base}/contacts`, { replaceState: true });
+		} catch (e) {
+			failure = await describeFailure(e);
+			await focusFirstInvalid(formEl ?? undefined);
 		} finally {
-			// Reset regardless of success/failure so any unhandled
-			// path (e.g. a navigation race during goto) doesn't
-			// leave the button stuck disabled.
 			saving = false;
 		}
-	}
-
-	function cancel() {
-		goto(`${base}/contacts`);
 	}
 </script>
 
 <svelte:head>
-	<title>{isEdit ? 'Edit contact' : 'New contact'} — Testimonies.world</title>
-	<meta name="description" content="Add or edit a contact — advocate, lawyer, family member, official — to the private contacts registry." />
-	<meta property="og:description" content="Add or edit a contact — advocate, lawyer, family member, official — to the private contacts registry." />
-	<meta property="og:type" content="website" />
-	<meta name="twitter:description" content="Add or edit a contact — advocate, lawyer, family member, official — to the private contacts registry." />
+	<title>{title} — Testimonies.world</title>
+	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <div class="form-narrow">
-	{#if !isAdvocate(currentUser)}
-		<LoginRequired
-			message="You must be logged in as an advocate to manage contacts."
-			next="/contacts"
-		/>
-	{:else if loading}
-		<div class="contact-skeleton" role="status" aria-label="Loading contact">
-			<Skeleton variant="text-block" lines={5} />
-		</div>
-	{:else if loadError}
-		<section class="state-card" role="alert">
-			<h2 class="state-title">Could not load</h2>
-			<p class="state-body">{loadError}</p>
-			<div class="state-actions">
-				<a class="btn btn-secondary" href="{base}/contacts">Back to contacts</a>
-			</div>
-		</section>
+	{#if !allowed}
+		<LoginRequired message="You must be logged in as an advocate to work on contacts." />
 	{:else}
 		<header class="form-header">
-			<h1>{isEdit ? 'Edit contact' : 'New contact'}</h1>
-			<p class="form-intro">
-				{#if isEdit}
-					Update this contact's details. Edits are logged.
-				{:else}
-					People involved in cases — advocates, lawyers, journalists, family members, and officials.
-					Always private; visible only to advocates.
-				{/if}
-			</p>
+			<a class="back-link" href="{base}/contacts">← Back to contacts</a>
+			<h1>{title}</h1>
 		</header>
 
-		<form onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
-			{#if formError}
-				<div class="form-error form-error-{formErrorKind}" role="alert">
-					<span>{formError}</span>
-					{#if formErrorKind === 'auth'}
-						<div class="form-error-actions">
-							<button type="button" class="btn btn-secondary" onclick={() => location.reload()}>
-								Refresh session
-							</button>
-							<a class="btn" href="{base}/accounts/google/login/?next={base}/contacts/new">
-								Log in again
-							</a>
-						</div>
-					{/if}
-				</div>
-			{/if}
-
-			<section class="form-section">
+		{#if stage === 'loading'}
+			<div role="status" aria-label="Loading the contact"><Skeleton variant="card" /></div>
+		{:else if stage === 'failed'}
+			<ErrorCard title="The contact could not be opened" message={loadError} retry={() => load(contactId)} headingLevel={2} />
+		{:else}
+			<form bind:this={formEl} onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
+				<p class="form-intro">
+					<span class="private-mark"><Icon name="lock" size={15} /></span>
+					Only advocates and admins can read contacts.
+				</p>
 				<div class="form-grid">
-				<!-- Name — full width, primary field -->
-				<div class="field">
-					<label for="contact-name">Name</label>
-					<input
-						id="contact-name"
-						type="text"
-						class="input--search"
-						class:has-error={!!errors.name}
-						bind:value={name}
-						autocomplete="off"
-						required
-						maxlength={255}
-						placeholder="e.g. Layla Hassan"
-					/>
-					{#if errors.name}
-						<p class="field-error">{errors.name}</p>
-					{/if}
-				</div>
-
-				<!-- Role -->
-				<div class="field">
-					<label for="contact-role">Role</label>
-					<select
-						id="contact-role"
-						class="select--filter"
-						class:has-error={!!errors.role}
-						bind:value={role}
-					>
-						{#each roleOptions as [value, label] (value)}
-							<option {value}>{label}</option>
-						{/each}
-					</select>
-					{#if errors.role}
-						<p class="field-error">{errors.role}</p>
-					{/if}
-				</div>
-
-				<!-- Email -->
-				<div class="field">
-					<label for="contact-email">Email</label>
-					<input
-						id="contact-email"
-						type="email"
-						class="input--search"
-						class:has-error={!!errors.email}
-						bind:value={email}
-						autocomplete="off"
-						maxlength={255}
-						placeholder="name@example.org"
-					/>
-					{#if errors.email}
-						<p class="field-error">{errors.email}</p>
-					{/if}
-				</div>
-
-				<!-- Phone -->
-				<div class="field">
-					<label for="contact-phone">Phone</label>
-					<input
-						id="contact-phone"
-						type="tel"
-						class="input--search"
-						bind:value={phone}
-						autocomplete="off"
-						maxlength={50}
-						placeholder="+1 555 0100"
-					/>
-				</div>
-
-				<!-- Signal -->
-				<div class="field">
-					<label for="contact-signal">Signal handle</label>
-					<input
-						id="contact-signal"
-						type="text"
-						class="input--search"
-						bind:value={signal}
-						autocomplete="off"
-						maxlength={50}
-						placeholder="@username"
-					/>
-				</div>
-
-				<!-- WhatsApp -->
-				<div class="field">
-					<label for="contact-whatsapp">WhatsApp</label>
-					<input
-						id="contact-whatsapp"
-						type="text"
-						class="input--search"
-						bind:value={whatsapp}
-						autocomplete="off"
-						maxlength={50}
-						placeholder="+1 555 0100"
-					/>
-				</div>
-
-				<!-- Notes — full width, textarea -->
-				<div class="field field-full">
-					<label for="contact-notes">Notes</label>
-					<textarea
+					<FormField id="contact-name" label="Name" required error={errors.name}>
+						{#snippet children(a)}<input {...a} bind:value={form.name} maxlength="255" autocomplete="off" dir="auto" />{/snippet}
+					</FormField>
+					<FormField id="contact-role" label="Role" error={errors.role}>
+						{#snippet children(a)}
+							<select {...a} bind:value={form.role}>
+								{#each Object.entries(contactRoleLabels) as [value, label] (value)}<option {value}>{label}</option>{/each}
+							</select>
+						{/snippet}
+					</FormField>
+					<FormField id="contact-email" label="Email" error={errors.email}>
+						{#snippet children(a)}<input {...a} type="email" bind:value={form.email} maxlength="254" autocomplete="off" />{/snippet}
+					</FormField>
+					<FormField id="contact-phone" label="Phone" error={errors.phone}>
+						{#snippet children(a)}<input {...a} type="tel" bind:value={form.phone} maxlength="50" autocomplete="off" dir="ltr" />{/snippet}
+					</FormField>
+					<FormField id="contact-signal" label="Signal" error={errors.signal} help="A number or a user name.">
+						{#snippet children(a)}<input {...a} bind:value={form.signal} maxlength="50" autocomplete="off" dir="ltr" />{/snippet}
+					</FormField>
+					<FormField id="contact-whatsapp" label="WhatsApp" error={errors.whatsapp}>
+						{#snippet children(a)}<input {...a} type="tel" bind:value={form.whatsapp} maxlength="50" autocomplete="off" dir="ltr" />{/snippet}
+					</FormField>
+					<FormField
 						id="contact-notes"
-						class="input--search"
-						bind:value={notes}
-						maxlength={MAX_FIELD}
-						placeholder="Background, context, how you connected — anything that helps the team."
-					></textarea>
-					<div class="field-counter" aria-live="polite">
-						{notes.length} / {MAX_FIELD}
-					</div>
+						label="Notes"
+						full
+						error={errors.notes}
+						help="How this person is connected to the cases."
+						count={{ used: form.notes.length, max: MAX_NOTES }}
+					>
+						{#snippet children(a)}<textarea {...a} rows="4" bind:value={form.notes} dir="auto"></textarea>{/snippet}
+					</FormField>
 				</div>
-			</div>
 
-			</section>
-
-			<div class="form-actions">
-				<button
-					type="button"
-					class="btn btn-secondary"
-					onclick={cancel}
-					disabled={saving}
-				>Cancel</button>
-				<button
-					type="submit"
-					class="btn btn-primary"
-					disabled={saving}
-				>{saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create contact'}</button>
-			</div>
-		</form>
+				<FormErrorBanner {failure} shownFields={[...FIELDS]} />
+				<div class="form-actions">
+					<button type="submit" class="btn" disabled={saving}>{saving ? 'Saving…' : contactId === null ? 'Add contact' : 'Save changes'}</button>
+					<a class="btn btn-secondary" href="{base}/contacts">Cancel</a>
+				</div>
+			</form>
+		{/if}
 	{/if}
 </div>
