@@ -41,4 +41,3 @@ class EnvCheckTests(SimpleTestCase):
         self.assertNotIn('stop_deploy', block)
         self.assertNotIn('$(', block)
         self.assertIn('systemd drop-in', block)
-
