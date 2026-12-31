@@ -8,6 +8,7 @@ vi.mock('$lib/api', () => ({ getSession: vi.fn() }));
 import { getSession } from '$lib/api';
 import AccountMenu from './AccountMenu.svelte';
 import { finishSignOut, sessionChanged, watchSession } from './signOut';
+import { saveDraft } from './submitDraft';
 import UnsavedText from '../test-stubs/UnsavedText.svelte';
 import type { User } from './types';
 
@@ -153,5 +154,36 @@ describe('the drafts of a sign-out', () => {
 	it('stay when a session only expired', () => {
 		finishSignOut({ authenticated: false });
 		expect(localStorage.getItem(DRAFT)).toBe('{}');
+	});
+
+	it('stay when the person goes on working after cancelling, and the session expires later', async () => {
+		await startSignOut();
+		saveDraft(1, { narrative: 'typed after cancelling' });
+		finishSignOut({ authenticated: false });
+		expect(localStorage.getItem('submit_form_draft_1')).not.toBeNull();
+	});
+
+	it('stay when the page is still there a while after the click, and the session expires later', async () => {
+		vi.useFakeTimers();
+		try {
+			await startSignOut();
+			vi.advanceTimersByTime(30_000);
+			finishSignOut({ authenticated: false });
+			expect(localStorage.getItem(DRAFT)).toBe('{}');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('go when the page is gone before the timer runs, as in a real sign-out', async () => {
+		vi.useFakeTimers();
+		try {
+			await startSignOut();
+			vi.advanceTimersByTime(1_000);
+			finishSignOut({ authenticated: false });
+			expect(localStorage.getItem(DRAFT)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

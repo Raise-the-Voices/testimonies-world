@@ -80,6 +80,36 @@ export function loadDraft(userId: number | undefined): SubmitDraft | null {
 	return parsed;
 }
 
+// Written when a sign-out starts, read by the next page that opens. See signOut.ts.
+const SIGNING_OUT = 'sign_out_started';
+
+export function markSigningOut(): void {
+	if (!isBrowser()) return;
+	try {
+		window.localStorage.setItem(SIGNING_OUT, '1');
+	} catch {
+		// Storage is blocked, so there is nothing saved either.
+	}
+}
+
+/** The sign-out did not happen, or was left behind by more work. */
+export function unmarkSigningOut(): void {
+	if (!isBrowser()) return;
+	try {
+		window.localStorage.removeItem(SIGNING_OUT);
+	} catch {
+		// Storage is blocked, so there is nothing saved either.
+	}
+}
+
+export function wasSigningOut(): boolean {
+	try {
+		return isBrowser() && window.localStorage.getItem(SIGNING_OUT) !== null;
+	} catch {
+		return false;
+	}
+}
+
 /** Store the draft. False when the browser refuses (private mode, full disk). */
 export function saveDraft(userId: number | undefined, payload: Record<string, unknown>): boolean {
 	if (!isBrowser() || !userId) return false;
@@ -91,6 +121,8 @@ export function saveDraft(userId: number | undefined, payload: Record<string, un
 	};
 	try {
 		window.localStorage.setItem(keyFor(userId), JSON.stringify(draft));
+		// Somebody who is still typing did not sign out.
+		unmarkSigningOut();
 		return true;
 	} catch {
 		return false;

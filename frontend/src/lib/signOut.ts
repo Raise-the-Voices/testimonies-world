@@ -5,7 +5,13 @@
  */
 import { writable } from 'svelte/store';
 import { getSession } from './api';
-import { clearAllDrafts, keepDraftsOf } from './submitDraft';
+import {
+	clearAllDrafts,
+	keepDraftsOf,
+	markSigningOut,
+	unmarkSigningOut,
+	wasSigningOut,
+} from './submitDraft';
 import type { User } from './types';
 import { hasUnsavedChanges } from './unsavedChanges';
 
@@ -15,8 +21,11 @@ import { hasUnsavedChanges } from './unsavedChanges';
  */
 export const sessionChanged = writable<User | null>(null);
 
-/** Written when a sign-out starts. The page Django shows afterwards (`account/logged_out.html`) clears the drafts too. */
-const SIGNING_OUT = 'sign_out_started';
+/**
+ * How long a page that is still open after the click counts as one where the
+ * sign-out did not happen: a real sign-out has left the page long before.
+ */
+const STILL_HERE_MS = 10_000;
 
 /** `submit` handler of the sign-out form: Django needs its CSRF token. */
 export function prepareSignOut(event: Event): void {
@@ -25,11 +34,10 @@ export function prepareSignOut(event: Event): void {
 	field.value = decodeURIComponent(/(?:^|;\s*)csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? '');
 	// Nothing is deleted yet: the request may fail, or the person may cancel the
 	// prompt about unsaved text. The drafts go once the sign-out has happened.
-	try {
-		window.localStorage.setItem(SIGNING_OUT, '1');
-	} catch {
-		// Storage is blocked, so there is nothing saved either.
-	}
+	markSigningOut();
+	// A page that is still here after a while was not left: the sign-out was
+	// cancelled or failed, and a session that ends later is only an expiry.
+	setTimeout(unmarkSigningOut, STILL_HERE_MS);
 }
 
 /**
@@ -38,13 +46,9 @@ export function prepareSignOut(event: Event): void {
  * not happen and nothing is deleted. Call it only when the session is known.
  */
 export function finishSignOut(user: User): void {
-	try {
-		if (window.localStorage.getItem(SIGNING_OUT) === null) return;
-		if (!user.authenticated) clearAllDrafts();
-		window.localStorage.removeItem(SIGNING_OUT);
-	} catch {
-		// Storage is blocked, so there is nothing saved either.
-	}
+	if (!wasSigningOut()) return;
+	if (!user.authenticated) clearAllDrafts();
+	unmarkSigningOut();
 }
 
 /**
